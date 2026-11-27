@@ -95,6 +95,7 @@ Règles de dépendance (vérifiables par revue, plus tard par un test d'architec
 - `CompanionRuntime` (non sauvegardé) : intention courante, cible, chemin, cooldowns, dernier tick de décision, `revision` de synchronisation, référence d'entité.
 - Sur le serveur, le profil est la **source de vérité** ; l'entité lit et écrit dedans à chaque transition (pas de duplication de champs).
 - Sur le client, `ClientCompanionView` contient un sous-ensemble en lecture seule (état visuel, émotion dominante, nom, variante, progression affichable).
+- Le profil reste **entièrement côté serveur** : besoins détaillés, souvenirs et relations ne sont jamais sérialisés vers un client non propriétaire (niveaux de visibilité : `NETWORK_DESIGN.md` §3.3).
 
 ### 3.3 Mémoire bornée
 `MemoryLog` = anneau de taille fixe (48) de `MemoryEntry { eventCode:byte, subjectUuid:UUID?, worldTime:long, valence:byte, strength:byte }`.
@@ -134,6 +135,34 @@ Invariants à respecter dans tout le code :
 - **I4** — Tout changement d'état persistant marque le monde `dirty` (sauvegarde différée), jamais une écriture disque par tick.
 - **I5** — Le client ne peut jamais provoquer un changement d'état sans validation serveur.
 - **I6** — Aucune référence Java à une entité n'est conservée au-delà de son cycle de vie (les références sont re-résolues).
+- **I7** — Aucune donnée de niveau « propriétaire » ou « interne » (`NETWORK_DESIGN.md` §3.3) n'est envoyée à un joueur non propriétaire, quel que soit le paquet.
+- **I8** — Un profil n'est relié qu'à **une** entité vivante par dimension, via une revendication unique dans `CompanionRuntimeRegistry` (§4.1). Toute autre instance se détruit à la revendication.
+
+### 4.1 Protocole anti-doublon : entité restaurée vs entité recréée
+
+**Le problème** : au rechargement d'un chunk ou au redémarrage, deux chemins peuvent créer une entité pour le même `uuid` — (a) Minecraft restaure l'entité depuis le NBT du chunk, (b) la réconciliation recrée une entité depuis `lastKnown`. Si les deux coexistent, le profil devient ambigu et le compagnon se dédouble.
+
+**Règle unique** : le profil n'est **jamais** relié à une entité par le constructeur ni par la lecture du NBT. Il l'est uniquement par une **revendication** (`claim`) enregistrée dans `CompanionRuntimeRegistry` (index `profileUuid → {entityId, dimension}`). Une entité sans revendication n'est pas vivante pour le mod, même si elle existe dans le monde.
+
+Étapes, dans l'ordre où elles s'exécutent réellement :
+
+1. **Aucun spawn pendant le chargement.** `ChunkEvent.Load` et `WorldEvent.Load` ne font qu'**inscrire** des `uuid` dans une file de réconciliation. L'ordre entre la restauration NBT de vanilla et ces événements n'est pas garanti ; spawner depuis un événement de chargement produit exactement le doublon à éviter. ❓ L'ordre exact sera journalisé en Phase 2.
+2. **File drainée en fin de tick serveur**, quand toutes les entités restaurées sont déjà dans `loadedEntityList`. Pour chaque `uuid` en attente : si `findLive(uuid, dim)` trouve une entité → **adoption** (on relie le runtime à l'entité existante, on ne spawne pas) ; sinon → un seul spawn.
+3. **Revendication au premier tick** de l'entité :
+   - `ACCEPTED` : l'entité devient la projection officielle ; les champs critiques (propriétaire, nom, variante) sont relus **depuis le profil**, qui écrase un NBT divergent.
+   - `DUPLICATE` : une autre instance vivante porte déjà ce `uuid` dans cette dimension → l'entité se détruit immédiatement (`setDead()`), **sans** fusionner son NBT, avec un `WARN` citant les deux `entityId`. La revendication reste à l'instance déjà établie.
+   - Départage déterministe si deux instances revendiquent dans le même tick : **le plus petit `entityId`** l'emporte (identifiants attribués de façon monotone par `EntityList`).
+4. **Libération explicite**, sinon une revendication périmée bloque toute réapparition :
+   - `ChunkEvent.Unload` → libération, profil `DORMANT`, `lastKnown` conservé, `despawnReason = UNLOAD` ;
+   - `onDeath` / suppression par commande → libération, `despawnReason = DEATH | ADMIN` ;
+   - changement de dimension → libération dans l'ancienne dimension **avant** la revendication dans la nouvelle.
+5. **Balayage de sûreté** (1×/s, thread serveur) : toute revendication dont l'entité est `isDead`, absente de `loadedEntityList`, ou dans une autre dimension est supprimée. C'est le filet pour les destructions que vanilla effectue sans passer par nos hooks.
+6. **Respawn conditionnel** : la réconciliation ne recrée une entité que si `despawnReason == UNLOAD`. Un compagnon rangé (`STORE`), mort (`DEATH`) ou supprimé (`ADMIN`) ne réapparaît pas parce qu'un chunk se recharge.
+7. **I2 avec délai de grâce** : une entité dont le profil est introuvable ne se supprime pas au premier tick (les données du monde peuvent être encore en chargement) ; elle réessaie pendant 100 ticks, puis se retire avec un `WARN`.
+
+**Conséquences de conception** : le registre n'est manipulé que sur le thread serveur (aucun verrou) ; `spawnFromProfile` est idempotent par construction (`findLive` avant spawn) ; aucune entité ne conserve de référence vers son profil (§3.2), seulement le `uuid`.
+
+**Tests associés** (Phase 2) : monde de test contenant deux entités au même `uuid` → une seule survit, l'autre est détruite avec un log ; 100 cycles chargement/déchargement → jamais deux entités ; redémarrage pendant une tâche → une entité et tâche reprise ; `STORE` puis rechargement → aucune réapparition.
 
 ## 5. Simulation
 
@@ -209,10 +238,18 @@ Règles : toute valeur hors bornes est **bornée** avec un avertissement dans le
 
 ## 10. Décisions d'architecture
 
-**Décidé par l'utilisateur** : cible **GTNH 2.9.2 exécutée sur JVM Java 8**, client et serveur dédié (contrainte d'hébergement). Détail et preuves : `COMPATIBILITY.md` §1.1.
+### 10.1 Décidé par l'utilisateur (27 nov. 2026)
 
-**Encore ouvertes** (à trancher avant la phase concernée) :
+1. **Cible d'exécution** : **GTNH 2.9.2 sur JVM Java 8**, client et serveur dédié, contrainte d'hébergement. Détail et preuves : `COMPATIBILITY.md` §1.1.
+2. **Identité visuelle** : **un seul archétype « Mini Miyabi », décliné en variantes** (palettes/accessoires) pour la v1. Pas plusieurs silhouettes distinctes.
+3. **Périmètre de la v1** : compagnons, besoins, émotions, personnalité, IA autonome, ordres, dialogue local, persistance et multijoueur.
+4. **Hors v1, reporté à des phases ultérieures** : métiers Minecraft (Phase 7) et intégration GregTech avancée (Phase 8).
+5. **Licence** : **volontairement non tranchée**. Aucune licence n'est choisie sans accord explicite de l'utilisateur ; conséquences pratiques tant que la décision n'est pas prise : pas de fichier `LICENSE`, en-têtes de fichiers neutres, pas de publication Maven/Modrinth (`ROADMAP.md` Phase 1 et 10, `TOOLS.md` §7).
 
-1. **Identité visuelle** : un seul archétype « Mini Miyabi » décliné en variantes (palettes/accessoires), ou plusieurs silhouettes distinctes dès la v1 (coût artisanal nettement supérieur). → avant la Phase 9.
-2. **Périmètre de la v1** : compagnons + besoins + IA + dialogue + persistance + multi (recommandé), en repoussant les métiers GT à une phase ultérieure. → avant la Phase 1.
-3. **Licence et publication** : MIT (comme le template GTNH) ou autre ; impacte `LICENSE`, l'en-tête des fichiers et la publication Maven/Modrinth. → avant la Phase 1.
+### 10.2 Restant à trancher
+
+| Sujet | Quand | Impact |
+|---|---|---|
+| **Licence et publication** | avant la Phase 10 (release) — pas bloquant avant | `LICENSE`, en-têtes, publication |
+| **Dépendance runtime supplémentaire** (LLibrary, GeckoLib, ModularUI…) | seulement si un besoin réel apparaît | [`RISKS.md`](RISKS.md) R-9, R-11 ; hors v1 par défaut |
+| **Dialogue IA externe (Phase 11)** | après la Phase 5, décision explicite | optionnelle, désactivée par défaut |

@@ -30,7 +30,7 @@
 |---|---|---|---|---|
 | `0x01` | `CompanionCommand` | `uuid` (16), `commandId` (1), `flags` (1), `x,y,z` optionnels (12) | 10/s/joueur, 20 ticks/compagnon | propriétaire, dimension, distance ≤ 48, entité vivante, énumération bornée, chunk chargé pour une cible |
 | `0x02` | `CompanionEdit` | `uuid`, `op` (1 : rename/setHome/setProfession/clearHome), `stringValue` (≤ 32), `pos` optionnel | 2/s/joueur | propriétaire, permissions, nom filtré, home dans un chunk **existant** |
-| `0x03` | `ProfileRequest` | `uuid` | 1/s/joueur | propriétaire **ou** joueur à ≤ 8 blocs ; réponse plafonnée |
+| `0x03` | `ProfileRequest` | `uuid` | 1/s/joueur | **propriétaire uniquement** ; un non-propriétaire reçoit `Ack DENIED` sans contenu (voir §3.3) |
 | `0x04` | `DialogueChoice` | `uuid`, `lineId` (4), `choiceIndex` (1) | 1/s/compagnon | la ligne doit être celle proposée, non expirée (≤ 10 s) |
 | `0x05` | `RosterRequest` | — | 1/10 s | connexion valide |
 
@@ -40,15 +40,41 @@
 
 | Disc. | Nom | Charge utile | Fréquence | Destinataires |
 |---|---|---|---|---|
-| `0x10` | `StateBatch` | `count` (1), puis par compagnon : `uuid`, `revision` (VarInt), `pose` (1), `emotion` (1), `needs` compactés (3 octets), `workProgress` (1) | 2 Hz, et seulement si `revision` a changé | joueurs trackant les entités concernées |
+| `0x10` | `StatePublic` | `count` (1), puis par compagnon : `uuid`, `revision` (VarInt), `pose` (1), `emotion` (1), `workProgress` (1) — **jamais `needs`** | 2 Hz, et seulement si `revision` a changé | tout joueur trackant l'entité (propriétaire compris) |
+| `0x17` | `StateOwner` | `count`, puis par compagnon : `uuid`, `revision`, `needs` compactés (3 octets), `intentClass` (1), `taskFlags` (1) | 2 Hz, si `revision` a changé | **propriétaire uniquement** |
 | `0x11` | `Roster` | `count`, puis `uuid`, `name`, `profession`, `level`, `flags` | connexion + changement | propriétaire |
 | `0x12` | `Bubble` | `uuid`, `emotion` (1), `text` (≤ 160), `durationTicks` (short) | 1 / 6 s / compagnon | joueurs à ≤ 32 blocs |
-| `0x13` | `Fx` | `uuid`, `fxId` (1), `params` (2 octets) | regroupé avec `StateBatch` | idem |
+| `0x13` | `Fx` | `uuid`, `fxId` (1), `params` (2 octets) | regroupé avec `StatePublic` (niveau public uniquement) | idem |
 | `0x14` | `Ack` | `uuid`, `commandId`, `resultCode` (1) | en réponse | demandeur |
 | `0x15` | `Rules` | `maxPerPlayer`, `maxGlobal`, `decisionInterval`, `simDistance`, `bubblesEnabled` | connexion + changement de config | tous |
-| `0x16` | `ProfileDetail` | `uuid`, `NBTTagCompound` sérialisé, **≤ 4 Ko** | sur demande | propriétaire / proche |
+| `0x16` | `ProfileDetail` | `uuid`, `NBTTagCompound` sérialisé, **≤ 4 Ko** | sur demande (1 / 2 s) | **propriétaire uniquement** |
 
 Codes de résultat `Ack` : `OK`, `NOT_OWNER`, `NOT_FOUND`, `OUT_OF_RANGE`, `UNLOADED`, `COOLDOWN`, `LIMIT_REACHED`, `INVALID`, `BUSY`, `DENIED`.
+
+### 3.3 Niveaux de visibilité (règle de confidentialité)
+
+Trois niveaux, et un seul par donnée. Un paquet ne mélange jamais deux niveaux. Cette section est la **référence** : `RISKS.md` R-24 et `ARCHITECTURE.md` I7 en dépendent.
+
+**Niveau 1 — Public** (tout joueur qui tracke l'entité)
+Ce qu'un joueur verrait de toute façon à l'écran, plus l'identité minimale : `uuid` (nécessaire au protocole), nom, variante visuelle, métier et niveau affichés, pose, émotion **dominante** seule, progression de travail (0-100), bulles de dialogue composées en contexte public, effets visuels.
+Aucun besoin chiffré, aucun souvenir, aucune relation, aucune intention détaillée.
+
+**Niveau 2 — Propriétaire uniquement** (`profile.ownerUuid == joueur`)
+Les 5 besoins détaillés, l'humeur complète (valence/arousal + 8 émotions), la personnalité (9 traits), les compétences/XP, les souvenirs (48 entrées), les relations (32 entrées) et leurs scores, `home`, `lastKnown`, les timers, la tâche courante et sa cible, les événements récents, le `ProfileDetail` complet.
+Un opérateur n'y accède pas par défaut : les commandes d'administration existent, mais elles sont tracées et n'empruntent pas les paquets de jeu.
+
+**Niveau 3 — Interne au serveur** (jamais sérialisé vers un client)
+Scores d'utilité et poids de l'arbitre, graine et état du générateur aléatoire, chemins de pathfinding et cibles intermédiaires, références d'entités, index du `ProfileRepository` et du `CompanionRuntimeRegistry`, champs `runtime` (cooldowns, dernier tick de décision), journaux de diagnostic, UUID de joueurs hors ligne, compteurs anti-spam et données de modération.
+
+**Règles**
+1. **Pas de mélange** : chaque message ne transporte que des champs d'un même niveau (`StatePublic`, `StateOwner`, `Bubble`, `ProfileDetail`, `Roster`).
+2. **Filtrage à l'émission**, jamais à la réception : le serveur choisit les destinataires (`EntityTracker` + propriété). Un client ne reçoit pas un champ qu'il devrait ignorer.
+3. **Le texte est un vecteur de fuite** : le composeur de dialogue reçoit deux contextes distincts — `PublicContext` (pose, émotion dominante, météo, biome, heure, métier) et `OwnerContext` (besoins, souvenirs, relations). Une réplique destinée à `Bubble` est **toujours** composée depuis `PublicContext` seul : un souvenir privé ne peut pas apparaître dans une bulle vue par un tiers.
+4. **Révision partagée** : `revision` couvre les deux niveaux ; un non-propriétaire qui reçoit une révision sans les champs propriétaire ne doit pas en déduire un état incomplet — il n'affiche simplement pas ces champs.
+5. **Stabilité** : changer le niveau d'un champ est un changement de `protocolVersion` (§8).
+6. **Défaut fermé** : un champ ajouté sans niveau déclaré est traité comme niveau 3 (interne) tant qu'il n'est pas classé.
+
+**Test dédié (Phase 4)** : deux clients, A propriétaire et B non propriétaire ; capture des paquets de B ; vérifier qu'aucun octet de `StateOwner` ni de `ProfileDetail` ne lui parvient, et qu'aucune bulle de B ne mentionne un souvenir ou un besoin de A.
 
 ## 4. Synchronisation
 
@@ -61,7 +87,7 @@ Codes de résultat `Ack` : `OK`, `NOT_OWNER`, `NOT_FOUND`, `OUT_OF_RANGE`, `UNLO
   - id 24 : `byte` = `poseId` (idle/walk/sleep/work/…)
   - id 25 : `byte` = `emotionId` (dominante)
   Ces valeurs changent rarement et bénéficient du paquet de métadonnées vanilla.
-- **`StateBatch`** : tout le reste (besoins, progression, révision), à 2 Hz, uniquement pour les compagnons **trackés** par le destinataire, uniquement si la révision a changé. Coût estimé : ~20 octets/compagnon → 16 compagnons ≈ 320 octets par envoi.
+- **`StatePublic` / `StateOwner`** : scindés par niveau de visibilité (§3.3). `StatePublic` (≈ 8 octets/compagnon) part vers tous les trackers ; `StateOwner` (≈ 6 octets/compagnon) ne part que vers le propriétaire. Les deux à 2 Hz, uniquement si la révision a changé. Coût estimé : 16 compagnons ≈ 130 o (public) + 100 o (propriétaire) par envoi.
 - **`revision` monotone** par compagnon : le client ignore un état dont la révision est ≤ à celle déjà appliquée. Protège contre le réordonnancement perçu et les paquets obsolètes.
 
 ### 4.3 Anti-spam de dialogue
@@ -95,6 +121,7 @@ Côté client, les handlers ne touchent qu'aux objets de rendu/HUD ; aucune acti
 | Règle | Détail |
 |---|---|
 | Propriété | `profile.ownerUuid == player.getUniqueID()`. Un non-propriétaire ne peut pas donner d'ordre. |
+| Confidentialité | Trois niveaux (§3.3), filtrage **à l'émission** : aucun besoin, souvenir ou relation ne part vers un non-propriétaire, dans aucun paquet. |
 | Co-gestion | Option future : liste d'« amis » par compagnon, explicite et par UUID ; désactivée en v1. |
 | Distance | Un ordre est refusé si le compagnon est à plus de 48 blocs (configurable) ou dans une autre dimension. |
 | Chunk | Aucune action de monde sur un chunk non chargé : `world.blockExists(x,y,z)` avant `getBlock`/`getTileEntity`. |
@@ -113,7 +140,7 @@ Côté client, les handlers ne touchent qu'aux objets de rendu/HUD ; aucune acti
 1. Vanilla sauvegarde le chunk (donc l'entité) puis retire l'entité de `loadedEntityList`.
 2. Le serveur, sur `ChunkEvent.Unload`, marque le profil `DORMANT` (aucun tick), conserve `lastKnown`, libère les références d'entité.
 3. `CompanionRuntime` est détruit ; le profil reste en mémoire (léger) et sur disque.
-4. Au rechargement, `ChunkEvent.Load` (ou le tick de réconciliation) cherche les profils dont `lastKnown` est dans ce chunk, vérifie qu'aucune entité vivante ne porte déjà l'UUID (I1), puis respawne.
+4. Au rechargement, `ChunkEvent.Load` **inscrit** les profils dont `lastKnown` est dans ce chunk dans la file de réconciliation ; le spawn n'a lieu qu'en fin de tick serveur, après adoption d'une éventuelle entité restaurée. Protocole complet (revendication, départage, balayage) : `ARCHITECTURE.md` §4.1.
 5. Si le chunk est rechargé alors que la compagnon était en pleine tâche : l'ordre est **repris** si la cible est encore valide et chargée, sinon abandonné avec un événement `TASK_FAILED` (retour au gardien si proche).
 
 ### 7.2 Déconnexion du propriétaire
@@ -126,14 +153,14 @@ Aucun cas ne supprime le profil. La limite de population reste comptée (un joue
 
 ### 7.3 Reconnexion
 1. `PlayerLoggedInEvent` → envoi de `Rules`, puis `Roster`.
-2. Les entités déjà trackées envoient leur spawn data ; `StateBatch` suit sous 1 s.
+2. Les entités déjà trackées envoient leur spawn data ; `StatePublic` (et `StateOwner` pour le propriétaire) suit sous 1 s.
 3. Le client **ne réutilise aucun cache** d'une session précédente : toute vue est reconstruite.
 
 ### 7.4 Redémarrage du serveur
 1. `CompanionWorldData` est chargé depuis `world/data/miyabi_companions.dat` (Overworld).
 2. Les chunks rechargés recréent des entités depuis leur NBT ; chaque entité porte `profileUuid`.
 3. Réconciliation : pour chaque entité `EntityCompanion` chargée, si le profil manque → l'entité se retire (log d'avertissement) ; si le profil existe → l'entité devient la projection officielle (I1), les champs critiques (nom, variante, propriétaire) sont relus **depuis le profil** pour écraser un NBT divergent.
-4. Aucune duplication : la réconciliation s'appuie sur un index `uuid → entityId` reconstruit au chargement.
+4. Aucune duplication : la réconciliation s'appuie sur `CompanionRuntimeRegistry` (index `uuid → {entityId, dimension}`), reconstruit au chargement du monde, et sur le protocole de revendication de `ARCHITECTURE.md` §4.1 (adoption, départage par `entityId`, balayage de sûreté, `despawnReason`).
 
 ### 7.5 Ordre de chargement FML
 - `preInit` : config, enregistrement de l'entité (`EntityRegistry.registerModEntity`), paquets, recettes/objets.
@@ -152,9 +179,11 @@ Aucun cas ne supprime le profil. La limite de population reste comptée (un joue
 
 | Test | Attendu |
 |---|---|
-| Solo, joueur crée 16 compagnons | aucun lag perceptible, `StateBatch` ≤ 2 Hz |
+| Solo, joueur crée 16 compagnons | aucun lag perceptible, `StatePublic` ≤ 2 Hz |
 | Nom du thread dans `onMessage` (log temporaire) | `Server thread` côté serveur, thread de `runTick()` côté client, jamais `Netty …` |
 | 2 clients, même serveur dédié, chacun ses compagnons | chaque client ne voit que les états des compagnons trackés ; pas de fuite d'info |
+| Client B non propriétaire, capture des paquets | aucun champ de `StateOwner` ni de `ProfileDetail` ; aucune bulle contenant un souvenir ou un besoin |
+| Monde de test avec deux entités au même `uuid` | une seule survit au premier tick ; l'autre se détruit avec un `WARN` |
 | Client A envoie un ordre pour le compagnon de B | `Ack NOT_OWNER`, aucun changement |
 | Ordre avec coordonnées dans un chunk non chargé | refus `UNLOADED`, **aucun** chargement de chunk (vérifier avec un profiler / log de chargement) |
 | Ordre spamé 500 fois | rejet par token bucket, TPS stable, pas de kick |
@@ -170,4 +199,4 @@ Aucun cas ne supprime le profil. La limite de population reste comptée (un joue
 1. Faut-il un `Hello`/`protocolVersion` explicite, ou s'appuyer sur le rejet FML des mods absents ? ❓
 2. Les helpers VarInt de `PacketBuffer` sont-ils utilisables tels quels en 1.7.10 dans cet environnement ? ❓
 3. Compression : Forge compresse-t-il le canal (`NetworkRegistry` compression threshold) ? À vérifier avant d'optimiser. ❓
-4. Faut-il envoyer `StateBatch` aussi aux joueurs **non** propriétaires qui voient le compagnon (immersion) ? Proposition : oui, mêmes paquets, mais champs limités (pose/émotion/nom), jamais les besoins. À valider.
+4. ~~Faut-il envoyer un état aux joueurs **non** propriétaires ?~~ **Tranché** : oui, mais uniquement au niveau **public** (`StatePublic`, §3.3) — pose, émotion dominante, nom, variante, progression. Besoins, souvenirs et relations restent au propriétaire.

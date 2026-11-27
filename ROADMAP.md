@@ -15,7 +15,7 @@
 
 **But** : établir l'environnement exact, les APIs réelles, les contraintes et les risques avant toute ligne de code.
 **Livrables** : `ARCHITECTURE.md`, `TECHNICAL_RESEARCH.md`, `COMPATIBILITY.md`, `NETWORK_DESIGN.md`, `PERFORMANCE.md`, `ROADMAP.md`, `RISKS.md`, `TOOLS.md`.
-**Critère d'acceptation** : l'utilisateur approuve l'architecture, la cible GTNH et le périmètre de la v1.
+**Critère d'acceptation** : l'utilisateur approuve l'architecture, la cible GTNH et le périmètre de la v1. **Validé le 27 nov. 2026** : cible GTNH 2.9.2 / Java 8, identité visuelle (archétype unique + variantes), périmètre de la v1, métiers et GT reportés. La licence reste volontairement non tranchée.
 **Tests** : sans objet (recherche documentaire sourcée).
 
 ---
@@ -23,16 +23,17 @@
 ## Phase 1 — Ossature du projet, entité, rendu minimal
 
 **But** : un mod qui se charge, fait apparaître un compagnon, l'affiche, et ne casse pas un serveur dédié.
-**Dépendances** : Phase 0 approuvée ; `starter.zip` GTNH appliqué ; **JDK 25** (Gradle) et **JRE/JDK 8 64 bits** (jeu) ; client et serveur `GTNH 2.9.2 Java 8` ; Git.
+**Dépendances** : Phase 0 approuvée ; `starter.zip` GTNH appliqué ; **JDK 25** (daemon), **JDK 17** (toolchain de compilation) et **JRE/JDK 8 64 bits** (jeu) ; client et serveur `GTNH 2.9.2 Java 8` ; Git.
 **Livrables**
-- Projet GTNHGradle initialisé (`modId = miyabicompanions`, groupe, `mcmod.info`, `LICENSE`).
+- Projet GTNHGradle initialisé (`modId = miyabicompanions`, groupe, `mcmod.info`). **Pas de fichier `LICENSE`** tant que la licence n'est pas tranchée par l'utilisateur.
+- Tâches locales `runClientJava8` / `runServerJava8` (`TECHNICAL_RESEARCH.md` §1.3) + preuve d'exécution `java.version = 1.8.0_…` dans la sortie de lancement.
 - `MiyabiCompanions` (`@Mod`), `CommonProxy`/`ClientProxy` via `@SidedProxy`.
 - `EntityCompanion extends EntityCreature` : `entityInit`, `writeEntityToNBT`/`readEntityFromNBT` (squelette), `IEntityAdditionalSpawnData`.
 - Enregistrement `EntityRegistry.registerModEntity(..., trackingRange = 80, updateFrequency = 3, sendsVelocityUpdates = true)`.
 - Objet de création (« Miyabi Keepsake ») + commande `/miyabi spawn` (OP).
 - `RenderCompanion` + `ModelCompanion` **placeholder assumé** (boîtes, pas de texture finale) + `RenderingRegistry.registerEntityRenderingHandler`.
 - `Config` (Forge) avec les clés de `ARCHITECTURE.md` §9 (valeurs lues, non encore utilisées).
-- Vérification du bytecode produit (`javap -v` : major 52) et de l'absence d'API Java 9+.
+- Vérification du bytecode produit (`javap -v` : major 52) ; la garde `options.release = 8` de GTNHGradle est déjà active en mode Jabel (à constater sur le build).
 - `.gitignore`, premier commit.
 
 **Critère d'acceptation**
@@ -52,13 +53,15 @@
 **Livrables**
 - `CompanionProfile`, `CompanionWorldData extends WorldSavedData` (Overworld `mapStorage`), `ProfileRepository` (index uuid, index propriétaire, index spatial par chunk).
 - Sérialisation NBT versionnée (`schemaVersion`), budget de taille mesuré.
-- Réconciliation au chargement (I1, I2), `ChunkEvent.Load/Unload`.
+- Réconciliation au chargement (I1, I2, I8) : `CompanionRuntimeRegistry`, protocole de revendication complet (`ARCHITECTURE.md` §4.1), `ChunkEvent.Load/Unload`, `despawnReason`, balayage de sûreté.
 - Politique hors-ligne `STAY | GO_HOME | STORE`.
 - Commande `/miyabi debug profile <uuid>` (dump lisible).
 **Critère d'acceptation**
 - Sortir de la zone, revenir : le compagnon est là, avec le même nom, la même variante, le même propriétaire.
 - Redémarrer le serveur : aucun doublon, aucun profil orphelin.
 - 100 cycles de chargement/déchargement : taille du `.dat` stable (± 5 %), aucun `uuid` dupliqué.
+- Monde de test contenant **deux entités au même `uuid`** : une seule survit au premier tick, l'autre est détruite avec un `WARN`.
+- Compagnon rangé (`STORE`) puis rechargement de chunk : aucune réapparition.
 **Tests** : scénarios ci-dessus + test unitaire de migration `schemaVersion 1 → 2`.
 **Risque surveillé** : perte d'entité lors d'un déplacement brutal (voir `RISKS.md` R-3).
 
@@ -88,7 +91,7 @@
 **Livrables**
 - `CompanionScheduler` (budget, LOD, équité), `IntentDirector` (utilité + hystérésis), `BehaviorExecutor`.
 - Tâches : suivre, rester, venir, rentrer, se reposer, flâner, fuir, manger.
-- Paquets `CompanionCommand`, `Ack`, `StateBatch`, `Rules`, `Roster` (handlers exécutés sur le thread de jeu, aucun dispatcher : voir `NETWORK_DESIGN.md` §5).
+- Paquets `CompanionCommand`, `Ack`, `StatePublic`, `StateOwner`, `Rules`, `Roster` (niveaux de visibilité appliqués dès le premier paquet : `NETWORK_DESIGN.md` §3.3 ; handlers exécutés sur le thread de jeu, aucun dispatcher : §5).
 - GUI d'ordres (roue ou liste), keybind configurable.
 - `/miyabi debug perf`.
 **Critère d'acceptation**
@@ -134,9 +137,9 @@
 
 ---
 
-## Phase 7 — Métiers Minecraft (sans GT)
+## Phase 7 — Métiers Minecraft (sans GT) — **hors v1**
 
-**But** : utilité concrète, sans casser l'équilibre.
+**But** : utilité concrète, sans casser l'équilibre. Reporté par décision de l'utilisateur (27 nov. 2026) : la v1 s'arrête aux compagnons, besoins, émotions, personnalité, IA, ordres, dialogue, persistance et multijoueur.
 **Dépendances** : Phase 6.
 **Livrables**
 - `Profession` (agriculteur, mineur, logisticien, garde), `WorkOrder` (zone désignée, rayon borné, durée), XP/niveaux.
@@ -149,9 +152,9 @@
 
 ---
 
-## Phase 8 — Intégration GregTech / GTNH
+## Phase 8 — Intégration GregTech / GTNH — **hors v1**
 
-**But** : assistance industrielle réelle, respectueuse de la progression.
+**But** : assistance industrielle réelle, respectueuse de la progression. Reporté par décision de l'utilisateur (27 nov. 2026), après les métiers.
 **Dépendances** : Phase 7 ; tag GT5U épinglé ; serveur de test GTNH.
 **Livrables**
 - `IMachineProbe`, `IItemMover`, `IIntegration`, `IntegrationRegistry`.

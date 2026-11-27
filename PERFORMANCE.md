@@ -101,7 +101,7 @@ Stratégie :
 
 | Mesure | Valeur |
 |---|---|
-| `StateBatch` | 2 Hz, uniquement sur changement de révision, uniquement pour les entités trackées |
+| `StatePublic` / `StateOwner` | 2 Hz, uniquement sur changement de révision ; `StatePublic` vers tous les trackers, `StateOwner` au propriétaire seul (`NETWORK_DESIGN.md` §3.3) |
 | Taille par compagnon | ~20 octets (uuid compressé en index de session + revision + 3 octets de besoins + pose/émotion/progression) |
 | `Bubble` | 1 / 6 s / compagnon, ≤ 160 octets |
 | `Roster` | à la connexion seulement |

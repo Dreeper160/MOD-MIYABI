@@ -19,6 +19,7 @@
 | JVM du daemon Gradle | **JDK 25** (`.java-version` = `25`) ; Gradle 9 exige ≥ 17 | ✅ | https://raw.githubusercontent.com/GTNewHorizons/ExampleMod1.7.10/master/.java-version · https://docs.gradle.org/current/userguide/compatibility.html |
 | Gradle wrapper | 9.7.1 | ✅ | `gradle/wrapper/gradle-wrapper.properties` du template |
 | Bytecode produit | **Java 8** (major 52) ; syntaxe Java 9-14 via Jabel | ✅ | `enableModernJavaSyntax = jabel` — commentaire du template : « Jabel syntax-only support, compiles to J8 bytecode » ; https://github.com/bsideup/jabel |
+| JDK de compilation (toolchain) | **17** en mode `jabel`, avec `options.release = 8` | ✅ | Source GTNHGradle, `ToolchainModule` : `computeToolchainVersion(jabel) = 17` et `options.release = 8` sur toutes les `JavaCompile` |
 | JVM d'exécution | **Java 8** → aucune API post-8 disponible au runtime, même si le bytecode est correct | ✅ | cible verrouillée (§1.1) ; Jabel ne rétroporte que la syntaxe |
 | Plugin de build | `com.gtnewhorizons.gtnhconvention` (GTNHGradle, basé sur RetroFuturaGradle) | ✅ | https://github.com/GTNewHorizons/GTNHGradle · https://www.gtnewhorizons.com/GTNH-Dev-Doc/build-tools/understand-the-gtnh-build-system-stack |
 
@@ -40,12 +41,14 @@ Conséquences pour le projet :
 2. Le mod doit être en **bytecode 8** *et* n'appeler **aucune API Java 9+** : deux conditions distinctes (§2.1).
 3. Le budget de performance doit être tenu sur la JVM Java 8, plus lente et moins bien optimisée que 17+ (`PERFORMANCE.md`).
 4. La chaîne lwjgl3ify étant absente, le rendu ne doit dépendre d'aucune de ses API.
+5. **Trois JDK** cohabitent et ne sont pas interchangeables : 25 (daemon Gradle), 17 (toolchain de compilation, `--release 8`), 8 (JVM du jeu).
+6. **Aucune tâche Gradle fournie ne lance le jeu en Java 8** : `runClient`/`runServer` utilisent la toolchain (17 en mode Jabel). Des tâches locales sont nécessaires (`TECHNICAL_RESEARCH.md` §1.3, `TOOLS.md` §6). ⚠️
 
 ## 2. Contraintes de compatibilité structurantes
 
 ### 2.1 Langage et API Java
 - **Bytecode cible = Java 8, et JVM d'exécution = Java 8.** Deux règles distinctes : (a) Jabel ne traduit que la **syntaxe** Java 9-14 (`var`, `switch` expressions, etc.) vers du bytecode 52 ; (b) il ne rétroporte **aucune API**. `List.of`, `Map.of`, `Optional.isEmpty`, `String.isBlank`, `StackWalker`, `java.net.http.HttpClient`, `ProcessHandle`… sont interdits et échouent à l'exécution (`NoSuchMethodError` / `NoClassDefFoundError`).
-- Parade prévue : `options.release = 8`, recommandé par Jabel lui-même (« Make sure we're not using Java 9+ APIs »), à confirmer dans la configuration produite par GTNHGradle (❓). À défaut, revue de code + recherche `grep` des API suspectes.
+- Parade **déjà en place** : en mode `jabel`, GTNHGradle applique `options.release = 8` à toutes les tâches `JavaCompile` (vérifié dans `ToolchainModule`), exactement ce que recommande Jabel (« Make sure we're not using Java 9+ APIs »). Les API 9+ échouent donc à la compilation. ✅ Reste à le constater sur un build réel (❓).
 - **Syntaxe au-delà de Java 14 à éviter** : records, `sealed`, pattern matching, text blocks sortent du périmètre annoncé de Jabel (« use modern Java 9-14 syntax when targeting Java 8 »). ⚠️
 - `Optional`, lambdas, streams et `java.util.function` sont disponibles (Java 8). ✅
 - Aucune dépendance Kotlin/Scala : GTNH n'embarque pas de runtime Kotlin et l'ajouter alourdirait le pack. ⚠️ (décision de conception)
@@ -140,7 +143,7 @@ Objectif : le mod doit fonctionner **avec un simple Forge 1.7.10**, sans GTNH, s
 5. Coût réel du rendu de 16 modèles chibi à ~48 boîtes chacun sur un client GTNH 2.9.2 Java 8 (mesure nécessaire, pas d'estimation présentée comme fait).
 6. Version exacte de GT5-Unofficial et de GTNHLib dans le manifeste **2.9.2** (le README du dépôt reflète 2.9.0).
 7. Nom exact des tâches de run Java 8 générées par GTNHGradle (`runClient`/`runServer` « sans version », ou variante explicite) et nécessité d'un JDK 8 déclaré dans les toolchains.
-8. Efficacité de la garde `options.release = 8` dans la configuration GTNHGradle actuelle : sans elle, une API Java 9+ compile sans erreur et ne casse qu'à l'exécution.
+8. ~~Efficacité de la garde `options.release = 8`~~ **Résolu** : elle est appliquée par GTNHGradle en mode Jabel (source `ToolchainModule`). Reste à la constater sur un build réel.
 9. Composition exacte du modset de l'archive Java 8 (mods de rendu, versions) : elle peut différer de l'archive 17-26.
 
 ## 7. Sources principales

@@ -8,7 +8,7 @@
 
 | ID | Risque | P | I | Score | Parade | Vérification |
 |---|---|---|---|---|---|---|
-| R-1 | **Ampleur fonctionnelle** : besoins + IA + social + dialogue + métiers + GT + art est un projet de plusieurs mois, pas de quelques jours. | 3 | 3 | 9 | Découpage strict en phases livrables (voir `ROADMAP.md`) ; v1 volontairement réduite (compagnons + besoins + IA + dialogue + persistance + multi) ; métiers et GT repoussés | Revue de fin de phase : chaque phase est jouable/testable seule |
+| R-1 | **Ampleur fonctionnelle** : besoins + IA + social + dialogue + métiers + GT + art est un projet de plusieurs mois, pas de quelques jours. | 3 | 3 | 9 | Découpage strict en phases livrables (voir `ROADMAP.md`) ; périmètre v1 validé et borné (compagnons, besoins, émotions, personnalité, IA autonome, ordres, dialogue local, persistance, multijoueur) ; métiers et GT hors v1 | Revue de fin de phase : chaque phase est jouable/testable seule |
 | R-2 | **Dérive vers « armée de robots »** : la demande d'utilité industrielle pousse à automatiser, ce qui contredit l'identité « compagnon » et l'équilibre GTNH. | 2 | 3 | 6 | Les métiers sont des **activités** (avec fatigue, erreurs, préférences), pas des automates ; pas de téléportation d'items ; pas de production autonome | Revue de game design à chaque phase métier ; test « le compagnon refuse/échoue parfois » |
 | R-3 | **Perte d'entité 1.7.10** : une entité sortie de `entityLists` (téléportation lointaine, vitesse excessive) n'est plus sauvegardée et disparaît. | 2 | 3 | 6 | Le profil persistant rend la perte non destructive ; déplacement uniquement par `setPosition` + tick ; jamais de téléportation hors simulation | Test : téléportation du joueur, `/tp` du compagnon, redémarrage → profil intact |
 | R-4 | **Modèle de données trop rigide** : ajouter un besoin/émotion plus tard casse les sauvegardes. | 2 | 2 | 4 | `schemaVersion` + migrations testées ; champs optionnels ; jamais de réutilisation d'un id | Test de migration sur un `.dat` de référence à chaque changement |
@@ -22,13 +22,15 @@
 | R-7 | **Threading réseau mal compris** : croire qu'un hand-off est nécessaire (et ajouter une file inutile), ou toucher au monde depuis un chemin réellement hors thread (paquet prioritaire, canal de handshake, intégration tierce). | 1 | 2 | 2 | Vérifié dans le code 1.7.10 : les paquets `SimpleImpl` ordinaires sont traités sur le thread de jeu. Parade = handler court + garde défensif (`Minecraft.func_152344_a` / GTNHLib `ServerThreadUtil`) seulement si un chemin hors thread est introduit | Log du nom de thread dans `onMessage` (solo + serveur dédié, Phase 4) ; 500 ordres sans `ConcurrentModificationException` |
 | R-8 | **Chargement de chunk non voulu** : `getBlock`/`getTileEntity` chargent le chunk → lag, génération de terrain, exploit client. | 3 | 2 | 6 | `world.blockExists` avant toute lecture non chargeante ; validation des coordonnées de paquet ; interdiction de `getTileEntity` sur une cible non vérifiée | Test : ordre vers un chunk non chargé → aucun chargement (log + `/debug`) |
 | R-9 | **Instabilité de l'API GT5U** : renommages et changements de signatures entre versions du pack (ex. `GT_Utility` → `GTUtility`). | 3 | 2 | 6 | Isolation dans `integration.gregtech` ; tag GT5U épinglé ; compilation `compileOnly` ; rien d'autre ne dépend de GT | Rebuild à chaque mise à jour de GTNH ; échec de compilation localisé dans un seul paquet |
-| R-10 | **Bytecode Java 8 ≠ compatibilité Java 8** : appel d'une API Java 9+ (invisible pour Jabel, qui ne traduit que la syntaxe) ou dépendance absente du modset Java 8 → `NoSuchMethodError` / `NoClassDefFoundError` à l'exécution. | 3 | 3 | 9 | `options.release = 8` si GTNHGradle le permet (recommandé par Jabel) ; revue des API ; toutes les campagnes sur JVM Java 8 ; vérifier `javap -v` (major 52) **et** l'exécution | Lancer client + serveur Java 8 à chaque phase ; test unitaire de recherche d'API interdites ; `jdeps` en complément |
+| R-10 | **Bytecode Java 8 ≠ compatibilité Java 8** : appel d'une API Java 9+ (invisible pour Jabel, qui ne traduit que la syntaxe) ou dépendance absente du modset Java 8 → `NoSuchMethodError` / `NoClassDefFoundError` à l'exécution. | 3 | 3 | 9 | `options.release = 8` (déjà appliqué par GTNHGradle en mode Jabel, vérifié dans le source) ; toutes les campagnes sur JVM Java 8 ; vérifier `javap -v` (major 52) **et** l'exécution | Lancer client + serveur Java 8 à chaque phase ; test unitaire de recherche d'API interdites ; `jdeps` en complément |
 | R-11 | **Classes client sur serveur dédié** : un import mal placé provoque un crash au démarrage du serveur. | 2 | 3 | 6 | `@SidedProxy`, paquet `client` isolé, aucun type client dans une signature commune ; test serveur dédié à chaque phase | Démarrage serveur dédié sans client = test de non-régression obligatoire |
 | R-12 | **Taille de paquet** : Forge 1.7.10 gère mal les gros paquets C→S ; un profil trop gros envoyé d'un coup peut être tronqué. | 2 | 2 | 4 | Batchs petits, plafonds de taille, découpage manuel, `ProfileDetail` ≤ 4 Ko | Test avec un profil « maximal » (48 souvenirs, 32 relations) |
 | R-13 | **Pas de test automatisé du rendu** : impossible de valider une animation sans œil humain. | 3 | 1 | 3 | Captures/revue visuelle avec l'utilisateur ; checklist d'animations | Revue manuelle en jeu |
 | R-14 | **Mixin/AT nécessaires plus tard** : un accès protégé peut l'exiger, avec un risque de conflit de pack. | 2 | 2 | 4 | Concevoir sans ; si indispensable, AT ciblé plutôt que mixin ; documenter | Test de coexistence avec les mods de perf GTNH |
 | R-33 | **JVM Java 8 lente / GC par défaut inadapté** : GTNH recommande 17+ ; au-delà de 8 Go alloués, le wiki signale des saccades dues au GC Java 8. | 3 | 2 | 6 | Budgets mesurés sur Java 8 ; LOD et limites plus stricts ; documenter des arguments GC adaptés et demander à l'hébergeur lesquels sont appliqués | Mesure du TPS sur `GT_New_Horizons_2.9.2_Server_Java_8.zip` + le mod, 4 h, 64 compagnons |
 | R-34 | **Mauvais appariement archive ↔ JVM** : lancer l'archive 2.9.2 « Java 17-26 » sur un hébergeur Java 8 (ou l'inverse) empêche le serveur de démarrer. | 2 | 3 | 6 | Archives figées dans `TOOLS.md` ; serveur de test en `..._Server_Java_8.zip` ; vérifier `java -version` du process avant chaque campagne | Test de démarrage Phase 1 ; contrôle du script `startserver` et du log |
+| R-35 | **Aucune tâche de run Java 8 fournie** : `runClient`/`runServer` utilisent la toolchain du projet (17 en mode Jabel) ; croire qu'on teste Java 8 alors qu'on teste 17. | 3 | 3 | 9 | Tâches locales `runClientJava8`/`runServerJava8` (`TECHNICAL_RESEARCH.md` §1.3) ; contrôle systématique de `java.version` dans la sortie de lancement | Lire `java.version` à chaque première campagne ; jamais valider une phase sans ce contrôle |
+| R-36 | **Double entité au rechargement** : l'entité restaurée par vanilla et celle recréée depuis le profil coexistent. | 2 | 3 | 6 | Revendication unique (`CompanionRuntimeRegistry`), spawn différé en fin de tick, adoption avant spawn, balayage de sûreté (`ARCHITECTURE.md` §4.1) | Monde de test avec deux entités au même `uuid` ; 100 cycles chargement/déchargement |
 
 ## C. Risques de performance
 
@@ -48,7 +50,7 @@
 | R-21 | **Déni de service par spam** : milliers de paquets. | 2 | 3 | 6 | Token bucket, plafond de file, rejet silencieux + log debug | Test de spam 500 paquets |
 | R-22 | **Décodage malveillant** : chaîne de 10 Mo, liste de 2³¹ éléments → OOM. | 2 | 3 | 6 | Bornes **pendant** `fromBytes`, jamais après ; taille de paquet vérifiée en premier | Tests unitaires de codec avec charges hostiles |
 | R-23 | **Dupe/perte d'objets** via le transport d'items | 2 | 3 | 6 | Comptabilité transactionnelle (retrait → transport → insertion, rollback si échec), inventaire borné, pas de « dépôt au sol » silencieux | Test de 100 transferts avec interruption (mort, déconnexion, chunk unload) |
-| R-24 | **Fuite d'information** : un client reçoit les besoins/relations d'un compagnon qui ne lui appartient pas. | 2 | 2 | 4 | `StateBatch` filtré par tracking + propriété ; `ProfileDetail` réservé au propriétaire | Test avec 2 clients : inspection des paquets |
+| R-24 | **Fuite d'information** : un client reçoit les besoins, souvenirs ou relations d'un compagnon qui ne lui appartient pas (y compris via un texte de bulle). | 2 | 3 | 6 | Trois niveaux de visibilité explicites (`NETWORK_DESIGN.md` §3.3) : `StatePublic` sans besoins vers tous les trackers, `StateOwner`/`ProfileDetail` au propriétaire seul, composeur de dialogue restreint à `PublicContext` pour les bulles ; filtrage à l'émission ; défaut fermé (champ non classé = interne) | Test avec 2 clients + capture des paquets et du texte des bulles ; revue des champs à chaque nouveau paquet |
 | R-25 | **Réutilisation de session** : cache client obsolète après reconnexion. | 2 | 2 | 4 | Reconstruction complète à la connexion, `revision` monotone | Test déconnexion/reconnexion |
 
 ## E. Risques de maintenance et de suivi
@@ -78,10 +80,15 @@
 
 R-7 (threading réseau) passe de risque majeur à risque résiduel : le chemin 1.7.10 a été établi sur le code source (voir `NETWORK_DESIGN.md` §5 et `TECHNICAL_RESEARCH.md` §3.2). Le risque restant est de réintroduire un appel hors thread, ou de « re-corriger » le design vers une file inutile.
 
-## Décisions en attente de l'utilisateur
+**R-35 (validation sur la vraie JVM) entre au Top 5** : le source de GTNHGradle montre qu'aucune tâche fournie ne démarre le jeu en Java 8. Tant qu'un lancement réel n'a pas affiché `java.version = 1.8.0_…`, une campagne « validée » peut l'avoir été sur Java 17 — c'est le risque le plus insidieux de la cible.
 
-- ~~Version GTNH cible~~ **Décidé : GTNH 2.9.2 sur JVM Java 8** (client et serveur), contrainte d'hébergement — renforce R-33 et R-34, et rend R-10 non négociable.
-- Périmètre v1 (impacte R-1, R-2).
-- Identité visuelle / niveau d'exigence artistique (impacte R-32, R-13).
-- Licence et publication (impacte R-27, R-28).
+## Décisions de l'utilisateur
+
+**Tranchées (27 nov. 2026)** :
+- **Version GTNH cible** : 2.9.2 sur JVM Java 8 (client et serveur), contrainte d'hébergement — renforce R-33, R-34, R-35 ; rend R-10 non négociable.
+- **Périmètre v1** : compagnons, besoins, émotions, personnalité, IA autonome, ordres, dialogue local, persistance, multijoueur. Métiers (R-2) et GT hors v1.
+- **Identité visuelle** : un archétype « Mini Miyabi » + variantes (réduit R-32 sans le supprimer, R-13 inchangé).
+
+**Ouvertes** :
+- **Licence et publication** : volontairement non tranchée (impacte R-27, R-28) — aucune licence choisie sans accord.
 - Acceptation ou refus d'une dépendance runtime supplémentaire (impacte R-9, R-11).

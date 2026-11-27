@@ -8,6 +8,7 @@
 | Outil | Version recommandée | Obligatoire | Pourquoi | Lien officiel | Alternative libre | Contraintes |
 |---|---|---|---|---|---|---|
 | **JDK 25** (Eclipse Temurin) | 25 LTS | **Oui** (build) | Lance le daemon Gradle 9.7.1 (Gradle 9 exige ≥ 17). **Ne sert pas à exécuter le jeu.** | https://adoptium.net/temurin/releases/?version=25 | OpenJDK 25 d'Oracle, Microsoft Build of OpenJDK 25, Zulu 25 | Ne **pas** confondre avec la JVM du jeu ; plusieurs JDK cohabitent sans problème |
+| **JDK 17** (Eclipse Temurin) | 17 LTS | **Oui** (compilation) | **Toolchain de compilation** en mode Jabel : `javac 17` avec `--release 8` (vérifié dans le source de GTNHGradle). Auto-provisionné si un résolveur de toolchains est configuré, sinon à installer | https://adoptium.net/temurin/releases/?version=17 | OpenJDK 17, Zulu 17 | Ne pas le confondre avec la JVM du jeu (8) ni avec le daemon (25) |
 | **JRE/JDK 8** (Eclipse Temurin 8, **64 bits**) | 8u4xx | **Oui** (jeu) | **JVM d'exécution cible** : lance `runClient`/`runServer` en Java 8 et reproduit exactement l'hébergeur | https://adoptium.net/temurin/releases/?version=8 | OpenJDK 8, Zulu 8 | Impérativement **64 bits** ; ne pas utiliser une 32 bits |
 | **Git** | 2.4x | **Oui** (exigence du projet) | Historique, commits incrémentaux, revue des diffs | https://git-scm.com/downloads | — | Configurer `user.name` / `user.email` |
 | **IDE Java** — IntelliJ IDEA Community | 2025.x | Recommandé (fortement) | Import Gradle, navigation dans les sources décompilées 1.7.10, debug, hotswap | https://www.jetbrains.com/idea/download/ | VS Code + extension Java, Eclipse | Ne pas laisser l'IDE compiler à la place de Gradle (import Gradle obligatoire) |
@@ -56,7 +57,7 @@
 
 ## 5. Ordre d'installation recommandé (Phase 1)
 
-1. **JDK 25** (pour Gradle) **et JRE/JDK 8 64 bits** (pour le jeu) — deux installations distinctes ; `java -version` doit afficher `25` pour le premier, `1.8.0_4xx` pour le second.
+1. **Trois JDK distincts** : **25** (daemon Gradle), **17** (toolchain de compilation, `--release 8`), **8 64 bits** (jeu). `java -version` doit afficher `25` pour le premier ; vérifier les deux autres avec leur chemin complet. Aucun n'est interchangeable.
 2. **Git** → `git --version`.
 3. **IntelliJ IDEA Community** → ouvrir le projet via `build.gradle.kts` (import Gradle, pas « projet Java »).
 4. **Prism + client GTNH 2.9.2 (archive Java 8)** → lancer une fois le pack **sans** le mod, sous Java 8, pour vérifier que l'environnement est sain.
@@ -66,17 +67,22 @@
 
 ```bash
 java -version                      # attendu : 25.x (daemon Gradle)
+"$JAVA17_HOME/bin/java" -version   # attendu : 17.x  (toolchain de compilation)
 "$JAVA8_HOME/bin/java" -version    # attendu : 1.8.0_4xx (JVM du jeu)
 git --version
 ./gradlew --version                # attendu : Gradle 9.7.1, JVM 25
+./gradlew tasks --all | grep -i "run"   # lister les tâches de run réellement présentes
 ./gradlew build                    # attendu : BUILD SUCCESSFUL, jar dans build/libs
-./gradlew runClient                # doit démarrer le jeu sur Java 8 (configuration sans « Java 25 » dans le nom)
+javap -v build/libs/*.jar | grep "major"  # attendu : major version 52
+./gradlew runClientJava8           # tâche locale à créer (TECHNICAL_RESEARCH §1.3)
 ```
 
-Si `./gradlew --version` signale une JVM trop ancienne, définir `JAVA_HOME` sur le JDK 25 (ne pas modifier la toolchain du projet). Si le jeu démarre sur Java 25, la configuration de run choisie n'est pas la bonne : vérifier le log de démarrage (`java.version`) avant tout autre diagnostic.
+⚠️ **Point critique** : `./gradlew runClient` **ne lance pas Java 8**. D'après le source de GTNHGradle, la tâche de base prend la toolchain du projet (17 en mode Jabel) et le plugin n'enregistre aucune tâche Java 8. Il faut créer `runClientJava8` / `runServerJava8` (`TECHNICAL_RESEARCH.md` §1.3), puis **contrôler `java.version` dans la sortie de lancement**. Tant que ce contrôle n'a pas été fait sur un vrai lancement, l'environnement Java 8 est un plan, pas un fait.
+
+Si `./gradlew --version` signale une JVM trop ancienne, définir `JAVA_HOME` sur le JDK 25 (ne pas modifier la toolchain du projet).
 
 ## 7. Coût et licences
 
 - Tous les outils **obligatoires** listés ci-dessus sont gratuits, sauf le compte Minecraft (achat unique) et un éventuel YourKit.
 - Les modèles, textures et sons produits devront être **originaux** ou libres de droits ; les licences des ressources tierces seront documentées dans le `README` du mod.
-- La licence du code reste à décider avec vous (voir question en fin de Phase 0).
+- **La licence du code reste volontairement non tranchée** (décision de l'utilisateur). Conséquence : aucun fichier `LICENSE` n'est créé et aucune publication Maven/Modrinth n'est faite avant son accord explicite. Les en-têtes de fichiers restent neutres jusque-là.
