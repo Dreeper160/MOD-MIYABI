@@ -33,15 +33,17 @@
 | Point | Fait vérifié | Conséquence pour le mod |
 |---|---|---|
 | `EntityAITasks` | sélection des tâches 1 tick sur 3 (`tickRate = 3`), `updateTask()` **chaque tick** pour les tâches actives ; conflits via `setMutexBits` (ET binaire) | On ne peut pas « throttler » le coût d'exécution via `EntityAITasks` seul → une couche de décision séparée est nécessaire (voir `PERFORMANCE.md`) |
-| `IThreadListener` / `addScheduledTask` | **n'existe pas en 1.7.10** (apparaît en 1.8) | Les handlers réseau doivent être renvoyés sur le thread de jeu par un mécanisme maison ou GTNHLib |
-| `SimpleNetworkWrapper` | handlers appelés depuis le canal réseau, pas depuis le thread de jeu | Toute action monde doit être replanifiée (voir `NETWORK_DESIGN.md`) |
+| `IThreadListener` / `addScheduledTask` | **n'existent pas en 1.7.10** (introduits en 1.8) ; le client possède `Minecraft.func_152344_a(Runnable)` (exécution immédiate si déjà sur le thread client) | Aucun ordonnanceur serveur générique n'est nécessaire : les handlers s'exécutent déjà sur le thread de jeu (ligne suivante) |
+| `SimpleNetworkWrapper` | un `FMLProxyPacket` n'a pas de priorité → `NetworkManager.channelRead0` le met en file, et `processReceivedPackets()` le traite depuis la boucle serveur/client : `onMessage` tourne **sur le thread de jeu** | Aucun hand-off à écrire ; valider les données et garder le handler court (voir `NETWORK_DESIGN.md` §5) |
 | `DataWatcher` | identifiants ≤ **31**, types byte/short/int/float/String/ItemStack ; non persistant | Ne convient pas au state riche ; réservé à 2-3 valeurs « chaudes » |
 | Entités & chunks | au déchargement, les entités sont retirées de `loadedEntityList` et sauvegardées dans le chunk ; **pas de `Entity.onChunkUnload()` en 1.7.10** | Le modèle « profil persistant + entité projection » est obligatoire (voir `ARCHITECTURE.md`) |
 | `EntityTrackerEntry` | envoi de position si `ticks % updateFrequency == 0` ; téléport complet si delta > 128/32 blocs ou tous les 400 ticks | `updateFrequency` et `trackingRange` doivent être choisis, pas laissés par défaut |
 | `@SideOnly` | annotation de transformation FML, **pas un garde runtime** | Séparation réelle via `@SidedProxy` + classes client isolées |
 | Taille des paquets | Forge 1.7.10 découpe les gros paquets **client→serveur** mal / pas du tout (multipart `FML\|MP` documenté surtout en S→C) | Viser ≤ ~32 Ko par message ; découper manuellement. ❓ constante exacte non confirmée |
 
-Sources : javadoc 1.7.10 `EntityAIBase`, `EntityAITasks`, `DataWatcher`, `EntityTrackerEntry` (https://skmedix.github.io/ForgeJavaDocs/javadoc/forge/1.7.10-10.13.4.1614/) ; code 1.7.10 `Chunk`/`World`/`AnvilChunkLoader` ; doc GTNH « Understand client and server boundaries » (https://www.gtnewhorizons.com/GTNH-Dev-Doc/minecraft-forge-internals/understand-client-and-server-boundaries) ; wiki.vg Forge handshake.
+Sources : javadoc 1.7.10 `EntityAIBase`, `EntityAITasks`, `DataWatcher`, `EntityTrackerEntry` (https://skmedix.github.io/ForgeJavaDocs/javadoc/forge/1.7.10-10.13.4.1614/) ; code 1.7.10 `Chunk`/`World`/`AnvilChunkLoader` ; wiki.vg Forge handshake.
+
+Threading réseau : chaîne vérifiée dans le code 1.7.10 — `NetworkDispatcher`, `FMLProxyPacket`, `SimpleChannelHandlerWrapper` (FML 1.7.10) et `NetworkManager`, `NetworkSystem`, `MinecraftServer`, `Minecraft`, `PlayerControllerMP` (vanilla). Détail, citations et numéros de lignes : `TECHNICAL_RESEARCH.md` §3.2. ⚠️ La page GTNH « Understand client and server boundaries » (https://www.gtnewhorizons.com/GTNH-Dev-Doc/minecraft-forge-internals/understand-client-and-server-boundaries) affirme au contraire que `onMessage` serait appelé « from its network channel » ; cet écart est documenté, pas repris comme un fait.
 
 ### 2.3 Rendu et animation
 | Technologie | Compatibilité 1.7.10 | Décision |
@@ -61,7 +63,7 @@ Sources : https://wiki.geckolib.com/docs/geckolib3/ · https://www.curseforge.co
 | Dépendance | Version cible | Rôle | Statut |
 |---|---|---|---|
 | Minecraft Forge | 10.13.4.1614 | socle | ✅ présent dans le pack |
-| GTNHLib | 0.11.54 (pack 2.9.0) | **uniquement** si l'on choisit son dispatcher réseau ; sinon aucune dépendance de code | ⚠️ décision : dépendance **de compilation optionnelle**, pas de dépendance dure |
+| GTNHLib | 0.11.54 (pack 2.9.0) | **aucune dépendance pour le réseau** ; `compileOnly` uniquement parce que `IGregTechTileEntity` référence des types GTNHLib | ⚠️ compilation seulement, jamais de dépendance dure |
 | GT5-Unofficial | 5.09.54.265 (pack 2.9.0) | intégration GregTech | ✅ présent, mais **intégration optionnelle** |
 
 ### 3.2 Aucune dépendance runtime ajoutée au pack
@@ -93,7 +95,7 @@ Objectif : le mod doit fonctionner **avec un simple Forge 1.7.10**, sans GTNH, s
 4. **Force-loading de chunks** : `ForgeChunkManager` le permet, mais 16 compagnons × tickets = catastrophe de TPS/RAM. → désactivé par défaut, option explicite. ✅ (API confirmée ; valeurs par défaut 1.7.10 non vérifiées ❓)
 5. **GTNH est un pack lourd** : toute boucle par tick sur N compagnons s'ajoute à un serveur déjà chargé (Hodgepodge, mods de perf, etc.). Le budget CPU doit être conçu dès le départ.
 6. **Multiplayer / GT5U** : Forge 1428-1480 cassent le multi d'après GT5U ; rester sur 1614. ✅
-7. **`world.isRemote` et `FMLCommonHandler.getEffectiveSide()`** : ce dernier déduit le côté du nom du thread ; il ne remplace pas le côté logique du monde, surtout sur un thread réseau. ✅
+7. **`world.isRemote` et `FMLCommonHandler.getEffectiveSide()`** : ce dernier déduit le côté du nom du thread ; il ne remplace pas le côté logique du monde et ne doit jamais autoriser une action autoritative. ✅
 8. **Mixin/AT** : à éviter en v1. Si un AT devient indispensable (accès à un champ protégé de `EntityLiving`), le déclarer dans `META-INF/*_at.cfg` via `accessTransformersFile`. ✅ (support documenté par le template)
 
 ## 5. Matrice de compatibilité fonctionnelle (cible)

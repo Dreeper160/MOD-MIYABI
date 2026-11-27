@@ -162,13 +162,51 @@ void sendToServer(IMessage message);
 - Côté serveur, l'émetteur s'obtient par `ctx.getServerHandler().playerEntity`.
 ✅ javadoc SimpleNetworkWrapper / `NetworkRegistry`.
 
-### 3.2 Threading — le point le plus important
-- `IThreadListener` / `MinecraftServer.addScheduledTask` **n'existent pas en 1.7.10** (introduits en 1.8). ✅
-- `SimpleChannelHandlerWrapper` appelle `onMessage` **depuis le thread du canal réseau** ; un `Side` ne dit rien sur le thread courant. ✅ Doc GTNH.
-- Solution documentée par GTNH : GTNHLib `com.gtnewhorizon.gtnhlib.util.ServerThreadUtil.addScheduledTask(Runnable)` (exécution immédiate si déjà sur le thread serveur, sinon file drainée au début de `updateTimeLightAndEntities` via un mixin). ✅
-- ⚠️ GTNHLib est présent dans GTNH, mais l'ajouter comme dépendance dure contredit l'objectif « noyau autonome ».
+### 3.2 Threading — ce que fait réellement FML 1.7.10 (vérifié dans le code)
 
-**Décision proposée** : `ServerThreadDispatcher` maison (une `ConcurrentLinkedQueue<Runnable>` drainée sur `TickEvent.ServerTickEvent` en phase `START`, avec plafond de tâches par tick), et un adaptateur GTNHLib **optionnel** si le mod est chargé. Aucune dépendance dure, comportement identique en solo/serveur.
+**Conclusion, établie sur le code 1.7.10 et non sur la documentation 1.8+ : un handler `SimpleImpl` s'exécute sur le thread de jeu.** Aucun transfert inter-thread n'est nécessaire pour un paquet de charge utile ordinaire.
+
+1. **Thread netty (lecture du canal).** `NetworkManager.channelRead0(...)` :
+   ```java
+   if (p_channelRead0_2_.hasPriority())
+   {
+       p_channelRead0_2_.processPacket(this.netHandler);
+   }
+   else
+   {
+       this.receivedPacketsQueue.add(p_channelRead0_2_);
+   }
+   ```
+   (lignes 130-140 de la source 1.7.10 : https://raw.githubusercontent.com/vmarchaud/Alkazia/master/1.7.10/Client/src/minecraft/net/minecraft/network/NetworkManager.java)
+
+2. **`FMLProxyPacket` est un `Packet` ordinaire.** Il ne redéfinit pas `hasPriority()`, et `Packet.hasPriority()` retourne `false` (`Packet.java`, lignes 77-80). Il est donc **toujours mis en file**, jamais traité inline. Côté FML, `NetworkDispatcher` s'insère avant le gestionnaire vanilla :
+   ```java
+   this.manager.channel().pipeline().addBefore("packet_handler", "fml:packet_handler", this);
+   ```
+   puis convertit `C17PacketCustomPayload`/`S3FPacketCustomPayload` en `FMLProxyPacket` et fait `context.fireChannelRead(proxy)` → `NetworkManager` → file. ✅ https://github.com/MinecraftForge/FML/blob/1.7.10/src/main/java/cpw/mods/fml/common/network/handshake/NetworkDispatcher.java
+
+3. **Drain côté serveur : thread principal.** `updateTimeLightAndEntities()` (appelée par `tick()`, bouclée dans `run()` sur le thread nommé `"Server thread"` par `startServerThread()`) contient :
+   ```java
+   this.func_147137_ag().networkTick();
+   ```
+   → `NetworkSystem.networkTick()` → `var3.processReceivedPackets()` → jusqu'à 1000 paquets → `var3.processPacket(this.netHandler)`. ✅ `MinecraftServer.java:719`, `NetworkSystem.java:181`, `NetworkManager.java:248-251`.
+
+4. **Drain côté client : thread principal aussi.** En jeu : `Minecraft.runTick()` → `this.playerController.updateController()` (`Minecraft.java:1757`) → `PlayerControllerMP.updateController()` → `this.netClientHandler.getNetworkManager().processReceivedPackets();` (`PlayerControllerMP.java:317-319`). Pendant la connexion (monde pas encore chargé) : `Minecraft.java:2225` et `GuiConnecting.java:114`.
+
+5. **Décodage et handler.** `FMLProxyPacket.processPacket(netHandler)` fait `internalChannel.writeInbound(this)` sur le `FMLEmbeddedChannel`. Un `EmbeddedChannel` netty exécute ses handlers **sur le thread appelant** : `FMLIndexedMessageToMessageCodec.decode` (donc `fromBytes`) puis `SimpleChannelHandlerWrapper.channelRead0` → `messageHandler.onMessage(msg, context)`. ✅ https://github.com/MinecraftForge/FML/blob/1.7.10/src/main/java/cpw/mods/fml/common/network/simpleimpl/SimpleChannelHandlerWrapper.java
+
+**Sur le chemin normal, `fromBytes` et `onMessage` s'exécutent donc sur le thread de jeu, dans cet ordre, côté serveur comme côté client.** Un `Side` ne prouve rien sur le thread, mais ici le thread est de toute façon le bon.
+
+**Exceptions vérifiées** (à connaître, pas à utiliser par défaut) :
+- un paquet dont `hasPriority()` vaut `true` est traité **inline** dans `channelRead0`, donc sur le thread netty ;
+- les canaux de handshake `FML|HS`, `REGISTER`, `UNREGISTER` sont traités **directement dans `NetworkDispatcher`** (`handshakeChannel.writeInbound(...)`), donc hors thread de jeu ;
+- tout code qui appellerait `processPacket`/`onMessage` depuis un autre thread (framework tiers, tâche asynchrone, test).
+
+**Ce qui reste vrai et mérite d'être noté** : `IThreadListener` et `MinecraftServer.addScheduledTask` **n'existent pas en 1.7.10** (introduits en 1.8). ✅ Le client a en revanche `Minecraft.func_152344_a(Runnable)` / `func_152345_ab()` (exécution immédiate si on est déjà sur le thread client, sinon file vidée au début de `runTick()`), et GTNHLib fournit l'équivalent serveur `com.gtnewhorizon.gtnhlib.util.ServerThreadUtil.addScheduledTask(Runnable)` : « If the current thread is server thread, it will be invoked immediately. Otherwise, it will be invoked in the next server loop. » ✅
+
+**Décision** : **aucun `ServerThreadDispatcher`.** Le handler valide puis applique directement, en restant court. Un garde défensif (`Minecraft.func_152344_a` / `ServerThreadUtil.addScheduledTask`) n'est ajouté que si un chemin réellement hors thread est introduit plus tard. Aucune dépendance à GTNHLib pour le réseau.
+
+**Écart avec la documentation GTNH** : la page « Understand client and server boundaries » affirme que « the handler wrapper calls onMessage from its network channel ». Le code FML 1.7.10 ci-dessus ne montre pas ce comportement pour un paquet `SimpleImpl` ordinaire. ⚠️ Cette affirmation n'est pas reprise comme un fait ; elle reste valable pour les exceptions (handshake, paquets prioritaires) et justifie un garde défensif. ❓ Vérification empirique en Phase 4 : journaliser `Thread.currentThread().getName()` dans `onMessage` (attendu : `Server thread` côté serveur, le thread de `runTick()` côté client, jamais `Netty …`).
 
 ### 3.3 Taille et validation
 - En 1.7.10 les plugin channels sont préfixés par un `short` ; Forge sait découper les gros paquets **S→C** en `FML|MP` (parts de 1 048 495 octets), pas les C→S. ✅ (wiki.vg Forge handshake)
@@ -232,7 +270,7 @@ Approche retenue : **clips de keyframes précalculés** appliqués aux `ModelRen
 |---|---|---|
 | Modèle de données | Profil persistant (`CompanionProfile`) + entité projection (`EntityCompanion`) | les entités 1.7.10 meurent au déchargement de chunk |
 | IA | Arbitre d'intentions budgété + petites tâches d'exécution | `EntityAITasks` ne throttlee pas l'exécution |
-| Réseau | `SimpleNetworkWrapper` + dispatcher maison vers le thread de jeu | `IThreadListener` absent en 1.7.10 |
+| Réseau | `SimpleNetworkWrapper` seul ; handlers déjà sur le thread de jeu | paquets mis en file par `NetworkManager`, drainés par la boucle serveur/client (vérifié) |
 | Sync | DataWatcher minimal + paquets batchés 2 Hz | limite de 31 IDs, coût réseau |
 | Persistance | NBT d'entité + `WorldSavedData` global (Overworld) | survit aux chunks, aux redémarrages, aux déconnexions |
 | Animation | clips maison sur `ModelRenderer` | aucune lib compatible/maintenable sans dépendance dure |
@@ -247,3 +285,4 @@ Approche retenue : **clips de keyframes précalculés** appliqués aux `ModelRen
 4. La stabilité de LLibrary/AnimationAPI en 1.7.10 dans un pack GTNH (non testé, non retenu).
 5. Le comportement exact de GTNH 2.9 face à un mod ajouté hors pack (ordre de chargement, messages).
 6. Les performances réelles (aucune mesure effectuée : aucun code n'existe).
+7. Le comportement du thread dans un pack GTNH patché (Hodgepodge, Angelica, etc.) : le chemin FML/vanilla 1.7.10 a été lu, mais aucun runtime GTNH n'a été instrumenté pour confirmer qu'aucun patch ne modifie `processReceivedPackets`. ❓

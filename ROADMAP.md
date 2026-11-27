@@ -85,12 +85,13 @@
 **Livrables**
 - `CompanionScheduler` (budget, LOD, équité), `IntentDirector` (utilité + hystérésis), `BehaviorExecutor`.
 - Tâches : suivre, rester, venir, rentrer, se reposer, flâner, fuir, manger.
-- Paquets `CompanionCommand`, `Ack`, `StateBatch`, `Rules`, `Roster` + `ServerThreadDispatcher`.
+- Paquets `CompanionCommand`, `Ack`, `StateBatch`, `Rules`, `Roster` (handlers exécutés sur le thread de jeu, aucun dispatcher : voir `NETWORK_DESIGN.md` §5).
 - GUI d'ordres (roue ou liste), keybind configurable.
 - `/miyabi debug perf`.
 **Critère d'acceptation**
 - Les 8 ordres fonctionnent en solo, en LAN et sur serveur dédié avec 2 clients.
 - Un ordre refusé renvoie toujours une raison, jamais un silence.
+- Un log temporaire du nom de thread dans `onMessage` confirme le thread de jeu, côté serveur dédié et côté client.
 - 16 compagnons d'un joueur : budget respecté, `/miyabi debug perf` sous la cible de `PERFORMANCE.md`.
 - Aucun chunk n'est chargé par un ordre envoyé depuis le client (vérifié par log).
 **Tests** : solo, 2 clients, serveur dédié, spam d'ordres, ordre sur compagnon d'autrui, ordre vers un chunk non chargé, redémarrage pendant une tâche.

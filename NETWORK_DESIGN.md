@@ -67,33 +67,28 @@ Codes de résultat `Ack` : `OK`, `NOT_OWNER`, `NOT_FOUND`, `OUT_OF_RANGE`, `UNLO
 ### 4.3 Anti-spam de dialogue
 Le serveur décide de la réplique (L1/L2) et l'envoie en `Bubble`. Il applique : 1 réplique / 6 s / compagnon, 3 / 10 s par joueur, suppression si le joueur a désactivé les bulles (`Rules`/config client). Le client n'invente jamais de réplique.
 
-## 5. Threading — le point critique
+## 5. Threading — vérifié : les handlers tournent déjà sur le thread de jeu
 
-**Fait** : en 1.7.10, `IThreadListener` n'existe pas ; `SimpleChannelHandlerWrapper` appelle `onMessage` depuis le thread du canal réseau. Un `Side` ne prouve pas le thread. ✅ Doc GTNH « Understand client and server boundaries ».
+**Fait vérifié dans le code 1.7.10 (pas dans la documentation 1.8+) : un handler `SimpleImpl` s'exécute sur le thread de jeu.**
 
-Chaîne obligatoire pour **tout** paquet serveur :
+- `FMLProxyPacket` est un `Packet` qui ne redéfinit pas `hasPriority()` ; `Packet.hasPriority()` retourne `false`. `NetworkManager.channelRead0` le met donc dans `receivedPacketsQueue` au lieu de le traiter inline.
+- Cette file est drainée par `NetworkSystem.networkTick()`, appelé depuis `MinecraftServer.updateTimeLightAndEntities()` (thread `Server thread`), et côté client par `PlayerControllerMP.updateController()`, appelé depuis `Minecraft.runTick()`.
+- `FMLProxyPacket.processPacket` écrit ensuite dans un `EmbeddedChannel`, qui exécute `decode`/`fromBytes` puis `SimpleChannelHandlerWrapper.channelRead0` → `onMessage` **sur le thread appelant**, c'est-à-dire le thread de jeu.
 
-```
-Netty thread
-  └─ onMessage(msg, ctx)
-       ├─ décodage borné déjà effectué par fromBytes
-       ├─ contrôle de taille et d'énumération (pas d'action monde)
-       ├─ ServerThreadDispatcher.submit(() -> handler.handleServer(msg, player))
-       └─ return null
-Game thread (ServerTickEvent.START)
-  └─ drain de la file, plafonné (ex. 200 tâches/tick)
-       └─ handleServer : vérifs propriété/dimension/distance/chunk/état, puis action
-```
+Chaîne complète, citations et numéros de lignes : `TECHNICAL_RESEARCH.md` §3.2.
 
-`ServerThreadDispatcher` :
-- `ConcurrentLinkedQueue<Runnable>` + compteur atomique.
-- Drainé au début de `ServerTickEvent` (phase `START`), **avant** le tick des entités.
-- Si le serveur est arrêté, la file est vidée sans exécution (pas d'action après l'arrêt).
-- Plafond par tick : si la file dépasse le plafond, les tâches restantes sont reportées (jamais exécutées dans le désordre pour un même joueur ; on peut regrouper par joueur si nécessaire).
+Conséquence : **aucune file de hand-off n'est nécessaire, et aucune n'est prévue.** Ce qui protège réellement l'état :
 
-⚠️ Alternative documentée : GTNHLib `com.gtnewhorizon.gtnhlib.util.ServerThreadUtil.addScheduledTask` (utilisée par GT5U). Non retenue comme dépendance dure ; un adaptateur optionnel peut la préférer si elle est présente.
+1. **Validation** (indépendante du thread) : bornes de décodage, propriété, dimension, distance, chunk chargé, permissions, cooldown — voir §6.
+2. **Ordre** : TCP livre dans l'ordre par connexion et la file de `NetworkManager` est FIFO ; `revision` monotone côté client écarte un état périmé. Rien à réordonner.
+3. **Handler court** : `onMessage` valide et applique une intention, sans décision coûteuse (celles-ci restent dans `CompanionScheduler`, budgété). Un handler long bloque le tick, pas un autre thread.
+4. **Garde défensif optionnel** : si un chemin réellement hors thread apparaît (paquet prioritaire, canal de handshake, intégration tierce, test), passer par `Minecraft.func_152344_a` côté client ou `ServerThreadUtil.addScheduledTask` de GTNHLib côté serveur — les deux exécutent immédiatement si on est déjà sur le bon thread. Aucun des deux n'est requis sur le chemin normal, et GTNHLib n'est **pas** une dépendance du mod.
 
-Côté client, les handlers modifient uniquement des objets de rendu/HUD ; aucune action monde. Si un handler client doit toucher au monde, il passe par `Minecraft.getMinecraft().func_152344_a(...)` (équivalent client de `addScheduledTask`) ou une file drainée sur `ClientTickEvent`. ⚠️ signature à confirmer à l'implémentation.
+**Exceptions hors thread à ne pas confondre avec notre canal** : les paquets déclarés prioritaires (`hasPriority() == true`) sont traités inline dans `channelRead0` (thread netty) ; les messages `FML|HS`/`REGISTER`/`UNREGISTER` sont traités directement par `NetworkDispatcher` (thread netty). Le canal `MIYABICOMP` n'est ni l'un ni l'autre.
+
+⚠️ La documentation GTNH affirme l'inverse (« onMessage from its network channel ») ; cet écart est documenté et non repris comme un fait. ❓ Contrôle empirique en Phase 4 : journaliser le nom du thread dans `onMessage`.
+
+Côté client, les handlers ne touchent qu'aux objets de rendu/HUD ; aucune action monde.
 
 ## 6. Modèle de permission et de confiance
 
@@ -145,7 +140,7 @@ Aucun cas ne supprime le profil. La limite de population reste comptée (un joue
 - `init` : enregistrement des métiers, chargement des banques de dialogue, abonnements d'événements.
 - `postInit` : sélection des intégrations (`Loader.isModLoaded`), commandes.
 - `serverStarted` / `worldLoad` : chargement/réconciliation des profils ; **aucune** entité spawnée avant que le monde soit prêt.
-- `worldUnload` / `serverStopping` : flush des profils `dirty`, libération des tickets de chunk, arrêt du dispatcher.
+- `worldUnload` / `serverStopping` : flush des profils `dirty`, libération des tickets de chunk.
 
 ## 8. Versionnement et compatibilité réseau
 
@@ -158,6 +153,7 @@ Aucun cas ne supprime le profil. La limite de population reste comptée (un joue
 | Test | Attendu |
 |---|---|
 | Solo, joueur crée 16 compagnons | aucun lag perceptible, `StateBatch` ≤ 2 Hz |
+| Nom du thread dans `onMessage` (log temporaire) | `Server thread` côté serveur, thread de `runTick()` côté client, jamais `Netty …` |
 | 2 clients, même serveur dédié, chacun ses compagnons | chaque client ne voit que les états des compagnons trackés ; pas de fuite d'info |
 | Client A envoie un ordre pour le compagnon de B | `Ack NOT_OWNER`, aucun changement |
 | Ordre avec coordonnées dans un chunk non chargé | refus `UNLOADED`, **aucun** chargement de chunk (vérifier avec un profiler / log de chargement) |

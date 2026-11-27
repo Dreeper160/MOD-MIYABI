@@ -19,7 +19,7 @@ Le mod suit trois idées structurantes :
                                         │ S→C                    │ C→S
                         ┌───────────────┴────────────────────────▼───────────────┐
                         │                  RÉSEAU (SimpleNetworkWrapper)         │
-                        │  validation de taille → dispatcher thread de jeu       │
+                        │  validation ; exécution déjà sur le thread de jeu      │
                         └───────────────▲────────────────────────┬───────────────┘
                                         │                        │
    ┌────────────────────────────────────┴────────────────────────▼───────────────────────────┐
@@ -54,7 +54,7 @@ Le mod suit trois idées structurantes :
 | `...dialogue` | Contexte, banque de répliques, sélecteur, composeur local, présentation | rendu, GT |
 | `...profession` | Définitions de métiers, ordres de travail, progression | GT concret |
 | `...entity` | `EntityCompanion`, spawn data, NBT d'entité, cycle de vie | client, GT |
-| `...network` | Canal, paquets, codecs, dispatcher, validation | rendu |
+| `...network` | Canal, paquets, codecs, validation | rendu |
 | `...integration` | Interfaces neutres (`IMachineProbe`, `IItemMover`, `IIntegration`) + factory | `gregtech.*` dans les signatures publiques |
 | `...integration.gregtech` | Adaptateur GT5U, **seul** endroit qui importe `gregtech.*` | — |
 | `...client` | Proxies client, renderer, modèle, animation, GUI, keybinds, HUD | logique serveur |
@@ -175,7 +175,7 @@ Trois couches, comme demandé :
 2. **L2 — composeur local** : sélection filtrée + pondérée (personnalité, intensité, récence, cooldown par catégorie), puis composition de 1-3 clauses (ouverture + noyau + clôture) avec règles grammaticales et limites de longueur. Déterministe à graine fixée pour les tests.
 3. **L3 — IA externe** : `DialogueProvider` avec `LocalProvider` par défaut et `DisabledByDefaultHttpProvider` (opt-in serveur, timeout court, aucune donnée de position/nom transmise, repli silencieux). Jamais requis pour jouer.
 
-Présentation : bulle au-dessus de la tête (rendu client) + ligne optionnelle dans le chat, configurable, avec anti-spam (1 réplique / 6 s / compagnon, 3 / 10 s global côté client).
+Présentation : bulle au-dessus de la tête (rendu client) + ligne optionnelle dans le chat, configurable, avec anti-spam (1 réplique / 6 s / compagnon, 3 / 10 s par joueur, appliqué côté serveur — voir `NETWORK_DESIGN.md` §4.3).
 
 ## 7. Rendu, modèles, animations
 

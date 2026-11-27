@@ -19,7 +19,7 @@
 
 | ID | Risque | P | I | Score | Parade | Vérification |
 |---|---|---|---|---|---|---|
-| R-7 | **Threading réseau** : `IThreadListener` n'existe pas en 1.7.10 ; agir sur le monde depuis un handler réseau provoque des corruptions aléatoires difficiles à reproduire. | 3 | 3 | 9 | `ServerThreadDispatcher` obligatoire, revue de code : aucun appel monde dans `onMessage` | Test de charge : 500 ordres, vérification d'absence d'exception de concurrence (`ConcurrentModificationException`) |
+| R-7 | **Threading réseau mal compris** : croire qu'un hand-off est nécessaire (et ajouter une file inutile), ou toucher au monde depuis un chemin réellement hors thread (paquet prioritaire, canal de handshake, intégration tierce). | 1 | 2 | 2 | Vérifié dans le code 1.7.10 : les paquets `SimpleImpl` ordinaires sont traités sur le thread de jeu. Parade = handler court + garde défensif (`Minecraft.func_152344_a` / GTNHLib `ServerThreadUtil`) seulement si un chemin hors thread est introduit | Log du nom de thread dans `onMessage` (solo + serveur dédié, Phase 4) ; 500 ordres sans `ConcurrentModificationException` |
 | R-8 | **Chargement de chunk non voulu** : `getBlock`/`getTileEntity` chargent le chunk → lag, génération de terrain, exploit client. | 3 | 2 | 6 | `world.blockExists` avant toute lecture non chargeante ; validation des coordonnées de paquet ; interdiction de `getTileEntity` sur une cible non vérifiée | Test : ordre vers un chunk non chargé → aucun chargement (log + `/debug`) |
 | R-9 | **Instabilité de l'API GT5U** : renommages et changements de signatures entre versions du pack (ex. `GT_Utility` → `GTUtility`). | 3 | 2 | 6 | Isolation dans `integration.gregtech` ; tag GT5U épinglé ; compilation `compileOnly` ; rien d'autre ne dépend de GT | Rebuild à chaque mise à jour de GTNH ; échec de compilation localisé dans un seul paquet |
 | R-10 | **Bytecode Java 8** : utilisation d'API Java 9+ (involontaire avec Jabel, qui ne traduit que la syntaxe) → `NoSuchMethodError` à l'exécution. | 2 | 3 | 6 | Règle « API Java 8 uniquement » ; revue ; test sur une JVM Java 8 si possible | Lancer le client une fois sur JVM Java 8 (ou vérifier avec `jdeps`/revue) |
@@ -68,11 +68,13 @@
 
 ## Top 5 des risques à traiter en priorité
 
-1. **R-7 (threading réseau)** — cause de bugs invisibles en solo, catastrophiques en multi. Parade non négociable dès la Phase 4.
-2. **R-15 (coût CPU)** — un mod de compagnons qui fait tomber un serveur GTNH est un échec, quelle que soit sa qualité.
-3. **R-1 (ampleur)** — la principale cause d'abandon ; la feuille de route est le garde-fou.
-4. **R-3 / R-4 (persistance)** — la promesse « personnages persistants » est centrale ; une perte de données la détruit.
-5. **R-9 / R-26 (GT5U et versions du pack)** — l'intégration industrielle est la partie la plus fragile dans le temps.
+1. **R-15 (coût CPU)** — un mod de compagnons qui fait tomber un serveur GTNH est un échec, quelle que soit sa qualité.
+2. **R-1 (ampleur)** — la principale cause d'abandon ; la feuille de route est le garde-fou.
+3. **R-3 / R-4 (persistance)** — la promesse « personnages persistants » est centrale ; une perte de données la détruit.
+4. **R-9 / R-26 (GT5U et versions du pack)** — l'intégration industrielle est la partie la plus fragile dans le temps.
+5. **R-20 / R-21 / R-22 (sécurité réseau)** — usurpation, spam, décodage hostile : la validation reste la vraie protection, indépendamment du thread.
+
+R-7 (threading réseau) passe de risque majeur à risque résiduel : le chemin 1.7.10 a été établi sur le code source (voir `NETWORK_DESIGN.md` §5 et `TECHNICAL_RESEARCH.md` §3.2). Le risque restant est de réintroduire un appel hors thread, ou de « re-corriger » le design vers une file inutile.
 
 ## Décisions en attente de l'utilisateur
 
