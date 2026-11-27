@@ -7,12 +7,12 @@
 
 | Outil | Version recommandée | Obligatoire | Pourquoi | Lien officiel | Alternative libre | Contraintes |
 |---|---|---|---|---|---|---|
-| **JDK 25** (Eclipse Temurin) | 25 LTS | **Oui** (build) | Lance le daemon Gradle 9.7.1 (Gradle 9 exige ≥ 17). **Ne sert pas à exécuter le jeu.** | https://adoptium.net/temurin/releases/?version=25 | OpenJDK 25 d'Oracle, Microsoft Build of OpenJDK 25, Zulu 25 | Ne **pas** confondre avec la JVM du jeu ; plusieurs JDK cohabitent sans problème |
-| **JDK 17** (Eclipse Temurin) | 17 LTS | **Oui** (compilation) | **Toolchain de compilation** en mode Jabel : `javac 17` avec `--release 8` (vérifié dans le source de GTNHGradle). Auto-provisionné si un résolveur de toolchains est configuré, sinon à installer | https://adoptium.net/temurin/releases/?version=17 | OpenJDK 17, Zulu 17 | Ne pas le confondre avec la JVM du jeu (8) ni avec le daemon (25) |
-| **JRE/JDK 8** (Eclipse Temurin 8, **64 bits**) | 8u4xx | **Oui** (jeu) | **JVM d'exécution cible** : lance `runClient`/`runServer` en Java 8 et reproduit exactement l'hébergeur | https://adoptium.net/temurin/releases/?version=8 | OpenJDK 8, Zulu 8 | Impérativement **64 bits** ; ne pas utiliser une 32 bits |
+| **JDK 25** (Eclipse Temurin) | 25 LTS | **Oui** (daemon) — souvent **automatique** | Lance le daemon Gradle 9.7.1. Le template le **pin** dans `gradle/gradle-daemon-jvm.properties` (`toolchainVersion=25` + URLs de téléchargement par plateforme) : Gradle le récupère seul au premier lancement. Gradle 9.7.1 accepte de tourner sur **Java 17 à 27** (Java 25 supporté depuis Gradle 9.1.0) : 25 n'est donc pas une contrainte de Gradle mais du template. **Ne sert pas à exécuter le jeu.** | https://adoptium.net/temurin/releases/?version=25 | OpenJDK 25, Microsoft Build of OpenJDK 25, Zulu 25 | Ne **pas** confondre avec la JVM du jeu ; plusieurs JDK cohabitent sans problème. Hors ligne / pare-feu bloque le téléchargement → installer à la main |
+| **JDK 17** (Eclipse Temurin) | 17 LTS | **Oui** (compilation) — souvent **automatique** | **Toolchain de compilation** en mode Jabel : `javac 17` avec `--release 8` (vérifié dans le source de GTNHGradle). Provisé par le résolveur de toolchains (foojay) configuré par le template, sinon à installer | https://adoptium.net/temurin/releases/?version=17 | OpenJDK 17, Zulu 17 | Ne pas le confondre avec la JVM du jeu (8) ni avec le daemon (25). Même réserve hors ligne |
+| **JRE/JDK 8** (Eclipse Temurin 8, **64 bits**) | 8u4xx | **Oui** (jeu) | **JVM d'exécution cible** : c'est elle qui doit lancer le client de développement, le serveur de test et Prism. ⚠️ **Aucune tâche Gradle fournie ne l'utilise** : `runClient`/`runServer` prennent la toolchain 17 (`TECHNICAL_RESEARCH.md` §1.3) | https://adoptium.net/temurin/releases/?version=8 | OpenJDK 8, Zulu 8 | Impérativement **64 bits** ; à installer à la main, c'est la pièce la plus délicate |
 | **Git** | 2.4x | **Oui** (exigence du projet) | Historique, commits incrémentaux, revue des diffs | https://git-scm.com/downloads | — | Configurer `user.name` / `user.email` |
 | **IDE Java** — IntelliJ IDEA Community | 2025.x | Recommandé (fortement) | Import Gradle, navigation dans les sources décompilées 1.7.10, debug, hotswap | https://www.jetbrains.com/idea/download/ | VS Code + extension Java, Eclipse | Ne pas laisser l'IDE compiler à la place de Gradle (import Gradle obligatoire) |
-| **Compte Minecraft (Microsoft)** | — | **Oui** | Lancer le client et tester en jeu | https://www.minecraft.net/ | — | GTNH exige un compte valide |
+| **Compte Minecraft (Microsoft)** | — | **Déjà possédé** | Lancer le client et tester en jeu | — | — | **Aucune dépense à prévoir** (compte existant de l'utilisateur). GTNH exige simplement un compte valide |
 | **Launcher Prism** | dernière | **Oui** | Installer GTNH **2.9.2 (archive Java 8)** et tester l'intégration réelle (recommandé par le wiki GTNH) | https://prismlauncher.org/download/ | MultiMC | Allouer 4-6 Go de RAM |
 | **Client GTNH (Java 8)** | 2.9.2 | **Oui** | Tests en conditions réelles sur la cible | https://www.gtnewhorizons.com/downloads/ (`GT_New_Horizons_2.9.2_Java_8.zip`) | — | Ne **pas** prendre l'archive `Java_17-26` : le pack serveur doit correspondre à la JVM, et le client doit être la même version de pack |
 
@@ -23,21 +23,60 @@
 | Outil | Version | Obligatoire | Pourquoi | Phase | Lien | Alternative libre |
 |---|---|---|---|---|---|---|
 | **Serveur dédié GTNH (Java 8)** | 2.9.2, `GT_New_Horizons_2.9.2_Server_Java_8.zip` | **Oui** | Tester le multi, le threading réseau, les classes client absentes, et reproduire l'hébergeur Java 8 | **1** (démarrage) puis 4+ | https://www.gtnewhorizons.com/downloads/ | — | Le serveur **ne démarre pas** si l'archive ne correspond pas à la JVM |
-| **Blockbench** | dernière | **Oui** (art) | Modélisation 3D, export Java « Forge 1.7 - 1.13 » | 1 (placeholder) / 9 (final) | https://www.blockbench.net/ | — |
+| **Blockbench** | dernière | **Oui** (art) | Modélisation 3D. Format **« Modded Entity »** avec le template d'export **« Forge 1.7 - 1.13 »** — voir §2.1 | 9 (final ; possible dès la Phase 1 pour le placeholder) | https://www.blockbench.net/ | — |
 | **Éditeur d'image** | — | **Oui** (art) | Textures pixel art 64×64 / 128×128 | 9 | Krita : https://krita.org/ · GIMP : https://www.gimp.org/ | Krita/GIMP/LibreSprite |
 | **Éditeur audio** | — | Optionnel | Effets sonores, nettoyage | 9 | https://www.audacityteam.org/ | Audacity |
 | **Arguments GC Java 8** | selon l'hébergeur | Recommandé | Java 8 + GC par défaut saccade au-delà de 8 Go ; documenter un jeu d'arguments et demander lesquels sont appliqués côté hébergeur | 1 (info) / 10 (mesure) | https://wiki.gtnewhorizons.com/wiki/Installing_and_Migrating (section « Java Arguments for Java 8 ») | — | Aucune installation ; pure configuration |
+
+### 2.1 Chaîne de modélisation : ce que Blockbench exporte vraiment
+
+Le format compte : **« Java Block/Item »** (`.json`, modèles de blocs/objets, 3×3×3 max, une seule rotation par élément, **pas d'animation**) n'est pas ce qu'il nous faut. Le bon format est **« Modded Entity »** (`.java`), dont le template **« Forge 1.7 - 1.13 »** produit exactement :
+
+```java
+public class MonModele extends ModelBase {
+    private final ModelRenderer corps;          // un champ par os
+    public MonModele() {
+        textureWidth = 64; textureHeight = 64;
+        corps = new ModelRenderer(this);
+        corps.setRotationPoint(0.0F, 24.0F, 0.0F);
+        corps.cubeList.add(new ModelBox(corps, 0, 0, -4, -8, -4, 8, 8, 8, 0.0F, false));
+    }
+    @Override public void render(Entity entity, float f, float f1, float f2, float f3, float f4, float f5) { … }
+}
+```
+
+**Ce qui est donc compatible** ✅ : la géométrie, c'est-à-dire `ModelBase` + hiérarchie de `ModelRenderer` + `ModelBox`, exactement l'architecture prévue (`ARCHITECTURE.md` §7). L'export est un **point de départ à coller puis adapter** (renommage, `setRotationAngle` en `rotateAngleX/Y/Z`, notre propre `render` pilotée par `AnimationPlayer`), pas un fichier à déposer tel quel.
+
+**Ce qui n'est pas fourni** ❌ : les **animations**. L'onglet « Animate » de Blockbench est utilisable comme outil d'autorité pour concevoir les mouvements, mais l'export d'animation pour entité Java passe par des plugins (GeckoLib, ou « Animated Java » orienté 1.16+) — hors de question ici (aucune dépendance runtime, `COMPATIBILITY.md` §2.3). Nos `AnimationClip` (canaux `partId/axis/keyframes`, durées en ticks) sont donc écrits/convertis à la main ou par un petit convertisseur interne ; c'est un travail de Phase 9.
+
+**Points à vérifier au premier essai** ❓ (aucun test effectué) : la convention de `rotationPoint` de Blockbench par rapport à notre `ModelRenderer` ; le paramètre `mirror` de `ModelBox` ; la taille de texture ; et le fait que les pivots exportés collent aux proportions chibi (tête ≈ 40 % de la hauteur) prévues dans l'architecture.
 
 ## 3. Optionnels (confort / diagnostic)
 
 | Outil | Utilité | Lien | Remarque |
 |---|---|---|---|
 | **VisualVM** | Profilage CPU/mémoire, fuites | https://visualvm.github.io/ | Se connecte à une **JVM Java 8** (local ou JMX) ; c'est l'outil de profilage de la cible |
-| **YourKit Java Profiler** | Profilage avancé, allocations | https://www.yourkit.com/java/profiler/ | Payant, **gratuit pour l'open source** ; mentionné par GTNH |
+| **YourKit Java Profiler** | Profilage avancé, allocations | https://www.yourkit.com/java/profiler/ | Payant par défaut. **Gratuit seulement sous conditions** (voir §3.1) ; non acquis pour ce projet à ce stade |
 | ~~**JFR**~~ | **Indisponible sur OpenJDK 8**, la JVM cible (pas de JFR en open source avant Java 11) | — | Utiliser VisualVM ou YourKit sur la JVM Java 8 |
 | **GitHub Desktop / Fork / GitKraken** | Interface graphique Git | https://desktop.github.com/ · https://git-fork.com/ | Facultatif |
 | **Notepad++ / VS Code** | Lecture de logs, JSON de dialogue | https://notepad-plus-plus.org/ | Facultatif |
 | **7-Zip** | Inspecter un jar, comparer des builds | https://www.7-zip.org/ | Facultatif |
+
+### 3.1 YourKit : conditions exactes de la gratuité
+
+La gratuité n'est **ni automatique, ni liée à Java 8** : c'est une licence commerciale accordée sur demande. Conditions vérifiées :
+
+| Condition | Détail |
+|---|---|
+| Public | Développeurs d'un projet **open source non commercial**, avec une communauté **établie et active** |
+| Démarche | Écrire au service commercial (`sales@yourkit.com`) ; ce n'est pas un formulaire instantané |
+| Contrepartie | Ajouter une **référence au site de YourKit sur les pages web du projet** |
+| Périmètre | Usage pour **ce projet uniquement**, non commercial, sans bénéfice principal pour un tiers (EULA §(g)) |
+| Copies | Une copie installée à la fois par clé ; désactivation nécessaire pour changer de machine |
+
+**Conséquence pour Miyabi Companions** : le projet n'a **ni licence tranchée ni page publique** (décision volontairement ouverte, `ARCHITECTURE.md` §10.1). Il n'est donc **pas éligible aujourd'hui**. Prévoir VisualVM (gratuit), qui suffit à la Phase 10 ; envisager YourKit seulement si le profilage devient bloquant, et après publication du projet.
+
+❓ À vérifier le jour venu : la version courante de YourKit doit encore supporter le profilage d'une JVM **8** (cible du projet), et VisualVM récent peut exiger un JDK récent *pour tourner* tout en profilant une JVM 8.
 
 ## 4. Vous n'avez PAS besoin d'installer
 
@@ -57,10 +96,22 @@
 
 ## 5. Ordre d'installation recommandé (Phase 1)
 
-1. **Trois JDK distincts** : **25** (daemon Gradle), **17** (toolchain de compilation, `--release 8`), **8 64 bits** (jeu). `java -version` doit afficher `25` pour le premier ; vérifier les deux autres avec leur chemin complet. Aucun n'est interchangeable.
+1. **Trois JDK aux rôles distincts** : **25** (daemon), **17** (toolchain de compilation, `--release 8`), **8 64 bits** (jeu). Les deux premiers sont normalement téléchargés par Gradle lui-même (critères du template + résolveur foojay) : **n'installer à la main que le JDK 8**, et seulement installer 25/17 si le premier `./gradlew` échoue à les obtenir. Vérifier chacun avec son chemin complet : ils ne sont pas interchangeables.
 2. **Git** → `git --version`.
 3. **IntelliJ IDEA Community** → ouvrir le projet via `build.gradle.kts` (import Gradle, pas « projet Java »).
-4. **Prism + client GTNH 2.9.2 (archive Java 8)** → lancer une fois le pack **sans** le mod, sous Java 8, pour vérifier que l'environnement est sain.
+4. **Prism + client GTNH 2.9.2 (archive Java 8)** → voir la règle d'instance ci-dessous, puis lancer une fois le pack **sans** le mod, sous Java 8, pour vérifier que l'environnement est sain.
+
+### 5.1 Prism : nouvelle instance ou installation existante ?
+
+Cela dépend de **l'archive d'origine** de l'instance existante — c'est le point à ne pas rater :
+
+| Cas | Que faire | Pourquoi |
+|---|---|---|
+| Instance créée depuis `GT_New_Horizons_2.9.2_Java_8.zip` | **Réutilisable** ; vérifier que l'entrée Java pointe bien sur le JDK/JRE **8 64 bits** | Le modset correspond déjà à la JVM cible |
+| Instance créée depuis `GT_New_Horizons_2.9.2_Java_17-26.zip` | **Ne pas** simplement changer la JVM : créer une **nouvelle instance** depuis l'archive Java 8 | La variante 17+ embarque une chaîne (lwjgl3ify, `java9args.txt`) absente de la variante Java 8 : le pack doit correspondre à la JVM |
+| Version antérieure (2.8.x ou autre) | Nouvelle instance 2.9.2 Java 8 | La version de pack doit être identique au serveur testé |
+
+**Recommandation** : garder **deux** instances — `GTNH 2.9.2 Java 8` **vierge** (référence de comparaison pour les mesures de performance, `PERFORMANCE.md` §10.2) et une copie de test où l'on dépose le jar du mod dans `mods/`. Ne jamais tester dans l'instance de jeu habituelle : un mod instable peut corrompre un monde existant, et la mesure de référence devient impossible.
 5. **Blockbench** (peut attendre la Phase 9, mais utile dès le placeholder).
 
 ## 6. Vérifications d'environnement (à exécuter au début de la Phase 1)
@@ -74,15 +125,46 @@ git --version
 ./gradlew tasks --all | grep -i "run"   # lister les tâches de run réellement présentes
 ./gradlew build                    # attendu : BUILD SUCCESSFUL, jar dans build/libs
 javap -v build/libs/*.jar | grep "major"  # attendu : major version 52
-./gradlew runClientJava8           # tâche locale à créer (TECHNICAL_RESEARCH §1.3)
 ```
 
-⚠️ **Point critique** : `./gradlew runClient` **ne lance pas Java 8**. D'après le source de GTNHGradle, la tâche de base prend la toolchain du projet (17 en mode Jabel) et le plugin n'enregistre aucune tâche Java 8. Il faut créer `runClientJava8` / `runServerJava8` (`TECHNICAL_RESEARCH.md` §1.3), puis **contrôler `java.version` dans la sortie de lancement**. Tant que ce contrôle n'a pas été fait sur un vrai lancement, l'environnement Java 8 est un plan, pas un fait.
+### 6.1 Démonstration « daemon 25 + jeu en Java 8 » (⚠️ non testée)
+
+Trois chemins, du plus fiable au plus élégant. Aucun n'a été exécuté : à valider au tout début de la Phase 1.
+
+**A. Validation sans Gradle (à faire en premier, c'est la vraie cible).**
+`./gradlew build` → copier le jar dans `mods/` de l'instance Prism Java 8 et du serveur `..._Server_Java_8.zip` → lancer. On teste alors exactement la configuration de votre hébergeur (JVM 8, pack Java 8, vrai classloader Forge). C'est le seul chemin qui **prouve** la compatibilité Java 8 ; il ne dépend d'aucune subtilité du plugin.
+
+**B. Tâche Gradle locale, pour itérer avec le client de dev.**
+Ajouter au `build.gradle.kts` du projet, sur le modèle de ce que GTNHGradle fait pour 17/21/25 :
+
+```kotlin
+val java8 = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) }
+
+tasks.register<RunMinecraftTask>("runClientJava8", Distribution.CLIENT, gradle) {
+    setup(project)              // conventions RFG : arguments, assets, natives, run dir
+    javaLauncher.set(java8)     // écrase le lanceur pris dans la toolchain (17)
+}
+tasks.register<RunMinecraftTask>("runServerJava8", Distribution.DEDICATED_SERVER, gradle) {
+    setup(project)
+    javaLauncher.set(java8)
+}
+```
+
+Le daemon reste sur 25 (critères du template) et **ne change pas** : `javaLauncher` ne concerne que le processus du jeu. La signature exacte du constructeur (`Distribution`, `Gradle`) est celle de la javadoc RFG ; à ajuster à la compilation si elle diffère.
+
+**C. Ce qu'il ne faut pas faire.** `forceToolchainVersion = 8` : le source de GTNHGradle montre que cela **désactive Jabel** et compile avec javac 8, donc sans syntaxe moderne. Et changer `JAVA_HOME` ne change rien au jeu : le daemon et le lanceur sont deux réglages distincts.
+
+**Preuve d'acceptation** (à exiger avant toute campagne) :
+1. la ligne de commande du processus de jeu contient le chemin du **JDK 8** (`…/jdk8…/bin/java`), pas celui du 17 ni du 25 ;
+2. le log de démarrage Forge affiche `java.version = 1.8.0_…` ;
+3. `/miyabi debug perf` (Phase 4) affiche la même version côté serveur.
+
+**Inconnues à lever au premier lancement** ❓ : la JVM effective du client de dev (nom de tâche et lanceur), la présence du résolveur de toolchains pour obtenir un JDK 8 sans installation manuelle, et surtout **la version de LWJGL utilisée par le run de dev** — GTNHGradle configure LWJGL3 pour les runs modernes, et lancer un client de dev en LWJGL3 sur Java 8 échouerait. Si c'est le cas, le chemin A devient la référence et le client de dev reste réservé aux itérations rapides sur Java 17.
 
 Si `./gradlew --version` signale une JVM trop ancienne, définir `JAVA_HOME` sur le JDK 25 (ne pas modifier la toolchain du projet).
 
 ## 7. Coût et licences
 
-- Tous les outils **obligatoires** listés ci-dessus sont gratuits, sauf le compte Minecraft (achat unique) et un éventuel YourKit.
+- Tous les outils **obligatoires** sont **gratuits**. Le compte Minecraft est déjà en votre possession : **aucune dépense** de ce côté. Le seul outil payant potentiel est YourKit, dont la licence open source n'est pas acquise (§3.1).
 - Les modèles, textures et sons produits devront être **originaux** ou libres de droits ; les licences des ressources tierces seront documentées dans le `README` du mod.
 - **La licence du code reste volontairement non tranchée** (décision de l'utilisateur). Conséquence : aucun fichier `LICENSE` n'est créé et aucune publication Maven/Modrinth n'est faite avant son accord explicite. Les en-têtes de fichiers restent neutres jusque-là.
