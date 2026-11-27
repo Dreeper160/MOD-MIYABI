@@ -22,17 +22,19 @@
 | R-7 | **Threading réseau mal compris** : croire qu'un hand-off est nécessaire (et ajouter une file inutile), ou toucher au monde depuis un chemin réellement hors thread (paquet prioritaire, canal de handshake, intégration tierce). | 1 | 2 | 2 | Vérifié dans le code 1.7.10 : les paquets `SimpleImpl` ordinaires sont traités sur le thread de jeu. Parade = handler court + garde défensif (`Minecraft.func_152344_a` / GTNHLib `ServerThreadUtil`) seulement si un chemin hors thread est introduit | Log du nom de thread dans `onMessage` (solo + serveur dédié, Phase 4) ; 500 ordres sans `ConcurrentModificationException` |
 | R-8 | **Chargement de chunk non voulu** : `getBlock`/`getTileEntity` chargent le chunk → lag, génération de terrain, exploit client. | 3 | 2 | 6 | `world.blockExists` avant toute lecture non chargeante ; validation des coordonnées de paquet ; interdiction de `getTileEntity` sur une cible non vérifiée | Test : ordre vers un chunk non chargé → aucun chargement (log + `/debug`) |
 | R-9 | **Instabilité de l'API GT5U** : renommages et changements de signatures entre versions du pack (ex. `GT_Utility` → `GTUtility`). | 3 | 2 | 6 | Isolation dans `integration.gregtech` ; tag GT5U épinglé ; compilation `compileOnly` ; rien d'autre ne dépend de GT | Rebuild à chaque mise à jour de GTNH ; échec de compilation localisé dans un seul paquet |
-| R-10 | **Bytecode Java 8** : utilisation d'API Java 9+ (involontaire avec Jabel, qui ne traduit que la syntaxe) → `NoSuchMethodError` à l'exécution. | 2 | 3 | 6 | Règle « API Java 8 uniquement » ; revue ; test sur une JVM Java 8 si possible | Lancer le client une fois sur JVM Java 8 (ou vérifier avec `jdeps`/revue) |
+| R-10 | **Bytecode Java 8 ≠ compatibilité Java 8** : appel d'une API Java 9+ (invisible pour Jabel, qui ne traduit que la syntaxe) ou dépendance absente du modset Java 8 → `NoSuchMethodError` / `NoClassDefFoundError` à l'exécution. | 3 | 3 | 9 | `options.release = 8` si GTNHGradle le permet (recommandé par Jabel) ; revue des API ; toutes les campagnes sur JVM Java 8 ; vérifier `javap -v` (major 52) **et** l'exécution | Lancer client + serveur Java 8 à chaque phase ; test unitaire de recherche d'API interdites ; `jdeps` en complément |
 | R-11 | **Classes client sur serveur dédié** : un import mal placé provoque un crash au démarrage du serveur. | 2 | 3 | 6 | `@SidedProxy`, paquet `client` isolé, aucun type client dans une signature commune ; test serveur dédié à chaque phase | Démarrage serveur dédié sans client = test de non-régression obligatoire |
 | R-12 | **Taille de paquet** : Forge 1.7.10 gère mal les gros paquets C→S ; un profil trop gros envoyé d'un coup peut être tronqué. | 2 | 2 | 4 | Batchs petits, plafonds de taille, découpage manuel, `ProfileDetail` ≤ 4 Ko | Test avec un profil « maximal » (48 souvenirs, 32 relations) |
 | R-13 | **Pas de test automatisé du rendu** : impossible de valider une animation sans œil humain. | 3 | 1 | 3 | Captures/revue visuelle avec l'utilisateur ; checklist d'animations | Revue manuelle en jeu |
 | R-14 | **Mixin/AT nécessaires plus tard** : un accès protégé peut l'exiger, avec un risque de conflit de pack. | 2 | 2 | 4 | Concevoir sans ; si indispensable, AT ciblé plutôt que mixin ; documenter | Test de coexistence avec les mods de perf GTNH |
+| R-33 | **JVM Java 8 lente / GC par défaut inadapté** : GTNH recommande 17+ ; au-delà de 8 Go alloués, le wiki signale des saccades dues au GC Java 8. | 3 | 2 | 6 | Budgets mesurés sur Java 8 ; LOD et limites plus stricts ; documenter des arguments GC adaptés et demander à l'hébergeur lesquels sont appliqués | Mesure du TPS sur `GT_New_Horizons_2.9.2_Server_Java_8.zip` + le mod, 4 h, 64 compagnons |
+| R-34 | **Mauvais appariement archive ↔ JVM** : lancer l'archive 2.9.2 « Java 17-26 » sur un hébergeur Java 8 (ou l'inverse) empêche le serveur de démarrer. | 2 | 3 | 6 | Archives figées dans `TOOLS.md` ; serveur de test en `..._Server_Java_8.zip` ; vérifier `java -version` du process avant chaque campagne | Test de démarrage Phase 1 ; contrôle du script `startserver` et du log |
 
 ## C. Risques de performance
 
 | ID | Risque | P | I | Score | Parade | Vérification |
 |---|---|---|---|---|---|---|
-| R-15 | **Coût CPU par tick** : 64 compagnons × IA + pathfinding sur un serveur GTNH déjà chargé. | 3 | 3 | 9 | Scheduler budgété, LOD, peu de tâches actives, pathfinding throttlé (`PERFORMANCE.md`) | Mesure `/miyabi debug perf` avec 64 compagnons ; comparaison avant/après |
+| R-15 | **Coût CPU par tick** : 64 compagnons × IA + pathfinding sur un serveur GTNH déjà chargé, **sous JVM Java 8** (moins performante que 17+). | 3 | 3 | 9 | Scheduler budgété, LOD, peu de tâches actives, pathfinding throttlé (`PERFORMANCE.md`) | Mesure `/miyabi debug perf` avec 64 compagnons sur la JVM Java 8 ; comparaison avant/après |
 | R-16 | **Pics de pathfinding** : 16 recalculs simultanés. | 2 | 3 | 6 | Budget global de recalculs, chemin réutilisé, cible plafonnée | Profilage sur 1200 ticks, recherche du pire tick |
 | R-17 | **Bloat de sauvegarde** : souvenirs/relations illimités. | 2 | 2 | 4 | Anneaux bornés, éviction pondérée, budget mesuré (≤ 6 Ko/profil) | 500 cycles save/load, taille stable |
 | R-18 | **Synchronisation excessive** : un paquet par changement d'état. | 2 | 2 | 4 | Batch 2 Hz + révision + envoi uniquement aux trackers | Compteur réseau ; cible ≤ 1,5 Ko/s/joueur |
@@ -53,7 +55,7 @@
 
 | ID | Risque | P | I | Score | Parade | Vérification |
 |---|---|---|---|---|---|---|
-| R-26 | **Dérive de version GTNH** : le pack évolue (2.9.x → 2.10), les dépendances bougent. | 3 | 2 | 6 | Version cible documentée ; builds de test par version ; pas de dépendance à une classe interne instable | Matrice de test sur 2 versions du pack |
+| R-26 | **Dérive de version GTNH** : le pack évolue (2.9.2 → 2.10+), les dépendances bougent ; or la cible est **figée** par la contrainte Java 8 de l'hébergeur. | 3 | 2 | 6 | Cible **2.9.2 Java 8** documentée et figée ; archives conservées localement ; pas de dépendance à une classe interne instable | Test de non-régression sur la version figée à chaque phase ; veille sur les releases Java 8 de GTNH |
 | R-27 | **Documentation obsolète** dès la première implémentation. | 3 | 2 | 6 | Les docs de Phase 0 sont mises à jour à chaque décision ; une décision non documentée est un défaut de revue | Revue de fin de phase |
 | R-28 | **Faux « c'est fini »** : une compilation réussie présentée comme une validation. | 2 | 3 | 6 | Règle explicite : build ≠ test ; chaque phase liste ce qui est testé et ce qui ne l'est pas | Rapport de phase |
 | R-29 | **Dépendance à un service externe** introduite par inadvertance (IA, télémétrie). | 1 | 3 | 3 | Aucun appel réseau sortant par défaut ; revue des imports (`java.net` interdit hors module optionnel) | Grep de contrôle + test hors ligne (pare-feu) |
@@ -78,7 +80,8 @@ R-7 (threading réseau) passe de risque majeur à risque résiduel : le chemin 1
 
 ## Décisions en attente de l'utilisateur
 
-- Version GTNH cible (2.9.x recommandé — impacte R-26, R-9).
+- ~~Version GTNH cible~~ **Décidé : GTNH 2.9.2 sur JVM Java 8** (client et serveur), contrainte d'hébergement — renforce R-33 et R-34, et rend R-10 non négociable.
 - Périmètre v1 (impacte R-1, R-2).
-- Niveau d'exigence artistique et validations visuelles (impacte R-32, R-13).
+- Identité visuelle / niveau d'exigence artistique (impacte R-32, R-13).
+- Licence et publication (impacte R-27, R-28).
 - Acceptation ou refus d'une dépendance runtime supplémentaire (impacte R-9, R-11).

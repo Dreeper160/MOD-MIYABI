@@ -21,6 +21,8 @@ plugins { id("com.gtnewhorizons.gtnhsettingsconvention") version "2.0.33" }
 ✅ Sources : https://github.com/GTNewHorizons/ExampleMod1.7.10/blob/master/build.gradle.kts et `settings.gradle.kts`.
 
 La pile réelle est : **GTNHGradle** (conventions, versioning, toolchains, formatage, runs IDE) → **RetroFuturaGradle** (préparation de l'environnement 1.7.10, décompilation, patch, remap, reobf) → Gradle 9.7.1 → JDK 25 pour le daemon. Compilation en bytecode Java 8 via **Jabel**.
+
+Le JDK 25 ne sert qu'à **construire** : la doc GTNH précise « The daemon pin is not a requirement to run every game instance on Java 25. » La JVM du jeu est choisie séparément — ici **Java 8** (§1.5).
 ✅ https://www.gtnewhorizons.com/GTNH-Dev-Doc/build-tools/understand-the-gtnh-build-system-stack
 
 ### 1.2 Ce qu'il ne faut pas faire
@@ -29,14 +31,42 @@ La pile réelle est : **GTNHGradle** (conventions, versioning, toolchains, forma
 - ❌ Changer la toolchain pour « régler » une erreur de bytecode : le JDK du daemon, la cible de compilation et la JVM du jeu sont trois réglages distincts. ✅ (doc « Java and runtime selection »)
 - ⚠️ `forceToolchainVersion` est explicitement déconseillé par le template (`-1`).
 
-### 1.3 Runs de test générés
-GTNHGradle génère des configurations de run nommées par version de Java (« Run Client (Java 25, Hotswap) », etc.). La doc de développement GTNH recommande le hotswap pour itérer, et de tester **aussi** sur un serveur dédié, car le serveur intégré du solo masque les erreurs de frontière client/serveur :
+### 1.3 Runs de test générés — utiliser la configuration Java 8
+GTNHGradle génère des configurations de run nommées par version de Java. Le wiki de développement est explicite : « find the `Run Client (Java 25, Hotswap)` configuration … You also don't have to use Java 25: if you want to check whether your changes behave differently on Java 8, switch to the configuration without a Java version in its name. » ✅ https://wiki.gtnewhorizons.com/wiki/Development
+
+Pour ce projet, c'est donc la configuration **sans suffixe de version** qui fait foi : c'est elle qui doit lancer le jeu sur la **JVM Java 8** de la cible. La configuration « Java 25 » existe mais sort du périmètre. ❓ Le nom exact de la tâche et la façon dont GTNHGradle sélectionne le JRE 8 (toolchain, `JAVA_HOME`, lanceur) restent à confirmer au premier run.
+
+La doc GTNH recommande aussi de tester **aussi** sur un serveur dédié, car le serveur intégré du solo masque les erreurs de frontière client/serveur :
 > « Use a dedicated server when your change affects server state, networking, or client/server interaction. Singleplayer's integrated server shares the client process and can hide class-loading or synchronization failures. »
 ✅ https://www.gtnewhorizons.com/GTNH-Dev-Doc/start-here/build-and-run
 
 ### 1.4 Tests automatisés
 `dependencies.gradle` documente une configuration `testCONFIG` (« replace CONFIG by one of the above … same as above but for the test sources »), ce qui confirme l'existence d'un source set de test dans la convention GTNH. ⚠️ Le branchement exact de JUnit (version, tâche `test`) doit être vérifié dans la configuration générée au début de la Phase 1.
 → Conclusion : les **algorithmes purs** (besoins, mémoire, sélection de dialogue, codecs) sont testables hors jeu ; le comportement en jeu ne l'est pas sans lancer Minecraft.
+
+### 1.5 Cible d'exécution : GTNH 2.9.2 sur Java 8 (vérifié)
+
+L'hébergeur impose Java 8 ; la cible du projet est donc **GTNH 2.9.2 exécuté sur JVM Java 8**, côté client et serveur dédié. Ce n'est pas un choix de confort : GTNH recommande Java 17+ pour la performance, mais publie et supporte des archives Java 8.
+
+Archives publiées pour 2.9.2 (vérifiées par `HEAD` HTTP : 200 + `Content-Length`) :
+
+| Archive | Fichier | Taille |
+|---|---|---|
+| Prism/MultiMC | `GT_New_Horizons_2.9.2_Java_8.zip` | 738 334 287 o |
+| Serveur dédié | `GT_New_Horizons_2.9.2_Server_Java_8.zip` | 556 907 689 o |
+| Lanceur vanilla | `GT_New_Horizons_2.9.2_Client_Java_8.zip` | 736 992 256 o |
+
+Le wiki serveur impose l'appariement archive ↔ JVM (« Make sure to pick the .zip file that matches the Java version the server will be running, or it will fail ») et autorise des JVM différentes entre joueurs et serveur, à version de pack identique. ✅
+
+**Bytecode ≠ compatibilité runtime.** Un jar en bytecode 52 peut parfaitement échouer sur une JVM 8 s'il :
+1. appelle une méthode ajoutée après Java 8 (`NoSuchMethodError`) ;
+2. référence une classe absente de l'archive Java 8 (mod, bibliothèque ou variante de modset) ;
+3. dépend d'une API de la variante 17+ (lwjgl3ify, `java9args.txt`).
+Les trois conditions à tenir sont donc : **bytecode 8**, **API 8 uniquement**, **dépendances présentes dans le modset Java 8**.
+
+**Spécificités de l'archive Java 8** : pas de chaîne lwjgl3ify (`lwjgl3ify-forgePatches.jar`, `java9args.txt`, `startserver-java9.*` sont les marqueurs de la variante 17+), donc **LWJGL2** ; au-delà de 8 Go alloués, le wiki signale des saccades dues au GC par défaut. ✅/⚠️
+
+**Outillage** : Jabel doit être utilisé avec `options.release = 8` pour que les API 9+ échouent à la **compilation** (README Jabel : « Make sure we're not using Java 9+ APIs »). La configuration exacte produite par GTNHGradle est à vérifier au premier build. ❓
 
 ## 2. Entités, IA et persistance (Forge 1.7.10)
 
@@ -286,3 +316,7 @@ Approche retenue : **clips de keyframes précalculés** appliqués aux `ModelRen
 5. Le comportement exact de GTNH 2.9 face à un mod ajouté hors pack (ordre de chargement, messages).
 6. Les performances réelles (aucune mesure effectuée : aucun code n'existe).
 7. Le comportement du thread dans un pack GTNH patché (Hodgepodge, Angelica, etc.) : le chemin FML/vanilla 1.7.10 a été lu, mais aucun runtime GTNH n'a été instrumenté pour confirmer qu'aucun patch ne modifie `processReceivedPackets`. ❓
+8. La version exacte de GT5-Unofficial et de GTNHLib dans le manifeste 2.9.2 (le README du dépôt reflète 2.9.0 : 5.09.54.265 / 0.11.54).
+9. Le nom des tâches de run Java 8 et la sélection du JRE 8 par GTNHGradle (toolchain ou lanceur externe) : non exécuté.
+10. La composition du modset de l'archive Java 8 (mods de rendu, versions) : non inspectée (archive de ~557 Mo non téléchargée).
+11. Le comportement et la performance réels de GTNH 2.9.2 sous Java 8 : aucune mesure, aucun lancement.

@@ -207,9 +207,12 @@ Fichier `config/miyabicompanions.cfg` (Forge `Configuration`), catégories :
 
 Règles : toute valeur hors bornes est **bornée** avec un avertissement dans le log (jamais de crash) ; la config serveur est autoritative ; un sous-ensemble (limites, intervalles, activation des bulles) est envoyé au client à la connexion (`Rules` packet) pour que l'UI reste cohérente.
 
-## 10. Décisions d'architecture à valider par l'utilisateur
+## 10. Décisions d'architecture
 
-1. **Version GTNH cible** : 2.9.x (recommandé, Java 25, GT5U 5.09.54.265) ou la version que le joueur utilise réellement.
-2. **Identité visuelle** : un seul archétype « Mini Miyabi » décliné en variantes (palettes/accessoires), ou plusieurs silhouettes distinctes dès la v1 (coût artisanal nettement supérieur).
-3. **Périmètre de la v1** : compagnons + besoins + IA + dialogue + persistance + multi (recommandé), en repoussant les métiers GT à une phase ultérieure.
-4. **Licence et publication** : MIT (comme le template GTNH) ou autre ; impacte `LICENSE`, l'en-tête des fichiers et la publication Maven/Modrinth.
+**Décidé par l'utilisateur** : cible **GTNH 2.9.2 exécutée sur JVM Java 8**, client et serveur dédié (contrainte d'hébergement). Détail et preuves : `COMPATIBILITY.md` §1.1.
+
+**Encore ouvertes** (à trancher avant la phase concernée) :
+
+1. **Identité visuelle** : un seul archétype « Mini Miyabi » décliné en variantes (palettes/accessoires), ou plusieurs silhouettes distinctes dès la v1 (coût artisanal nettement supérieur). → avant la Phase 9.
+2. **Périmètre de la v1** : compagnons + besoins + IA + dialogue + persistance + multi (recommandé), en repoussant les métiers GT à une phase ultérieure. → avant la Phase 1.
+3. **Licence et publication** : MIT (comme le template GTNH) ou autre ; impacte `LICENSE`, l'en-tête des fichiers et la publication Maven/Modrinth. → avant la Phase 1.

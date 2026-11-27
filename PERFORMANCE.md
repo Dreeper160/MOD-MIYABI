@@ -6,13 +6,15 @@
 
 GTNH est un pack lourd (plus de 300 mods, monde à grande échelle, machines nombreuses). Le budget CPU disponible pour ce mod est **faible** : un serveur GTNH tourne souvent entre 20 et 40 TPS selon la base. Ajouter 16 compagnons par joueur avec une IA naïve (chaque entité, chaque tick, avec pathfinding et scans) dégraderait un serveur déjà chargé. La conception part donc de la contrainte, pas des fonctionnalités.
 
+**Toutes les mesures se font sur la JVM cible Java 8** (GTNH 2.9.2, archive Java 8). Les chiffres obtenus sur Java 17+ ne sont pas transposables : GC et JIT diffèrent, et Java 8 est la contrainte réelle de l'hébergeur.
+
 ## 2. Objectifs chiffrés (à valider)
 
 | Métrique | Objectif | Comment on mesurera |
 |---|---|---|
 | Coût CPU du mod, 16 compagnons actifs, 1 joueur | ≤ 0,5 ms/tick en moyenne | `/miyabi debug perf`, mesure sur 1200 ticks, comparée à une base sans le mod |
 | Coût CPU, 4 joueurs × 16 compagnons (64) | ≤ 2 ms/tick en moyenne, pic ≤ 5 ms | idem, serveur dédié |
-| Allocation mémoire du mod par tick | ~0 objet alloué en régime stable | profilage (VisualVM / JFR sur JVM 25) |
+| Allocation mémoire du mod par tick | ~0 objet alloué en régime stable | profilage VisualVM/YourKit sur la **JVM Java 8** (JFR indisponible) |
 | Bande passante par joueur | ≤ 1,5 Ko/s pour les compagnons | compteur interne + capture réseau |
 | Taille disque par joueur (16 profils) | ≤ 120 Ko | inspection du `.dat` |
 | Impact sur le tick client | aucun coût de simulation ; rendu ≤ 1 ms pour 16 compagnons visibles | profilage client |
@@ -140,7 +142,7 @@ Le quota est vérifié **à la création**, pas à chaque tick. Un joueur hors l
 
 1. **Commande de diagnostic** `/miyabi debug perf` : coût moyen/pic du scheduler, décisions/s, ticks sautés par budget, taille des files, nombre d'entités par LOD, octets réseau/s, taille du `.dat`.
 2. **Comparaison de base** : même monde, mêmes joueurs, mod retiré puis réinstallé, 1200 ticks, plusieurs exécutions.
-3. **Profilage** : JFR (disponible sur la JVM 25) ou VisualVM ; YourKit si licence OSS. Analyse des allocations dans la boucle de rendu et dans le scheduler.
+3. **Profilage** : VisualVM, ou YourKit si licence OSS. **JFR n'est pas disponible sur OpenJDK 8**, la JVM cible. Analyse des allocations dans la boucle de rendu et dans le scheduler.
 4. **Test de charge** : 4 joueurs, 64 compagnons, zones chargées, tâches simultanées ; mesure du TPS serveur et du temps de tick.
 5. **Test de sauvegarde** : 500 cycles save/load, vérification de l'absence de croissance du fichier.
 

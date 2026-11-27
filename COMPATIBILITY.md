@@ -10,22 +10,43 @@
 | Minecraft | 1.7.10 | ✅ | `gradle.properties` du template GTNH (`minecraftVersion = 1.7.10`) — https://github.com/GTNewHorizons/ExampleMod1.7.10/blob/master/gradle.properties |
 | Forge | **10.13.4.1614** | ✅ | Même fichier (`forgeVersion = 10.13.4.1614`) ; le README de GT5-Unofficial indique « Forge versions 1428-1480 are known to break multiplayer. 1614 is recommended » — https://github.com/GTNewHorizons/GT5-Unofficial |
 | MCP | canal `stable`, mappings `12` | ✅ | `gradle.properties` du template |
-| Pack GTNH visé | **2.9.x** (dernière release publiée : 2.9.2, 26 nov. 2026) | ✅ | https://www.curseforge.com/minecraft/modpacks/gt-new-horizons · https://github.com/GTNewHorizons/GT-New-Horizons-Modpack |
-| GT5-Unofficial dans le pack 2.9.0 | 5.09.54.265 | ✅ | README du pack, section Modlist |
+| Pack GTNH visé | **2.9.2** (stable, 26 nov. 2026), **archives Java 8** — cible verrouillée | ✅ | https://www.gtnewhorizons.com/downloads/ · https://www.gtnewhorizons.com/version-history/ |
+| Archives 2.9.2 vérifiées | Prism `GT_New_Horizons_2.9.2_Java_8.zip` (738 334 287 o) · serveur `GT_New_Horizons_2.9.2_Server_Java_8.zip` (556 907 689 o) · lanceur vanilla `GT_New_Horizons_2.9.2_Client_Java_8.zip` (736 992 256 o) | ✅ | Requêtes `HEAD` du 27 nov. 2026 sur downloads.gtnewhorizons.com : HTTP 200 + `Content-Length` |
+| GT5-Unofficial dans le pack | 5.09.54.265 attesté pour le manifeste **2.9.0** ; version exacte du manifeste **2.9.2** à relever | ⚠️ | README du pack (reflète 2.9.0) ; ❓ à confirmer dans l'archive 2.9.2 |
 | GTNHLib dans le pack 2.9.0 | 0.11.54 | ✅ | README du pack, section Modlist |
-| JVM du jeu (client) | Java 25 pour GTNH 2.8+ ; Java 17-21 pour les versions antérieures | ✅ | https://wiki.gtnewhorizons.com/wiki/Installing_and_Migrating |
-| JVM du jeu (serveur dédié) | Java 17-26 (archives « Java 17-26 ») ou Java 8 | ✅ | https://wiki.gtnewhorizons.com/wiki/Server_Setup · https://www.curseforge.com/minecraft/modpacks/gt-new-horizons (fichier `GT_New_Horizons_2.9.2_Server_Java_17-26.zip`) |
+| JVM du jeu (client) | **Java 8 64 bits** (cible), via l'archive Java 8 dédiée | ✅ | https://wiki.gtnewhorizons.com/wiki/Installing_and_Migrating (section « Prism Launcher or MultiMC with Java 8 ») + archive vérifiée ci-dessus |
+| JVM du jeu (serveur dédié) | **Java 8 64 bits** ; le pack **doit** être `..._Server_Java_8.zip` (appariement obligatoire, sinon le serveur ne démarre pas) | ✅ | https://wiki.gtnewhorizons.com/wiki/Server_Setup (« Servers can run either the Java8 or Java17+ build of GTNH » ; « …or it will fail ») |
 | JVM du daemon Gradle | **JDK 25** (`.java-version` = `25`) ; Gradle 9 exige ≥ 17 | ✅ | https://raw.githubusercontent.com/GTNewHorizons/ExampleMod1.7.10/master/.java-version · https://docs.gradle.org/current/userguide/compatibility.html |
 | Gradle wrapper | 9.7.1 | ✅ | `gradle/wrapper/gradle-wrapper.properties` du template |
-| Bytecode produit | **Java 8** (syntaxe moderne via Jabel) | ✅ | `enableModernJavaSyntax = jabel` — commentaire du template : « Jabel syntax-only support, compiles to J8 bytecode » |
+| Bytecode produit | **Java 8** (major 52) ; syntaxe Java 9-14 via Jabel | ✅ | `enableModernJavaSyntax = jabel` — commentaire du template : « Jabel syntax-only support, compiles to J8 bytecode » ; https://github.com/bsideup/jabel |
+| JVM d'exécution | **Java 8** → aucune API post-8 disponible au runtime, même si le bytecode est correct | ✅ | cible verrouillée (§1.1) ; Jabel ne rétroporte que la syntaxe |
 | Plugin de build | `com.gtnewhorizons.gtnhconvention` (GTNHGradle, basé sur RetroFuturaGradle) | ✅ | https://github.com/GTNewHorizons/GTNHGradle · https://www.gtnewhorizons.com/GTNH-Dev-Doc/build-tools/understand-the-gtnh-build-system-stack |
 
-**Conséquence importante** : le JDK qui lance Gradle (25) n'est pas celui qui exécute le jeu. La doc GTNH distingue explicitement quatre rôles (wrapper, daemon, toolchain/compilation, JVM Minecraft) — https://www.gtnewhorizons.com/GTNH-Dev-Doc/build-tools/understand-java-and-runtime-selection. Il ne faut donc pas « corriger » un problème de bytecode en changeant JAVA_HOME.
+**Conséquence importante** : le JDK qui lance Gradle (25) n'est pas celui qui exécute le jeu. La doc GTNH distingue explicitement quatre rôles (wrapper, daemon, toolchain/compilation, JVM Minecraft) — https://www.gtnewhorizons.com/GTNH-Dev-Doc/build-tools/understand-java-and-runtime-selection — et précise : « The daemon pin is not a requirement to run every game instance on Java 25. » Il ne faut donc pas « corriger » un problème de bytecode en changeant JAVA_HOME, ni conclure qu'un build réussi prouve une exécution correcte sur Java 8.
+
+### 1.1 Cible d'exécution verrouillée : GTNH 2.9.2 sur Java 8
+
+Décision de l'utilisateur, imposée par l'hébergeur : **le serveur tourne en Java 8**. Le mod est donc développé, testé et livré pour **GTNH 2.9.2 + JVM Java 8**, client et serveur dédié.
+
+Faits vérifiés :
+- GTNH publie **pour 2.9.2** trois archives Java 8 distinctes : Prism/MultiMC (`..._Java_8.zip`), serveur (`..._Server_Java_8.zip`) et lanceur vanilla (`..._Client_Java_8.zip`). ✅ (`HEAD` HTTP 200 + tailles, tableau §1)
+- Le wiki serveur est explicite : « Servers can run either the Java8 or Java17+ build of GTNH », et le pack serveur **doit** correspondre à la JVM : « Make sure to pick the .zip file that matches the Java version the server will be running, or it will fail. » ✅
+- Les joueurs peuvent utiliser une autre JVM que le serveur (« Players connecting to the server can run either Java8 or Java17+ … it doesn't have to match the server's »), mais **la version du pack doit être identique** partout. ✅
+- Java 8 est **supporté mais non recommandé** par GTNH (« JRE 17+ is strongly recommended ») : l'archive Java 8 est une **variante de modset**, c'est elle qui fait foi pour ce projet, pas l'archive 17-26. ⚠️
+- Spécificités Java 8 : pas de `java9args.txt` ni de `lwjgl3ify-forgePatches.jar` (marqueurs de la variante 17+), donc rendu **LWJGL2** ; le wiki signale des saccades au-delà de 8 Go alloués, à cause du GC par défaut. ✅/⚠️
+
+Conséquences pour le projet :
+1. **Tous les tests** (client, LAN, serveur dédié) se font sur l'archive Java 8. Un test réussi sur l'archive 17-26 ne vaut **pas** validation.
+2. Le mod doit être en **bytecode 8** *et* n'appeler **aucune API Java 9+** : deux conditions distinctes (§2.1).
+3. Le budget de performance doit être tenu sur la JVM Java 8, plus lente et moins bien optimisée que 17+ (`PERFORMANCE.md`).
+4. La chaîne lwjgl3ify étant absente, le rendu ne doit dépendre d'aucune de ses API.
 
 ## 2. Contraintes de compatibilité structurantes
 
 ### 2.1 Langage et API Java
-- Le bytecode cible est **Java 8** : pas de `record`, `sealed`, `switch` sur patterns *à l'exécution* sans Jabel (Jabel ne traduit que la **syntaxe**, pas les **API**). Toute API post-Java 8 (`List.of`, `Optional.isEmpty`, `Map.of`, `var` hors syntaxe, streams parallèles récents) est interdite. ⚠️ Règle d'équipe proposée : n'utiliser que des API Java 8, vérifiées à la compilation.
+- **Bytecode cible = Java 8, et JVM d'exécution = Java 8.** Deux règles distinctes : (a) Jabel ne traduit que la **syntaxe** Java 9-14 (`var`, `switch` expressions, etc.) vers du bytecode 52 ; (b) il ne rétroporte **aucune API**. `List.of`, `Map.of`, `Optional.isEmpty`, `String.isBlank`, `StackWalker`, `java.net.http.HttpClient`, `ProcessHandle`… sont interdits et échouent à l'exécution (`NoSuchMethodError` / `NoClassDefFoundError`).
+- Parade prévue : `options.release = 8`, recommandé par Jabel lui-même (« Make sure we're not using Java 9+ APIs »), à confirmer dans la configuration produite par GTNHGradle (❓). À défaut, revue de code + recherche `grep` des API suspectes.
+- **Syntaxe au-delà de Java 14 à éviter** : records, `sealed`, pattern matching, text blocks sortent du périmètre annoncé de Jabel (« use modern Java 9-14 syntax when targeting Java 8 »). ⚠️
 - `Optional`, lambdas, streams et `java.util.function` sont disponibles (Java 8). ✅
 - Aucune dépendance Kotlin/Scala : GTNH n'embarque pas de runtime Kotlin et l'ajouter alourdirait le pack. ⚠️ (décision de conception)
 
@@ -54,6 +75,7 @@ Threading réseau : chaîne vérifiée dans le code 1.7.10 — `NetworkDispatche
 | Tabula (iChun) | ⚠️ page officielle indique 1.8.0 ; compatibilité 1.7.10 non établie | ❌ comme dépendance ; éventuellement comme outil local |
 | Blockbench | ✅ template d'export Java « Forge 1.7 - 1.13 » présent dans le dépôt officiel | ✅ **outil de modélisation retenu** |
 | `ModelBase` / `ModelRenderer` / `RenderLiving` | ✅ natifs | ✅ **système d'animation maison** (voir `ARCHITECTURE.md` §7) |
+| Chaîne LWJGL de la cible | ⚠️ archive Java 8 = **LWJGL2**, sans lwjgl3ify | Ne dépendre d'aucune API propre à lwjgl3ify ; tester le rendu sur le pack Java 8 |
 
 Sources : https://wiki.geckolib.com/docs/geckolib3/ · https://www.curseforge.com/minecraft/mc-mods/llibrary/files/all · https://www.curseforge.com/minecraft/mc-mods/animationapi · https://ichun.me/mods/tabula-minecraft-modeler · https://raw.githubusercontent.com/JannisX11/blockbench/master/js/formats/java/modded_entity.ts
 
@@ -115,7 +137,11 @@ Objectif : le mod doit fonctionner **avec un simple Forge 1.7.10**, sans GTNH, s
 2. Valeurs par défaut de `forgeChunkLoading.cfg` en 1.7.10 (nom de fichier exact et quotas).
 3. Signatures exactes d'état machine dans le tag GT5U 5.09.54.265 (`getMetaTileEntity()`, état actif, progression) — à relever dans les sources du tag, pas sur `master`.
 4. Comportement de GTNH 2.9 vis-à-vis d'un mod qui déclare `required-after:gregtech` (chargement, ordre, messages de log).
-5. Coût réel du rendu de 16 modèles chibi à ~48 boîtes chacun sur un client GTNH (mesure nécessaire, pas d'estimation présentée comme fait).
+5. Coût réel du rendu de 16 modèles chibi à ~48 boîtes chacun sur un client GTNH 2.9.2 Java 8 (mesure nécessaire, pas d'estimation présentée comme fait).
+6. Version exacte de GT5-Unofficial et de GTNHLib dans le manifeste **2.9.2** (le README du dépôt reflète 2.9.0).
+7. Nom exact des tâches de run Java 8 générées par GTNHGradle (`runClient`/`runServer` « sans version », ou variante explicite) et nécessité d'un JDK 8 déclaré dans les toolchains.
+8. Efficacité de la garde `options.release = 8` dans la configuration GTNHGradle actuelle : sans elle, une API Java 9+ compile sans erreur et ne casse qu'à l'exécution.
+9. Composition exacte du modset de l'archive Java 8 (mods de rendu, versions) : elle peut différer de l'archive 17-26.
 
 ## 7. Sources principales
 
@@ -125,4 +151,6 @@ Objectif : le mod doit fonctionner **avec un simple Forge 1.7.10**, sans GTNH, s
 - Javadoc Forge 1.7.10 : https://skmedix.github.io/ForgeJavaDocs/javadoc/forge/1.7.10-10.13.4.1614/
 - GT5-Unofficial : https://github.com/GTNewHorizons/GT5-Unofficial
 - GTNHLib : https://github.com/GTNewHorizons/GTNHLib
+- Téléchargements GTNH (archives Java 8 2.9.2) : https://www.gtnewhorizons.com/downloads/ · https://www.gtnewhorizons.com/version-history/
 - Wiki GTNH (installation, serveur) : https://wiki.gtnewhorizons.com/wiki/Installing_and_Migrating · https://wiki.gtnewhorizons.com/wiki/Server_Setup
+- Jabel (syntaxe Java 9-14 vers bytecode 8, `options.release = 8`) : https://github.com/bsideup/jabel

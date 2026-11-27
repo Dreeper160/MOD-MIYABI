@@ -9,6 +9,7 @@
 3. Une décision architecturale majeure (changement de modèle de données, de protocole, de bibliothèque) est documentée et soumise à l'utilisateur avant implémentation.
 4. Aucune fonctionnalité n'est présentée comme finie si elle est un stub, une maquette ou un placeholder.
 5. Les estimations de durée sont des **ordres de grandeur**, pas des engagements.
+6. **Environnement unique de validation : GTNH 2.9.2 + JVM Java 8** (client et serveur dédié). Un test effectué sur l'archive `Java_17-26` ne vaut **pas** validation (voir `COMPATIBILITY.md` §1.1).
 
 ## Phase 0 — Recherche et conception (terminée)
 
@@ -22,7 +23,7 @@
 ## Phase 1 — Ossature du projet, entité, rendu minimal
 
 **But** : un mod qui se charge, fait apparaître un compagnon, l'affiche, et ne casse pas un serveur dédié.
-**Dépendances** : Phase 0 approuvée ; `starter.zip` GTNH appliqué ; JDK 25 ; Git.
+**Dépendances** : Phase 0 approuvée ; `starter.zip` GTNH appliqué ; **JDK 25** (Gradle) et **JRE/JDK 8 64 bits** (jeu) ; client et serveur `GTNH 2.9.2 Java 8` ; Git.
 **Livrables**
 - Projet GTNHGradle initialisé (`modId = miyabicompanions`, groupe, `mcmod.info`, `LICENSE`).
 - `MiyabiCompanions` (`@Mod`), `CommonProxy`/`ClientProxy` via `@SidedProxy`.
@@ -31,13 +32,15 @@
 - Objet de création (« Miyabi Keepsake ») + commande `/miyabi spawn` (OP).
 - `RenderCompanion` + `ModelCompanion` **placeholder assumé** (boîtes, pas de texture finale) + `RenderingRegistry.registerEntityRenderingHandler`.
 - `Config` (Forge) avec les clés de `ARCHITECTURE.md` §9 (valeurs lues, non encore utilisées).
+- Vérification du bytecode produit (`javap -v` : major 52) et de l'absence d'API Java 9+.
 - `.gitignore`, premier commit.
 
 **Critère d'acceptation**
-- `./gradlew build` réussit ; le jar se charge dans un client GTNH 2.9.x.
+- `./gradlew build` réussit ; le jar (bytecode major 52) se charge dans un client **GTNH 2.9.2 Java 8**.
 - L'entité apparaît, tombe correctement, ne se duplique pas, disparaît au `/kill`.
-- Le serveur dédié démarre **sans** erreur de classe client (`NoClassDefFoundError`), et un client peut s'y connecter et voir l'entité.
-**Tests** : démarrage client + serveur dédié ; spawn/despawn ; sauvegarde et rechargement du monde (l'entité revient).
+- Le serveur dédié **`GT_New_Horizons_2.9.2_Server_Java_8.zip`** démarre sous **JVM Java 8**, sans erreur de classe client (`NoClassDefFoundError`), et un client Java 8 peut s'y connecter et voir l'entité.
+- Le log de démarrage confirme `java.version = 1.8.0_…` pour le client **et** le serveur.
+**Tests** : démarrage client Java 8 + serveur dédié Java 8 ; spawn/despawn ; sauvegarde et rechargement du monde (l'entité revient) ; aucune API post-8 utilisée (revue + exécution).
 **Limite assumée** : le modèle est laid et non animé. Ce n'est pas un livrable final.
 
 ---
@@ -183,13 +186,13 @@
 **But** : passer d'un prototype fonctionnel à un mod publiable.
 **Dépendances** : Phases 1-9.
 **Livrables**
-- Profilage complet et corrections (voir `PERFORMANCE.md` §10).
+- Profilage complet **sur la JVM Java 8** (VisualVM/YourKit ; JFR indisponible) et corrections (voir `PERFORMANCE.md` §10).
 - Tests multijoueurs complets (2 à 4 clients, déconnexions, latence simulée).
 - Validation de la config (valeurs extrêmes, fichiers corrompus, migration).
 - Documentation utilisateur (FR), `README`, notes d'installation.
 - Nettoyage : pas de code mort, pas de `TODO` présenté comme fonctionnel, pas de debug oublié.
 **Critère d'acceptation**
-- Aucun crash sur 4 h de jeu multi avec 64 compagnons (journal vide d'exceptions `miyabic*`).
+- Aucun crash sur 4 h de jeu multi avec 64 compagnons **sur le serveur Java 8** (journal vide d'exceptions `miyabic*`).
 - Aucune duplication/perte de données sur 50 cycles save/load.
 - TPS : impact mesuré et documenté, sous les cibles.
 **Tests** : campagne complète, consignée dans un rapport.
