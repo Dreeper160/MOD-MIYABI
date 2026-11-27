@@ -1,0 +1,16 @@
+# GTNH / Gradle
+.gradle/
+build/
+run/
+logs/
+out/
+.idea/
+*.iml
+
+# Chat infrastructure (hors projet)
+.freebuff/
+.cloud-attachments/
+
+# Fichiers locaux
+.env
+*.env

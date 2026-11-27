@@ -1,0 +1,249 @@
+# Miyabi Companions — Recherche technique
+
+> Phase 0. Ce document consigne les **faits vérifiés**, les **hypothèses** et les **questions ouvertes**.
+> Légende : ✅ vérifié · ⚠️ hypothèse · ❓ à tester · ❌ écarté.
+
+## 1. Environnement de développement
+
+### 1.1 Pile de build confirmée
+Le template officiel GTNH n'est plus un `build.gradle` de plusieurs centaines de lignes : c'est un projet quasi vide qui applique une convention.
+
+```kotlin
+// build.gradle.kts du template
+plugins { id("com.gtnewhorizons.gtnhconvention") }
+```
+
+```kotlin
+// settings.gradle.kts (extrait)
+plugins { id("com.gtnewhorizons.gtnhsettingsconvention") version "2.0.33" }
+```
+
+✅ Sources : https://github.com/GTNewHorizons/ExampleMod1.7.10/blob/master/build.gradle.kts et `settings.gradle.kts`.
+
+La pile réelle est : **GTNHGradle** (conventions, versioning, toolchains, formatage, runs IDE) → **RetroFuturaGradle** (préparation de l'environnement 1.7.10, décompilation, patch, remap, reobf) → Gradle 9.7.1 → JDK 25 pour le daemon. Compilation en bytecode Java 8 via **Jabel**.
+✅ https://www.gtnewhorizons.com/GTNH-Dev-Doc/build-tools/understand-the-gtnh-build-system-stack
+
+### 1.2 Ce qu'il ne faut pas faire
+- ❌ Utiliser ForgeGradle 1.2 / `setupDecompWorkspace` « à la main » : RFG remplace cette chaîne, et la doc GTNH indique que les tâches de préparation produisent `build/rfg/mcp_patched_minecraft-sources.jar`.
+- ❌ Cloner le dépôt ExampleMod pour en faire le projet (le README demande d'utiliser `starter.zip`).
+- ❌ Changer la toolchain pour « régler » une erreur de bytecode : le JDK du daemon, la cible de compilation et la JVM du jeu sont trois réglages distincts. ✅ (doc « Java and runtime selection »)
+- ⚠️ `forceToolchainVersion` est explicitement déconseillé par le template (`-1`).
+
+### 1.3 Runs de test générés
+GTNHGradle génère des configurations de run nommées par version de Java (« Run Client (Java 25, Hotswap) », etc.). La doc de développement GTNH recommande le hotswap pour itérer, et de tester **aussi** sur un serveur dédié, car le serveur intégré du solo masque les erreurs de frontière client/serveur :
+> « Use a dedicated server when your change affects server state, networking, or client/server interaction. Singleplayer's integrated server shares the client process and can hide class-loading or synchronization failures. »
+✅ https://www.gtnewhorizons.com/GTNH-Dev-Doc/start-here/build-and-run
+
+### 1.4 Tests automatisés
+`dependencies.gradle` documente une configuration `testCONFIG` (« replace CONFIG by one of the above … same as above but for the test sources »), ce qui confirme l'existence d'un source set de test dans la convention GTNH. ⚠️ Le branchement exact de JUnit (version, tâche `test`) doit être vérifié dans la configuration générée au début de la Phase 1.
+→ Conclusion : les **algorithmes purs** (besoins, mémoire, sélection de dialogue, codecs) sont testables hors jeu ; le comportement en jeu ne l'est pas sans lancer Minecraft.
+
+## 2. Entités, IA et persistance (Forge 1.7.10)
+
+### 2.1 `EntityAIBase` / `EntityAITasks` — sémantique exacte
+```java
+boolean shouldExecute();
+boolean continueExecuting();   // défaut : shouldExecute()
+boolean isInterruptible();     // défaut : true
+void startExecuting();
+void resetTask();
+void updateTask();
+void setMutexBits(int bits);
+int getMutexBits();
+```
+```java
+EntityAITasks(Profiler); void addTask(int priority, EntityAIBase task);
+void removeTask(EntityAIBase task); void onUpdateTasks();
+```
+Comportement du code 1.7.10 :
+```java
+private int tickCount;
+private int tickRate = 3;
+public void onUpdateTasks() {
+  if (this.tickCount++ % this.tickRate == 0) { /* sélection: shouldExecute / canUse */ }
+  else { /* uniquement: resetTask() si !continueExecuting() */ }
+  /* puis, chaque tick: updateTask() des tâches actives */
+}
+```
+Conséquences de conception :
+1. La **sélection** est déjà limitée à 1 tick sur 3 par vanilla ; impossible de descendre plus bas sans code custom.
+2. L'**exécution** (`updateTask`) est par tick : une tâche de déplacement coûte donc chaque tick. Il faut limiter le *nombre* de tâches actives simultanément, pas seulement leur fréquence.
+3. `setMutexBits` est un ET binaire : deux tâches qui partagent un bit ne peuvent pas tourner ensemble. Une hiérarchie claire de bits (MOVE / LOOK / INTERACT / WORK) est nécessaire.
+4. Une tâche de priorité inférieure (entier plus grand) ne démarre pas si une tâche non interruptible de priorité supérieure est active.
+✅ javadoc 1.7.10 `EntityAIBase`/`EntityAITasks` + source 1.7.10 `EntityAITasks.java`.
+
+**Décision** : ne pas empiler 30 `EntityAIBase` ; utiliser **un arbitre d'intentions** (hors tick, budgété) qui pilote **une petite famille de tâches** d'exécution (suivre / aller à / travailler / flâner / dormir / fuir).
+
+### 2.2 `DataWatcher`
+- `addObject(int id, Object value)` : `IllegalArgumentException` si `id > 31` ; types limités (byte, short, int, float, String, ItemStack).
+- Synchronisation automatique via le paquet de métadonnées, déclenchée par le tracker.
+- **Non persistant** : ce n'est pas une solution de sauvegarde.
+✅ javadoc 1.7.10 `DataWatcher` + source 1.7.10.
+
+**Décision** : DataWatcher réservé à 2 valeurs chaudes (état visuel compact, émotion dominante), tout le reste en paquets batchés. Les identifiants 0/1/6/7/8 sont déjà pris par la hiérarchie `Entity`/`EntityLivingBase` ; choisir des identifiants hauts (p. ex. 24-30) et documenter la carte.
+
+### 2.3 `EntityRegistry.registerModEntity`
+```java
+public static void registerModEntity(Class<? extends Entity> entityClass, String entityName,
+        int id, Object mod, int trackingRange, int updateFrequency, boolean sendsVelocityUpdates)
+```
+- `trackingRange` = rayon en **blocs** (plafonné par la view-distance du serveur) ; `updateFrequency` = période en **ticks** des paquets de mouvement ; `sendsVelocityUpdates` = envoi de `S12PacketEntityVelocity`.
+- `EntityTrackerEntry` envoie la position si `ticks % updateFrequency == 0`, ou si `isAirBorne`, ou si le DataWatcher a changé ; téléport complet si delta > 128/32 blocs ou tous les 400 ticks.
+✅ javadoc 1.7.10 + source `EntityTrackerEntry.java`/`EntityTracker.java`.
+
+**Décision** : `trackingRange` 64-80, `updateFrequency` 3, `sendsVelocityUpdates = true`. Ne pas descendre `updateFrequency` à 1 « pour la fluidité » : le rendu client interpole déjà.
+
+### 2.4 Spawn data
+```java
+public interface IEntityAdditionalSpawnData {
+    void writeSpawnData(ByteBuf buffer);
+    void readSpawnData(ByteBuf additionalData);
+}
+```
+Appelé uniquement au spawn / à l'entrée en tracking — pas pour du state continu. ✅
+**Usage** : identité minimale (UUID du profil, variante visuelle, nom, propriétaire) pour que le client puisse rendre l'entité sans attendre un paquet de state.
+
+### 2.5 Persistance NBT
+```java
+protected abstract void writeEntityToNBT(NBTTagCompound tag);
+protected abstract void readEntityFromNBT(NBTTagCompound tag);
+public NBTTagCompound writeToNBT(NBTTagCompound tag);
+public boolean writeToNBTOptional(NBTTagCompound tag);
+```
+`AnvilChunkLoader.writeChunkToNBT` itère `chunk.entityLists[0..15]` et écrit chaque entité via `writeToNBTOptional`. ✅
+→ Une entité **doit** rester dans un `entityLists` pour être sauvegardée. Le modèle « profil + entité projection » protège contre ce piège.
+
+### 2.6 `WorldSavedData` / `MapStorage`
+```java
+public abstract void readFromNBT(NBTTagCompound tag);
+public abstract void writeToNBT(NBTTagCompound tag);  // signature 1.7.10
+public void markDirty();
+```
+`MapStorage.loadData(Class, String)` instancie par réflexion et appelle `readFromNBT` ; stockage dans `world/data/<name>.dat`. ⚠️ En 1.7.10, `MapStorage` est **par monde/dimension** : utiliser le `mapStorage` de l'Overworld pour des données globales, et documenter ce choix.
+✅ javadoc 1.7.10 + implémentations vanilla (`MapGenStructureData`, `MapData`).
+
+### 2.7 Chunks
+- `ChunkProviderServer.unloadQueuedChunks()` → `chunk.onChunkUnload()` → `world.unloadEntities(list)` ; le chunk est sauvegardé juste après, donc les entités sont bien écrites.
+- Au tick suivant, `World.updateEntities()` retire ces entités de `loadedEntityList` → plus de `onUpdate`, plus d'IA, plus de `ticksExisted`.
+- Au rechargement, `AnvilChunkLoader.readChunkFromNBT` crée de **nouvelles instances** via `EntityList.createEntityFromNBT`. Toute référence Java à l'ancienne instance est morte.
+- Il n'y a **pas** de `Entity.onChunkUnload()` en 1.7.10 : le seul point d'observation est `ChunkEvent.Unload`.
+✅ source 1.7.10 `Chunk.java`, `World.java`, `ChunkProviderServer.java`, `AnvilChunkLoader.java` ; discussion Forge.
+
+**Conséquence** : l'identité d'un compagnon ne peut pas être portée par l'instance d'entité. Elle doit être un **UUID de profil** persisté, avec réconciliation au chargement.
+
+### 2.8 `ForgeChunkManager`
+API confirmée : `requestTicket`, `forceChunk`, `releaseTicket`, `setForcedChunkLoadingCallback`, `Ticket#getModData`, `getChunkList`. Configuration via `forgeChunkLoading.cfg`. ✅ (javadoc ère 1.7.10 / 1.8.9 identique)
+❓ Quotas par défaut et casse exacte du nom de fichier en 1.7.10 non confirmés.
+**Décision** : aucun ticket de chunk par défaut. Option `keepLoadedWhenWorking` réservée aux tâches actives explicitement lancées, avec quota (p. ex. 1 ticket / 4 chunks max par joueur).
+
+### 2.9 Accès au monde sans chargement
+- `world.getBlock` / `getTileEntity` peuvent descendre jusqu'à `provideChunk` → **chargement de chunk**.
+- Test non chargeant : `world.blockExists(x, y, z)` (coordonnées bloc) ; au niveau du provider : `chunkExists(x >> 4, z >> 4)`.
+- Un objet (tile) doit être **re-résolu** après un cycle de vie (unload/reload) ; ne jamais garder une référence de tile valide « pour toujours ».
+✅ https://www.gtnewhorizons.com/GTNH-Dev-Doc/minecraft-forge-internals/work-safely-across-chunk-boundaries/
+
+Cette règle est directement applicable aux compagnons « logisticiens » et « moniteurs de machines ».
+
+## 3. Réseau
+
+### 3.1 API
+```java
+SimpleNetworkWrapper(String channelName);
+<REQ extends IMessage, REPLY extends IMessage> void registerMessage(
+    Class<? extends IMessageHandler<REQ,REPLY>> handler, Class<REQ> type, int discriminator, Side side);
+Packet getPacketFrom(IMessage message);
+void sendTo(IMessage message, EntityPlayerMP player);
+void sendToAll(IMessage message);
+void sendToAllAround(IMessage message, NetworkRegistry.TargetPoint point);
+void sendToDimension(IMessage message, int dimensionId);
+void sendToServer(IMessage message);
+```
+- Le `Side` de `registerMessage` est le côté de **traitement**, pas d'envoi ; un message bidirectionnel s'enregistre deux fois avec le même discriminateur.
+- Côté serveur, l'émetteur s'obtient par `ctx.getServerHandler().playerEntity`.
+✅ javadoc SimpleNetworkWrapper / `NetworkRegistry`.
+
+### 3.2 Threading — le point le plus important
+- `IThreadListener` / `MinecraftServer.addScheduledTask` **n'existent pas en 1.7.10** (introduits en 1.8). ✅
+- `SimpleChannelHandlerWrapper` appelle `onMessage` **depuis le thread du canal réseau** ; un `Side` ne dit rien sur le thread courant. ✅ Doc GTNH.
+- Solution documentée par GTNH : GTNHLib `com.gtnewhorizon.gtnhlib.util.ServerThreadUtil.addScheduledTask(Runnable)` (exécution immédiate si déjà sur le thread serveur, sinon file drainée au début de `updateTimeLightAndEntities` via un mixin). ✅
+- ⚠️ GTNHLib est présent dans GTNH, mais l'ajouter comme dépendance dure contredit l'objectif « noyau autonome ».
+
+**Décision proposée** : `ServerThreadDispatcher` maison (une `ConcurrentLinkedQueue<Runnable>` drainée sur `TickEvent.ServerTickEvent` en phase `START`, avec plafond de tâches par tick), et un adaptateur GTNHLib **optionnel** si le mod est chargé. Aucune dépendance dure, comportement identique en solo/serveur.
+
+### 3.3 Taille et validation
+- En 1.7.10 les plugin channels sont préfixés par un `short` ; Forge sait découper les gros paquets **S→C** en `FML|MP` (parts de 1 048 495 octets), pas les C→S. ✅ (wiki.vg Forge handshake)
+- ❓ Constante `MAX_LENGTH` absente du javadoc 1.7.10 → traiter « ≤ 32 Ko » comme une règle de sécurité, pas comme une constante confirmée.
+- `fromBytes` est appelé **avant** le handler : valider longueurs et bornes pendant le décodage, pas après. ✅ Doc GTNH.
+
+## 4. Rendu, modèles, animations
+
+### 4.1 Socle
+- `RendererLivingEntity` / `RenderLiving` rendent un `ModelBase` ; `ModelBase` expose `render`, `setRotationAngles`, `setLivingAnimations`.
+- `ModelRenderer` : `addBox`, `setRotationPoint`, `rotateAngleX/Y/Z` (radians), `addChild` → hiérarchie de pièces rigides (pas de skinning de sommets).
+- Enregistrement : `RenderingRegistry.registerEntityRenderingHandler(EntityFoo.class, new RenderFoo(new ModelFoo(), 0.5F))`, appelé depuis le `ClientProxy`. ✅
+- `RenderManager.instance.entityRenderMap` existe mais ne doit pas être modifié directement (contourne Forge). ⚠️ préférer `RenderingRegistry`.
+
+### 4.2 Animation sans bibliothèque
+Approche retenue : **clips de keyframes précalculés** appliqués aux `ModelRenderer`.
+- Un clip = liste de canaux `(part, axe, [t0, t1], angle0, angle1, easing)`.
+- Lecture à `t = (ticksExisted + partialTicks) / durée`, poids de blend par état.
+- Aucune allocation dans la boucle de rendu : tableaux `float[]` préalloués, clips immuables, poses réutilisées.
+- Toujours **recalculer depuis la pose de repos** à chaque frame (sinon dérive cumulative).
+- Interpolation par plus court arc pour éviter les sauts à ±π. ✅ (bonne pratique ; pas une API)
+- La locomotion (`limbSwing`, `limbSwingAmount`) reste pilotée par `setRotationAngles` vanilla, puis modulée par les clips (respiration, oreilles, queue).
+
+### 4.3 Outils
+- **Blockbench** : gratuit, export Java « Forge 1.7 - 1.13 » présent dans le dépôt officiel → point de départ pour générer la géométrie, puis conversion en `ModelRenderer` hiérarchique. ✅
+- **Techne** : historique, encore utilisable, mais non maintenu. ⚠️
+- **Tabula** : à vérifier avant usage (page officielle indique 1.8.0). ⚠️
+- Textures : Krita/GIMP (libres) ; Aseprite (payant) ou LibreSprite (libre) pour le pixel art.
+- Audio : Audacity (libre).
+
+## 5. Intégration GregTech / GTNH
+
+### 5.1 Faits vérifiés
+| Élément | Constat | Source |
+|---|---|---|
+| `IGregTechTileEntity` | interface du tile GT, **étend `IFluidHandler`** (Forge) | https://github.com/GTNewHorizons/GT5-Unofficial/blob/master/src/main/java/gregtech/api/interfaces/tileentity/IGregTechTileEntity.java |
+| Inventaire machine | **n'étend pas** `IInventory`/`ISidedInventory` → pas d'accès générique présumé | idem |
+| Accès à la machine | `getMetaTileEntity()` renvoie le `MetaTileEntity` ; type concret variable selon la famille | doc GTNH + sources |
+| Utilitaires | `gregtech.api.util.GTUtility` est le nom utilisé par le code actuel (`GT_Utility` n'est **pas** garanti présent) | MTECokeOven, sources |
+| Multiblocs | `MTEMultiBlockBase` expose `getStoredInputs()`, `getStoredFluids()` ; l'avertissement interne indique que la lecture des entrées ME peut ne pas refléter la quantité exacte → utiliser `depleteInput` pour consommer | MTEMultiBlockBase.java |
+| API distribuée | artefact `com.github.GTNewHorizons:GT5-Unofficial:<version>:dev` ; **pas d'artefact « API » stable séparé** | dependencies.gradle de mods GTNH |
+| Incorporation | `GregTechAPI` demande de **ne pas** inclure les fichiers d'API dans le jar du mod | GregTechAPI.java |
+| Événements machine | pas de bus public « machine démarrée/arrêtée » ; `onPostTick` est un point d'extension pour **son propre** MTE | sources MTE |
+
+### 5.2 Conséquences de conception
+1. **Aucune écriture directe** dans les champs internes (`mInventory`, progression, énergie). On passe par les contrats publics : `IInventory`/`ISidedInventory` du tile ou de la hatch, `IFluidHandler`, et `getMetaTileEntity()` pour l'état lisible.
+2. **Pas de téléportation d'items** : un compagnon transporte des stacks physiquement (inventaire interne borné), puis insère via les règles du conteneur cible (`isItemValidForSlot`, `getAccessibleSlotsFromSide`, `canInsertItem`, limites de stack). Les tuyaux/ME restent l'infrastructure du joueur.
+3. **Pas de scan global** : les machines surveillées sont **désignées par le joueur** (liste bornée, p. ex. 8 par compagnon) et vérifiées avec `blockExists` avant lecture.
+4. **Aucun bypass de tier** : pas de craft, pas de génération de ressources, pas de « réparation » de machine, pas de contournement d'énergie.
+5. **Isolation** : tout le code GT est derrière `integration.gt` + une interface neutre (`IMachineProbe`, `IItemMover`), choisie par une factory qui teste `Loader.isModLoaded("gregtech")`. Les classes communes ne mentionnent **jamais** un type `gregtech.*`.
+
+### 5.3 Zones grises à lever en Phase 8 (❓)
+- Nom et contrat exact des hatches d'entrée/sortie dans le tag 5.09.54.265.
+- Méthode fiable pour lire « machine active / en cours / bloquée » sans accès aux champs internes.
+- Comportement des couvertures (covers) et des machines qui refusent l'insertion selon le côté.
+- Interaction avec les machines multi-blocs (accès par le contrôleur vs les hatches).
+
+## 6. Réseau, sauvegarde et performance : synthèse des décisions techniques
+
+| Sujet | Décision | Justification |
+|---|---|---|
+| Modèle de données | Profil persistant (`CompanionProfile`) + entité projection (`EntityCompanion`) | les entités 1.7.10 meurent au déchargement de chunk |
+| IA | Arbitre d'intentions budgété + petites tâches d'exécution | `EntityAITasks` ne throttlee pas l'exécution |
+| Réseau | `SimpleNetworkWrapper` + dispatcher maison vers le thread de jeu | `IThreadListener` absent en 1.7.10 |
+| Sync | DataWatcher minimal + paquets batchés 2 Hz | limite de 31 IDs, coût réseau |
+| Persistance | NBT d'entité + `WorldSavedData` global (Overworld) | survit aux chunks, aux redémarrages, aux déconnexions |
+| Animation | clips maison sur `ModelRenderer` | aucune lib compatible/maintenable sans dépendance dure |
+| GT | `compileOnly` + adaptateur isolé | pas de dépendance dure, pas de shading |
+| Config | `net.minecraftforge.common.config.Configuration` | natif, documenté, sans dépendance |
+
+## 7. Ce que je n'ai pas pu vérifier
+
+1. La constante de taille maximale d'un paquet Forge 1.7.10 (voir §3.3).
+2. Les quotas par défaut de `forgeChunkLoading.cfg` en 1.7.10.
+3. La présence éventuelle d'une façade `GT_Utility` dans les builds récents (seul `GTUtility` est attesté).
+4. La stabilité de LLibrary/AnimationAPI en 1.7.10 dans un pack GTNH (non testé, non retenu).
+5. Le comportement exact de GTNH 2.9 face à un mod ajouté hors pack (ordre de chargement, messages).
+6. Les performances réelles (aucune mesure effectuée : aucun code n'existe).
