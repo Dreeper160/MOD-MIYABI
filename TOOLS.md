@@ -9,7 +9,7 @@
 |---|---|---|---|---|---|---|
 | **JDK 25** (Eclipse Temurin) | 25 LTS | **Oui** (daemon) — souvent **automatique** | Lance le daemon Gradle 9.7.1. Le template le **pin** dans `gradle/gradle-daemon-jvm.properties` (`toolchainVersion=25` + URLs de téléchargement par plateforme) : Gradle le récupère seul au premier lancement. Gradle 9.7.1 accepte de tourner sur **Java 17 à 27** (Java 25 supporté depuis Gradle 9.1.0) : 25 n'est donc pas une contrainte de Gradle mais du template. **Ne sert pas à exécuter le jeu.** | https://adoptium.net/temurin/releases/?version=25 | OpenJDK 25, Microsoft Build of OpenJDK 25, Zulu 25 | Ne **pas** confondre avec la JVM du jeu ; plusieurs JDK cohabitent sans problème. Hors ligne / pare-feu bloque le téléchargement → installer à la main |
 | **JDK 17** (Eclipse Temurin) | 17 LTS | **Oui** (compilation) — souvent **automatique** | **Toolchain de compilation** en mode Jabel : `javac 17` avec `--release 8` (vérifié dans le source de GTNHGradle). Provisé par le résolveur de toolchains (foojay) configuré par le template, sinon à installer | https://adoptium.net/temurin/releases/?version=17 | OpenJDK 17, Zulu 17 | Ne pas le confondre avec la JVM du jeu (8) ni avec le daemon (25). Même réserve hors ligne |
-| **JRE/JDK 8** (Eclipse Temurin 8, **64 bits**) | 8u4xx | **Oui** (jeu) | **JVM d'exécution cible** : celle de Prism et du serveur. D'après les sources amont, celle qu'utiliseraient aussi `runClient`/`runServer` (lanceur `minecraft.jvmLanguageVersion = 8`, §6.1) — **à vérifier sur le template local** ; seules les tâches `runClient17/21/25` visent Java moderne | https://adoptium.net/temurin/releases/?version=8 | OpenJDK 8, Zulu 8 | Impérativement **64 bits** ; à installer à la main, c'est la pièce la plus délicate |
+| **JRE/JDK 8** (Eclipse Temurin 8, **64 bits**) | 8u4xx | **Oui** (jeu) | **JVM d'exécution cible** : celle de Prism et du serveur. Celle que **demandent** aussi `runClient`/`runServer` (lanceur `jvmLanguageVersion = 8`, vérifié dans le template, §6.1 A) ; seules les tâches `runClient17/21/25` visent Java moderne. Le lancement effectif reste à constater (§6.1 B/C) | https://adoptium.net/temurin/releases/?version=8 | OpenJDK 8, Zulu 8 | Impérativement **64 bits** ; à installer à la main, c'est la pièce la plus délicate |
 | **Git** | 2.4x | **Oui** (exigence du projet) | Historique, commits incrémentaux, revue des diffs | https://git-scm.com/downloads | — | Configurer `user.name` / `user.email` |
 | **IDE Java** — IntelliJ IDEA Community | 2025.x | Recommandé (fortement) | Import Gradle, navigation dans les sources décompilées 1.7.10, debug, hotswap | https://www.jetbrains.com/idea/download/ | VS Code + extension Java, Eclipse | Ne pas laisser l'IDE compiler à la place de Gradle (import Gradle obligatoire) |
 | **Compte Minecraft (Microsoft)** | — | **Déjà possédé** | Lancer le client et tester en jeu | — | — | **Aucune dépense à prévoir** (compte existant de l'utilisateur). GTNH exige simplement un compte valide |
@@ -125,84 +125,114 @@ git --version
 ./gradlew tasks --all | grep -i "run"   # lister les tâches de run réellement présentes
 ./gradlew build                    # attendu : BUILD SUCCESSFUL, jar dans build/libs
 javap -v build/libs/*.jar | grep "major"  # attendu : major version 52
-./gradlew runClient                # doit démarrer en Java 8 + LWJGL2 d'après les sources amont ; à confirmer (voir §6.1)
+./gradlew runClient                # demande Java 8 + LWJGL2 (vérifié dans le template) ; à constater (voir §6.1 B/C)
 ```
 
-### 6.1 « daemon 25 + jeu en Java 8 » — des preuves externes, pas encore locales
+### 6.1 « daemon 25 + jeu en Java 8 » — vérifié dans le template officiel
 
-**Rien de ce qui suit n'est acquis pour notre environnement réel** : le template n'est pas récupéré (Phase 1 non approuvée), donc **la configuration exacte qu'utilisera ce projet reste à vérifier**. Trois niveaux, à ne jamais confondre :
+**Vérifié le 28 novembre 2026** sur une copie temporaire du template officiel, supprimée après lecture (aucun build, aucune installation, aucune tâche Gradle). Trois niveaux, à ne jamais confondre :
 
-- **A. Établi par lecture des sources amont** — preuve **documentaire externe** (dépôts publics, branche `master`).
-- **B. À vérifier dans le template que le projet utilisera** — version résolue du plugin, valeurs effectives, scripts externes.
-- **C. À confirmer par un premier lancement** — `java.version`, chemin du JDK, couple Java/LWJGL observé.
+- **A. Prouvé par le code lu localement** — fichier + ligne dans le template, dans GTNHGradle 2.0.33 et dans RetroFuturaGradle 2.0.5.
+- **B. Ce que la lecture seule ne tranche pas** — précédence des conventions Gradle, disponibilité d'un JDK 8.
+- **C. À confirmer par un premier lancement** — `java.version`, chemin du JDK, LWJGL réellement chargée.
 
-Une version antérieure de ce document affirmait que `runClient` démarrait en Java 17 ; la lecture des sources amont montre que c'était une confusion entre tâches **modernes** et tâches de **base**. Mais cette lecture ne remplace pas une vérification locale.
+Une version antérieure de ce document affirmait que `runClient` démarrait en Java 17 : le code lu montre qu'il s'agissait d'une confusion entre tâches **modernes** et tâches de **base** (A). L'unique incertitude restante sur le choix de la JVM est une question de précédence entre deux conventions Gradle (B.1), pas de configuration.
 
-#### 0. Recherche d'un clone local — absence confirmée le 28 novembre 2026
+#### 0. Copie temporaire de référence — vérifiée puis supprimée le 28 novembre 2026
 
-Recherche élargie au système de fichiers accessible, en **lecture seule** (aucune installation, aucun build, aucune exécution de Gradle) : `find` sur les racines ci-dessous, motifs `gradlew`, `gradlew.bat`, `settings.gradle(.kts)`, `build.gradle(.kts)`, `gradle.properties`, `starter*.zip`, `*ExampleMod*`, `*GT_New_Horizons*`, `*retrofutura*`.
+Aucun template n'existe dans le dépôt (9 fichiers : 8 `.md` + `.gitignore`). Une **copie temporaire** a donc été créée **hors du dépôt**, à partir de l'actif de release officiel, puis supprimée une fois l'inspection terminée.
 
-| Chemin examiné | État | Résultat |
-|---|---|---|
-| `C:/Users/Ulrich/Documents/Projet par défaut/MOD MIYABI` (ce dépôt) | présent | 9 fichiers : 8 `.md` + `.gitignore` ; aucun fichier Gradle, pas de `.gradle/` |
-| `C:/Users/Ulrich/Documents/Projet par défaut` (voisins : `Decompilation+ modification ROM GBA`, `Holy soil count down`, `t`) | présent | aucun fichier Gradle |
-| `C:/Users/Ulrich/Documents` (dont `C/` = exercices C, `Projet-C/`) | présent | aucun fichier Gradle |
-| `C:/Users/Ulrich` (profil, profondeur 5 ; `AppData/Local/Microsoft`, `Packages`, `Temp` élagués) | présent | aucun fichier Gradle |
-| `C:/Users/Ulrich/Downloads`, `C:/Users/Ulrich/Desktop` | présents | 14 `.zip`, **aucun template GTNH** : `C.zip` (3 fichiers), `pop_in_2__sub__modpack.zip` (110), `clash_of_frost_and_flame.zip` (56) — listes inspectées, aucune entrée `gradle`/`gtnh`/`retrofutura` ; le reste = outils (Aseprite, Audiveris, JetBrainsMono, ThrottleStop…) ou ressources |
-| `/tmp` (= `$TEMP`) | présent | aucun fichier Gradle |
-| `/c/tmp`, `/opt`, `/srv`, `/workspaces`, `/c/workspaces`, `/d`, `/e` | **absents** | — |
-| `~/.gradle`, `~/.m2` | **absents** | aucun cache Gradle/Maven, donc aucun artefact `com.gtnewhorizons` local |
+| Élément | Valeur constatée |
+|---|---|
+| Source | `https://github.com/GTNewHorizons/ExampleMod1.7.10/releases/download/master-packages/starter.zip` (le dépôt lui-même est explicitement à ne pas cloner : « Do not clone or fork this repository ») |
+| Taille | 65 526 octets |
+| Contenu | 37 entrées, horodatage interne 2026-11-07 |
+| Plugins récupérés au tag correspondant | GTNHGradle **2.0.33** (154 964 o), RetroFuturaGradle **2.0.5** (388 133 o), scripts blowdryer tag **0.2.2** (106 557 o) |
+| Emplacement | `/tmp/gtnh-template-ref`, hors dépôt, supprimé après lecture |
+| Opérations | `unzip`, `cat -n`, `grep -n`, `awk` uniquement — **aucun build, aucune installation, aucune tâche Gradle** |
 
-**Conclusion** : aucun clone, extrait ni archive du template n'existe sur cette machine. Les faits de la partie A restent donc des **preuves documentaires externes** (dépôts publics, branche `master`), jamais des lignes locales.
+#### A. Prouvé par le code lu localement (fichier + ligne)
 
-**Pour clore cette section**, il manque un seul élément, au choix :
-1. l'archive **`starter.zip`** du template GTNH — je l'inspecte sans l'extraire ni builder ;
-2. le **chemin d'un clone** existant — je cite alors fichier + ligne réels ;
-3. l'autorisation de créer une **copie de référence** dans un dossier ignoré par Git, supprimée après lecture.
+**Template** (copie de `starter.zip`) :
 
-Dès que l'un de ces éléments est disponible, la vérification est mécanique : `grep -n` des quatre expressions citées en A (`getLwjglVersion().convention(2)`, `getJavaLauncher().convention(`, `jvmLanguageVersion`, `JavaLanguageVersion.of(8)`), puis `grep -rn "tasks.withType(JavaExec)"`, `javaLauncher`, `ToolchainModule`, `ModernJavaModule` dans le clone, et correction de cette section si divergence.
+| Fait | Fichier:ligne |
+|---|---|
+| Version demandée du plugin settings | `settings.gradle.kts:20` → `id("com.gtnewhorizons.gtnhsettingsconvention") version("2.0.33")` |
+| Plugin de build (sa version est résolue par le précédent) | `build.gradle.kts:3` → `id("com.gtnewhorizons.gtnhconvention")` |
+| Mode de syntaxe | `gradle.properties:47` → `enableModernJavaSyntax = jabel` |
+| Cible | `gradle.properties:24` → `minecraftVersion = 1.7.10` ; `:27` → `forgeVersion = 10.13.4.1614` |
+| Aucune clé JVM/LWJGL dans le projet | `gradle.properties` : ni `jvmLanguageVersion`, ni `mainLwjglVersion`, ni `gtnhGradleVersion` (seul `forceToolchainVersion` apparaît, commenté, ligne 51) |
+| JVM du daemon | `.java-version:1` → `25` ; `gradle/gradle-daemon-jvm.properties:12` → `toolchainVersion=25` |
+| Gradle | `gradle/wrapper/gradle-wrapper.properties:3` → `gradle-9.7.1-bin.zip` |
 
-#### A. Établi par lecture des sources amont (preuve externe)
+**GTNHGradle 2.0.33** :
 
-Chaîne d'appel, telle qu'elle apparaît dans les sources publiques :
+| Fait | Fichier:ligne |
+|---|---|
+| RFG épinglé | `build.gradle.kts:48` → `api(pluginDep("com.gtnewhorizons.retrofuturagradle","2.0.5"))` |
+| Toolchain de compilation | `ToolchainModule.java:127` puis `:499-508` → `computeToolchainVersion` : `case JABEL -> 17` |
+| Application de la toolchain | `ToolchainModule.java:137-139` → `java.getToolchain().getLanguageVersion().set(JavaLanguageVersion.of(javaVersion))` |
+| `--release 8` en mode jabel | `ToolchainModule.java:180-183` |
+| **Aucune surcharge du lanceur des runs de base** | `grep -rn 'jvmLanguageVersion'` sur tout le dépôt GTNHGradle : **0 occurrence** |
+| Tâches modernes seulement | `ModernJavaModule.java:165-232` → `runClient17/21/25` et `runServer17/21/25`, type `RunHotswappableMinecraftTask` |
+| lwjgl3ify isolé des runs de base | `ModernJavaModule.java:123-125` → ajouté à la configuration `java17Dependencies`, jamais à `runtimeClasspath` |
+| JVM 25 + LWJGL3 des tâches modernes | `RunHotswappableMinecraftTask.java:65` (`getTargetJvmVersion().convention(25)`), `:67-68` (`getLwjglVersion().set(3)`) |
+| Résolveur de toolchains | `GTNHSettingsConventionPlugin.java:42` → `plugins.apply(FoojayToolchainsConventionPlugin.class)` |
 
-| # | Fait | Source exacte |
-|---|---|---|
-| 1 | Le lanceur Java des runs est une **convention**, donc surchargeable par `set()` | `RetroFuturaGradle/plugin/src/main/java/com/gtnewhorizons/retrofuturagradle/minecraft/RunMinecraftTask.java`, `setup(Project)` : `getJavaLauncher().convention(mcExt.getToolchainLauncher(project));` |
-| 2 | Cette convention demande **Java 8** | `RetroFuturaGradle/.../IMinecraftyExtension.java`, `getToolchainLauncher(Project)` : `spec.getLanguageVersion().set(jvmLanguageVersion)` ; et `applyMinecraftyConventions` : `getJvmLanguageVersion().convention(JavaLanguageVersion.of(8));` (javadoc : « The JVM language version to use for Minecraft (de)compilation tasks. Default is 8. ») |
-| 3 | GTNHGradle ne modifie pas cette valeur en mode `jabel` | `GTNHGradle/src/main/java/com/gtnewhorizons/gtnhgradle/modules/ToolchainModule.java` règle `java.getToolchain().getLanguageVersion().set(JavaLanguageVersion.of(javaVersion))` (17) et `jc.getOptions().getRelease().set(8)`, mais ne touche jamais `minecraft.jvmLanguageVersion` ; `ModernJavaModule.java` non plus |
-| 4 | Le run de base est en **LWJGL2** | `RunMinecraftTask` constructeur : `getLwjglVersion().convention(2);` ; `IMinecraftyExtension` : `getMainLwjglVersion().convention(2); … finalizeValueOnRead();` ; `setup(Project)` : `classpath(mcTasks.getLwjglConfiguration(getLwjglVersion()))` + natives via `getTaskExtractNatives(...)` |
-| 5 | **Seules** les tâches modernes passent en LWJGL3 | `GTNHGradle/.../tasks/RunHotswappableMinecraftTask.java`, constructeur : `this.getLwjglVersion().set(3);` (description : « using modern Java, lwjgl3ify and Hodgepodge ») — classe utilisée uniquement par `runClient17/21/25` et `runServer17/21/25` |
-| 6 | Signatures réelles | classe `com.gtnewhorizons.retrofuturagradle.minecraft.RunMinecraftTask extends org.gradle.api.tasks.JavaExec` ; constructeur `@Inject RunMinecraftTask(Distribution side, Gradle gradle)` ; méthode `public void setup(Project project)` ; propriété héritée `JavaExec.getJavaLauncher()` (`Property<JavaLauncher>`) |
+**RetroFuturaGradle 2.0.5** :
 
-Ce que ces sources **impliqueraient** si le template local se comporte pareil — c'est précisément ce qu'il faut vérifier :
+| Fait | Fichier:ligne |
+|---|---|
+| Tâches de base enregistrées par RFG | `mcp/MCPTasks.java:580` (`register("runClient", RunMinecraftTask.class, Distribution.CLIENT)`) et `:587` (`task.setup(project)`) ; `:606` et `:608` pour `runServer` |
+| LWJGL2 par défaut | `minecraft/RunMinecraftTask.java:98` → `getLwjglVersion().convention(2)` |
+| LWJGL hérité de l'extension | `RunMinecraftTask.java:114` → `convention(mcExt.getMainLwjglVersion())` ; `IMinecraftyExtension.java:190-191` → `getMainLwjglVersion().convention(2)` + `finalizeValueOnRead()` |
+| Lanceur posé en convention | `RunMinecraftTask.java:120` → `getJavaLauncher().convention(mcExt.getToolchainLauncher(project))` |
+| Java 8 par défaut | `IMinecraftyExtension.java:176` → `getJvmLanguageVersion().convention(JavaLanguageVersion.of(8))` |
+| Le lanceur consomme cette valeur | `IMinecraftyExtension.java:220-231` → `spec.getLanguageVersion().set(jvmLanguageVersion)` |
+| Propriété LWJGL de la tâche | `RunMinecraftTask.java:75` → `public abstract Property<Integer> getLwjglVersion()` |
 
-| Tâche | JVM d'après les sources amont | LWJGL | Représenterait la cible Java 8 ? |
+**Scripts blowdryer (tag 0.2.2)** : seul script présent, `gtnhShared/spotless.gradle`. Le `javaLauncher = project.javaToolchains.launcherFor(project.java17Toolchain)` de `build.gradle:800` appartient à la classe Groovy `RunHotswappableMinecraftTask`, instanciée par `runClient17`/`runServer17` (`:817` et `:828`) ; le template n'applique aucun `apply from` vers ces scripts → **sans effet sur les runs de base**.
+
+**Verdict** : dans le template officiel publié (contenu du 7 novembre 2026 : `gtnhsettingsconvention 2.0.33` → GTNHGradle 2.0.33 → RFG 2.0.5), **`runClient` et `runServer` demandent Java 8 et LWJGL2**. La compilation utilise la toolchain **17** avec `--release 8` ; Java 21/25 et LWJGL3 sont réservés aux tâches `runClient17/21/25` et `runServer17/21/25`.
+
+| Tâche | JVM demandée | LWJGL | Preuve |
 |---|---|---|---|
-| `runClient` / `runServer` | 8 (convention RFG) | 2 | Oui — même couple que le pack Java 8 |
-| `runClient17` / `runServer17` | 17 | 3 | Non |
-| `runClient21` / `runClient25` | 21 / 25 | 3 | Non |
+| `runClient` / `runServer` | 8 | 2 | `IMinecraftyExtension.java:176`, `RunMinecraftTask.java:98` et `:120`, `MCPTasks.java:580` et `:606` |
+| `runClient17/21/25`, `runServer17/21/25` | 17 / 21 / 25 | 3 | `ModernJavaModule.java:165-232`, `RunHotswappableMinecraftTask.java:65` et `:67-68` |
+| Compilation du mod | 17 (`--release 8`) | — | `ToolchainModule.java:127`, `:137-139`, `:180-183` |
+| Daemon Gradle | 25 | — | `.java-version:1`, `gradle-daemon-jvm.properties:12` |
 
-Le wiki GTNH va dans le même sens : « if you want to check whether your changes behave differently on Java 8, switch to the configuration without a Java version in its name ». Cela reste une **indication externe**, pas une mesure.
+#### B. Ce que la lecture seule ne tranche pas
 
-Aucun snippet n'est fourni ici : un épinglage du lanceur ne serait justifié que si le contrôle local (B) montre que la convention ne vise pas Java 8, et il devrait alors être écrit contre les signatures effectivement présentes dans le clone.
+1. **Précédence entre deux conventions Gradle.** RFG pose `javaLauncher` sur Java 8 (`RunMinecraftTask.java:120` → `IMinecraftyExtension.java:176`), mais GTNHGradle règle `java.toolchain` sur 17 (`ToolchainModule.java:137-139`). Laquelle l'emporte à l'exécution est un comportement de Gradle, non une valeur lisible dans ces sources : **à constater au premier lancement** (`java.version`).
+2. **Disponibilité d'un JDK 8 sur la machine.** Le résolveur foojay est appliqué (`GTNHSettingsConventionPlugin.java:42`), mais son téléchargement effectif d'un JDK reste une action à autoriser.
+3. **Le pack GTNH 2.9.2 lui-même** : hors périmètre de cette vérification, inchangé.
 
-#### B. À vérifier dans le template que le projet utilisera
+#### Snippet d'épinglage (réintroduit, non compilé)
 
-Rien de ce qui suit n'a été constaté, faute de clone local :
+Écrit contre les signatures réellement lues (`RunMinecraftTask.java:75` pour `getLwjglVersion()`, `:120` pour la convention `javaLauncher`). Il n'est **pas compilé** — aucun build n'a été exécuté — et il ne lève pas l'incertitude B.1, puisqu'il écrit la même propriété : il rend seulement l'intention explicite. Les défauts étant déjà corrects (A), il est facultatif.
 
-1. **Version exacte de GTNHGradle / RetroFuturaGradle** résolue par le build (elle dépend du plugin `com.gtnewhorizons.gtnhsettingsconvention`, `settings.gradle.kts` version 2.0.33) — un clone peut exécuter un code différent de celui lu sur `master` ;
-2. **Surcharge éventuelle du lanceur des runs de base** : chercher `tasks.withType(JavaExec)`, toute affectation à `getJavaLauncher()`, et relire `ToolchainModule` / `ModernJavaModule` à la version résolue ;
-3. **Valeurs effectives** de `minecraft.jvmLanguageVersion` et `mainLwjglVersion` dans le clone (et non leurs défauts amont) ;
-4. **Scripts Groovy externes** chargés par blowdryer (`dependencies.gradle`, scripts « standard ») — seuls endroits non lus qui pourraient modifier ces valeurs ;
-5. **Obtention d'un JDK 8** : présence effective d'un résolveur de toolchains dans le clone (déduite d'un commentaire de `ToolchainModule`, pas lue ligne à ligne) ou installation locale.
+```kotlin
+import com.gtnewhorizons.retrofuturagradle.minecraft.RunMinecraftTask
+import org.gradle.jvm.toolchain.JavaLanguageVersion
+
+// Épingle les runs de base sur Java 8 + LWJGL2 (défauts déjà corrects : voir §6.1 A).
+tasks.withType<RunMinecraftTask>().configureEach {
+    if (name == "runClient" || name == "runServer") {
+        javaLauncher.set(javaToolchains.launcherFor {
+            languageVersion.set(JavaLanguageVersion.of(8))
+        })
+        lwjglVersion.set(2)
+    }
+}
+```
 
 #### C. À confirmer par un premier lancement
 
 1. `java.version = 1.8.0_…` dans le log du client ;
 2. idem côté serveur ;
 3. le chemin d'un JDK 8 dans la ligne de commande du processus de jeu ;
-4. la version de LWJGL effectivement chargée (2 attendue d'après A) ;
+4. la version de LWJGL effectivement chargée (2 demandée, prouvé en A) ;
 5. la découverte effective du JDK 8 par Gradle (local ou téléchargé).
 
 **La référence reste le chemin hébergeur**, car un run de dev ne contient pas le pack : la doc GTNH l'écrit noir sur blanc (« A development run contains your mod and its configured dependencies, so it doesn't reproduce the entire GTNH pack »). Pour valider Java 8 dans les conditions réelles : `./gradlew build` → jar dans `mods/` de l'instance Prism Java 8 **et** du serveur `..._Server_Java_8.zip` → lancer.

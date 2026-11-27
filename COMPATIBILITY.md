@@ -42,7 +42,7 @@ Conséquences pour le projet :
 3. Le budget de performance doit être tenu sur la JVM Java 8, plus lente et moins bien optimisée que 17+ (`PERFORMANCE.md`).
 4. La chaîne lwjgl3ify étant absente, le rendu ne doit dépendre d'aucune de ses API.
 5. **Trois JDK** cohabitent et ne sont pas interchangeables : 25 (daemon Gradle), 17 (toolchain de compilation, `--release 8`), 8 (JVM du jeu).
-6. **Les tâches de base viseraient Java 8 + LWJGL2** d'après les sources amont (`minecraft.jvmLanguageVersion` par défaut à 8, `getLwjglVersion().convention(2)`) ; seules `runClient17/21/25` viseraient Java moderne + LWJGL3. ⚠️ **Preuve documentaire externe** : le template local n'est pas encore récupéré, la version résolue du plugin et une éventuelle surcharge restent à vérifier (`TECHNICAL_RESEARCH.md` §1.3, `TOOLS.md` §6.1).
+6. **Les tâches de base demandent Java 8 + LWJGL2** : vérifié le 28 nov. 2026 dans le template officiel (`gtnhsettingsconvention 2.0.33` → GTNHGradle 2.0.33 → RFG 2.0.5), où `IMinecraftyExtension.java:176` fixe `jvmLanguageVersion` à 8 et `RunMinecraftTask.java:98` la LWJGL à 2 ; seules `runClient17/21/25` passent en Java moderne + LWJGL3. ✅ Reste à constater par un lancement, la précédence entre la convention RFG et la toolchain 17 de GTNHGradle n'étant pas lisible dans les sources (`TOOLS.md` §6.1 B.1, C).
 
 ## 2. Contraintes de compatibilité structurantes
 

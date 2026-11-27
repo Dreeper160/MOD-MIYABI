@@ -35,22 +35,24 @@ Le JDK 25 ne sert qu'à **construire** : la doc GTNH précise « The daemon pin 
 
 Le wiki de développement dit : « find the `Run Client (Java 25, Hotswap)` configuration … if you want to check whether your changes behave differently on Java 8, switch to the configuration without a Java version in its name. » ✅ https://wiki.gtnewhorizons.com/wiki/Development
 
-Le source du plugin précise cette phrase — et elle ne veut pas dire ce qu'on croit lire : ✅ `GTNHGradle/modules/ModernJavaModule.java` et `modules/ToolchainModule.java` (branche `master`)
+Le source du plugin précise cette phrase — et elle ne veut pas dire ce qu'on croit lire. ✅ Vérifié **localement** le 28 nov. 2026 sur une copie temporaire du template officiel (`starter.zip`, 65 526 o) et des plugins aux versions réellement résolues : GTNHGradle **2.0.33** (`ModernJavaModule.java`, `ToolchainModule.java`) et RFG **2.0.5** (`RunMinecraftTask.java`, `IMinecraftyExtension.java`, `MCPTasks.java`). Lignes citées dans `TOOLS.md` §6.1 A.
 
 | Élément | Réalité vérifiée dans le source |
 |---|---|
 | Toolchain de compilation | `computeToolchainVersion(mode)` = **17** en mode `jabel` (8 en `false`, 25 en `jvmdowngrader`/`modern`) |
 | `--release` | En mode `jabel`, `options.release = 8` est appliqué à **toutes** les tâches `JavaCompile` sauf `compileMcLauncherJava` / `compilePatchedMcJava` |
-| JVM des tâches de base (sources amont) | `RunMinecraftTask.setup()` pose `getJavaLauncher().convention(mcExt.getToolchainLauncher(project))`, et `getToolchainLauncher` utilise `minecraft.jvmLanguageVersion`, dont le défaut RFG est **8** → `runClient`/`runServer` viseraient **Java 8** |
-| LWJGL des tâches de base (sources amont) | `getLwjglVersion().convention(2)` (constructeur) et `mainLwjglVersion = 2` → **LWJGL2** ; seul `RunHotswappableMinecraftTask` fait `getLwjglVersion().set(3)` |
+| JVM des tâches de base ✅ local | `RunMinecraftTask.java:120` pose `getJavaLauncher().convention(mcExt.getToolchainLauncher(project))` ; `IMinecraftyExtension.java:176` fixe `getJvmLanguageVersion().convention(JavaLanguageVersion.of(8))` ; GTNHGradle 2.0.33 ne mentionne `jvmLanguageVersion` **nulle part** → `runClient`/`runServer` demandent **Java 8** |
+| LWJGL des tâches de base ✅ local | `RunMinecraftTask.java:98` : `getLwjglVersion().convention(2)` ; `IMinecraftyExtension.java:190-191` : `getMainLwjglVersion().convention(2)` + `finalizeValueOnRead()` → **LWJGL2** ; seul `RunHotswappableMinecraftTask.java:67-68` fait `getLwjglVersion().set(3)` |
 | Tâches à JVM explicite | `runClient17/21/25` et `runServer17/21/25` (toolchains JetBrains dédiées), plus `runClientX`/`runServerX` **seulement** si `forceToolchainVersion != -1` |
 | Tâche Java 8 fournie | **Aucune** : il n'existe pas de `runClient8` |
 
-Lecture : la « configuration sans version dans son nom » (`runClient`/`runServer`) serait celle qui lance **Java 8 + LWJGL2**, c'est-à-dire la cible ; `runClient17/21/25` tourneraient en Java moderne + LWJGL3 et ne valideraient rien pour nous. Le build reste sur JDK 25 (daemon) et la compilation sur la toolchain 17 (`--release 8`) : trois JDK, trois rôles, aucun n'est interchangeable.
+Lecture : la « configuration sans version dans son nom » (`runClient`/`runServer`) est celle qui demande **Java 8 + LWJGL2**, c'est-à-dire la cible ; `runClient17/21/25` demandent Java moderne + LWJGL3 et ne valident rien pour nous. Le build reste sur JDK 25 (daemon) et la compilation sur la toolchain 17 (`--release 8`) : trois JDK, trois rôles, aucun n'est interchangeable.
 
-⚠️ **Ceci est une preuve documentaire externe, pas locale.** Le template n'étant pas encore récupéré, la version de GTNHGradle résolue et une éventuelle surcharge du lanceur des runs de base restent à contrôler dans le clone (tâche explicite de la Phase 1, `ROADMAP.md`).
+Réserve unique : RFG pose le lanceur en **convention** (Java 8) alors que GTNHGradle règle la toolchain du projet à 17 ; laquelle l'emporte à l'exécution est un comportement de Gradle, à constater au premier lancement (`TOOLS.md` §6.1 B.1 et C).
 
-**Aucun code n'est prescrit à ce stade.** Si le contrôle local montrait que la convention ne vise pas Java 8, l'épinglage se ferait sur les tâches existantes, avec les signatures présentes dans le clone (`RunMinecraftTask extends JavaExec`, `setup(Project)`, `JavaExec.getJavaLauncher()`) — snippet volontairement retiré tant qu'il n'est pas vérifié contre les fichiers réels.
+✅ **Preuve locale, pas seulement documentaire.** Les lignes ci-dessus ont été relevées dans une copie temporaire du `starter.zip` officiel et des plugins aux versions réellement résolues (28 nov. 2026), puis la copie a été supprimée. Détail complet : `TOOLS.md` §6.1 A.
+
+Reste ouvert : la **précédence** entre la convention `javaLauncher` de RFG (Java 8) et la toolchain 17 posée par GTNHGradle — comportement de Gradle, non lisible dans ces sources → à constater au premier `java.version` (`TOOLS.md` §6.1 B.1, C).
 
 Contraintes associées :
 - Le JDK 8 doit être **trouvable** par Gradle (installation Temurin 8 ou téléchargement via le résolveur de toolchains) : sinon `launcherFor(8)` échoue et le run ne démarre pas.
@@ -340,7 +342,7 @@ Approche retenue : **clips de keyframes précalculés** appliqués aux `ModelRen
 6. Les performances réelles (aucune mesure effectuée : aucun code n'existe).
 7. Le comportement du thread dans un pack GTNH patché (Hodgepodge, Angelica, etc.) : le chemin FML/vanilla 1.7.10 a été lu, mais aucun runtime GTNH n'a été instrumenté pour confirmer qu'aucun patch ne modifie `processReceivedPackets`. ❓
 8. La version exacte de GT5-Unofficial et de GTNHLib dans le manifeste 2.9.2 (le README du dépôt reflète 2.9.0 : 5.09.54.265 / 0.11.54).
-9. Sélection du JRE 8 pour les runs : **sources amont seulement** (`minecraft.jvmLanguageVersion = 8` et LWJGL2, §1.3). Inconnues : version de GTNHGradle résolue, éventuelle surcharge du lanceur, scripts Groovy blowdryer (non lus), obtention effective d'un JDK 8.
-12. La JVM réellement utilisée par `runClient` : rien n'est observé. Java 8 + LWJGL2 est une **attente issue des sources amont**, à vérifier dans le clone puis à constater sur un lancement (`java.version`).
+9. Sélection du JRE 8 pour les runs : **demandée par le template vérifié** (GTNHGradle 2.0.33, RFG 2.0.5 : `jvmLanguageVersion = 8`, LWJGL2, §1.3). Inconnues restantes : précédence convention RFG / toolchain 17 au lancement, obtention effective d'un JDK 8 sur la machine.
+12. La JVM réellement utilisée par `runClient` : **rien n'est encore observé**. Java 8 + LWJGL2 est ce que le code du template **demande** (preuve locale, §1.3) ; seule une exécution peut le constater (`java.version`).
 10. La composition du modset de l'archive Java 8 (mods de rendu, versions) : non inspectée (archive de ~557 Mo non téléchargée).
 11. Le comportement et la performance réels de GTNH 2.9.2 sous Java 8 : aucune mesure, aucun lancement.

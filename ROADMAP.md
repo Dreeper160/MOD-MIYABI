@@ -26,15 +26,15 @@
 **Dépendances** : Phase 0 approuvée ; `starter.zip` GTNH appliqué ; **JDK 25** (daemon), **JDK 17** (toolchain de compilation) et **JRE/JDK 8 64 bits** (jeu) ; client et serveur `GTNH 2.9.2 Java 8` ; Git.
 **Livrables**
 - Projet GTNHGradle initialisé (`modId = miyabicompanions`, groupe, `mcmod.info`). **Pas de fichier `LICENSE`** tant que la licence n'est pas tranchée par l'utilisateur.
-- **Vérification du template local** (obligatoire avant tout autre livrable) : récupérer le template (`starter.zip`), relever la **version exacte de GTNHGradle** résolue par le build, puis contrôler dans le clone les lignes citées dans `TOOLS.md` §6.1 — lanceur des runs de base (`getJavaLauncher`), `jvmLanguageVersion`, `mainLwjglVersion`, et absence de surcharge via `tasks.withType(JavaExec)`. Corriger la documentation si le clone diverge des sources amont.
-- Preuve de la JVM des runs de dev : relever `java.version = 1.8.0_…` et le couple Java/LWJGL **constatés** (Java 8 + LWJGL2 attendus d'après les sources amont, `TECHNICAL_RESEARCH.md` §1.3).
+- **Re-vérification du template dans le projet réel** : la vérification documentaire a été faite le 28 nov. 2026 sur une copie temporaire du `starter.zip` officiel (`TOOLS.md` §6.1 A : `gtnhsettingsconvention 2.0.33`, GTNHGradle 2.0.33, RFG 2.0.5, aucune surcharge de `jvmLanguageVersion`). Au moment de créer le projet, confirmer que la version résolue est inchangée ; en cas de divergence, corriger la documentation avant tout autre livrable.
+- Preuve de la JVM des runs de dev : relever `java.version = 1.8.0_…` et le couple Java/LWJGL **constatés** (Java 8 + LWJGL2 demandés par le template, `TECHNICAL_RESEARCH.md` §1.3 ; précédence des conventions à lever, `TOOLS.md` §6.1 B.1).
 - `MiyabiCompanions` (`@Mod`), `CommonProxy`/`ClientProxy` via `@SidedProxy`.
 - `EntityCompanion extends EntityCreature` : `entityInit`, `writeEntityToNBT`/`readEntityFromNBT` (squelette), `IEntityAdditionalSpawnData`.
 - Enregistrement `EntityRegistry.registerModEntity(..., trackingRange = 80, updateFrequency = 3, sendsVelocityUpdates = true)`.
 - Objet de création (« Miyabi Keepsake ») + commande `/miyabi spawn` (OP).
 - `RenderCompanion` + `ModelCompanion` **placeholder assumé** (boîtes, pas de texture finale) + `RenderingRegistry.registerEntityRenderingHandler`.
 - `Config` (Forge) avec les clés de `ARCHITECTURE.md` §9 (valeurs lues, non encore utilisées).
-- Vérification du bytecode produit (`javap -v` : major 52) ; la garde `options.release = 8` de GTNHGradle serait active en mode Jabel **d'après les sources amont** (à constater sur le build).
+- Vérification du bytecode produit (`javap -v` : major 52) ; la garde `options.release = 8` de GTNHGradle est active en mode Jabel **dans le code lu** (`ToolchainModule.java:180-183`, `TOOLS.md` §6.1 A) — à constater sur le build.
 - `.gitignore`, premier commit.
 
 **Critère d'acceptation**
