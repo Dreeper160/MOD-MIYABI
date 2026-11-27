@@ -26,7 +26,7 @@
 **Dépendances** : Phase 0 approuvée ; `starter.zip` GTNH appliqué ; **JDK 25** (daemon), **JDK 17** (toolchain de compilation) et **JRE/JDK 8 64 bits** (jeu) ; client et serveur `GTNH 2.9.2 Java 8` ; Git.
 **Livrables**
 - Projet GTNHGradle initialisé (`modId = miyabicompanions`, groupe, `mcmod.info`). **Pas de fichier `LICENSE`** tant que la licence n'est pas tranchée par l'utilisateur.
-- Tâches locales `runClientJava8` / `runServerJava8` (`TECHNICAL_RESEARCH.md` §1.3) + preuve d'exécution `java.version = 1.8.0_…` dans la sortie de lancement.
+- Preuve de la JVM des runs de dev : `runClient` / `runServer` démarrent en **Java 8 + LWJGL2** (`TECHNICAL_RESEARCH.md` §1.3) — relever `java.version = 1.8.0_…` à la première exécution.
 - `MiyabiCompanions` (`@Mod`), `CommonProxy`/`ClientProxy` via `@SidedProxy`.
 - `EntityCompanion extends EntityCreature` : `entityInit`, `writeEntityToNBT`/`readEntityFromNBT` (squelette), `IEntityAdditionalSpawnData`.
 - Enregistrement `EntityRegistry.registerModEntity(..., trackingRange = 80, updateFrequency = 3, sendsVelocityUpdates = true)`.

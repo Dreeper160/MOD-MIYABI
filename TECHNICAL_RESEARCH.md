@@ -41,31 +41,25 @@ Le source du plugin précise cette phrase — et elle ne veut pas dire ce qu'on 
 |---|---|
 | Toolchain de compilation | `computeToolchainVersion(mode)` = **17** en mode `jabel` (8 en `false`, 25 en `jvmdowngrader`/`modern`) |
 | `--release` | En mode `jabel`, `options.release = 8` est appliqué à **toutes** les tâches `JavaCompile` sauf `compileMcLauncherJava` / `compilePatchedMcJava` |
-| JVM des tâches de base | `RunMinecraftTask.setup()` fixe `javaLauncher` depuis la toolchain du projet → sous `jabel`, `runClient`/`runServer` démarrent en **Java 17**, pas 8 |
+| JVM des tâches de base | `RunMinecraftTask.setup()` pose `getJavaLauncher().convention(mcExt.getToolchainLauncher(project))`, et `getToolchainLauncher` utilise `minecraft.jvmLanguageVersion`, dont le défaut RFG est **8** → `runClient`/`runServer` démarrent en **Java 8** |
+| LWJGL des tâches de base | `getLwjglVersion().convention(2)` (constructeur) et `mainLwjglVersion = 2` → **LWJGL2** ; seul `RunHotswappableMinecraftTask` fait `getLwjglVersion().set(3)` |
 | Tâches à JVM explicite | `runClient17/21/25` et `runServer17/21/25` (toolchains JetBrains dédiées), plus `runClientX`/`runServerX` **seulement** si `forceToolchainVersion != -1` |
 | Tâche Java 8 fournie | **Aucune** : il n'existe pas de `runClient8` |
 
-Conséquence : la « configuration sans version dans son nom » ne lance Java 8 que si la toolchain du projet vaut 8 (`enableModernJavaSyntax = false`). Avec le template Jabel (toolchain 17), elle lance **Java 17**. Aucune configuration fournie ne teste donc notre cible.
+Conséquence : la « configuration sans version dans son nom » (`runClient`/`runServer`) est bien celle qui lance **Java 8 + LWJGL2** — c'est-à-dire la cible. Ce sont `runClient17/21/25` qui tournent en Java moderne + LWJGL3 et ne valident rien pour nous. Le build reste sur JDK 25 (daemon) et la compilation sur la toolchain 17 (`--release 8`) : trois JDK, trois rôles, aucun n'est interchangeable.
 
-**Plan retenu (❓ non testé)** — ajouter au `build.gradle.kts` du projet deux tâches locales, sur le modèle exact de ce que le plugin fait pour 17/21/25 :
+**Aucune tâche à écrire** : la cible est déjà desservie par `./gradlew runClient` / `./gradlew runServer`. Un épinglage explicite reste possible sur les tâches existantes, avec les signatures réelles (`RunMinecraftTask extends JavaExec`, `setup(Project)`, `JavaExec.getJavaLauncher()`) :
 
 ```kotlin
 val java8 = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) }
-tasks.register<RunMinecraftTask>("runClientJava8", Distribution.CLIENT, "runClient") {
-    setup(project)          // conventions RFG : args, assets, natives, répertoire de run
-    javaLauncher.set(java8) // remplace la toolchain 17 par la JVM 8
-}
-tasks.register<RunMinecraftTask>("runServerJava8", Distribution.DEDICATED_SERVER, "runServer") {
-    setup(project)
-    javaLauncher.set(java8)
-}
+tasks.named<RunMinecraftTask>("runClient") { javaLauncher.set(java8) }
+tasks.named<RunMinecraftTask>("runServer") { javaLauncher.set(java8) }
 ```
 
 Contraintes associées :
-- La JVM 8 doit être **installée localement** (Temurin 8) ou auto-provisionnée par le résolveur de toolchains : `launcherFor(8)` échoue sinon. Présence du résolveur foojay dans `settings.gradle.kts` du starter : ❓ à vérifier.
+- Le JDK 8 doit être **trouvable** par Gradle (installation Temurin 8 ou téléchargement via le résolveur de toolchains) : sinon `launcherFor(8)` échoue et le run ne démarre pas.
 - **Ne pas** utiliser `forceToolchainVersion = 8` : le source montre que cela désactive Jabel (`useJabel = mode == JABEL && !forcedToolchain`) et compile avec javac 8, donc sans syntaxe moderne.
-- La signature exacte du constructeur de `RunMinecraftTask` (`Distribution`, `Gradle`) diffère de celle employée par le plugin pour ses tâches hotswap : la tâche doit être **écrite puis compilée**, pas supposée.
-- **Validation obligatoire** : lancer `./gradlew runClientJava8` et lire `java.version` dans la sortie de lancement. Tant que ce n'est pas fait, la configuration Java 8 reste un **plan**, pas un fait.
+- **Validation obligatoire au premier lancement** : lire `java.version` dans la sortie du client et du serveur. Tant que ce n'est pas fait, la JVM du run reste **établie par lecture du code**, pas observée.
 
 La doc GTNH recommande aussi de tester **aussi** sur un serveur dédié, car le serveur intégré du solo masque les erreurs de frontière client/serveur :
 > « Use a dedicated server when your change affects server state, networking, or client/server interaction. Singleplayer's integrated server shares the client process and can hide class-loading or synchronization failures. »
@@ -350,7 +344,7 @@ Approche retenue : **clips de keyframes précalculés** appliqués aux `ModelRen
 6. Les performances réelles (aucune mesure effectuée : aucun code n'existe).
 7. Le comportement du thread dans un pack GTNH patché (Hodgepodge, Angelica, etc.) : le chemin FML/vanilla 1.7.10 a été lu, mais aucun runtime GTNH n'a été instrumenté pour confirmer qu'aucun patch ne modifie `processReceivedPackets`. ❓
 8. La version exacte de GT5-Unofficial et de GTNHLib dans le manifeste 2.9.2 (le README du dépôt reflète 2.9.0 : 5.09.54.265 / 0.11.54).
-9. Le nom des tâches de run Java 8 et la sélection du JRE 8 : **partiellement résolu** — aucune tâche n'est fournie par le plugin, un plan de tâches locales est proposé (§1.3). Restent à vérifier : signature du constructeur de `RunMinecraftTask`, présence du résolveur foojay dans `settings.gradle.kts`, et surtout **exécution réelle**.
-12. La JVM réellement utilisée par `runClient` dans le starter : la toolchain 17 est **déduite du source** du plugin, pas observée sur un lancement.
+9. Sélection du JRE 8 pour les runs : **résolu par lecture** (`runClient`/`runServer` utilisent `minecraft.jvmLanguageVersion = 8` et LWJGL2, §1.3). Restent deux inconnues : les scripts Groovy blowdryer (non lus) et l'obtention effective d'un JDK 8 par le résolveur de toolchains.
+12. La JVM réellement utilisée par `runClient` : **Java 8 + LWJGL2 est établi par lecture du source** ; reste à l'observer sur un lancement (`java.version`).
 10. La composition du modset de l'archive Java 8 (mods de rendu, versions) : non inspectée (archive de ~557 Mo non téléchargée).
 11. Le comportement et la performance réels de GTNH 2.9.2 sous Java 8 : aucune mesure, aucun lancement.
