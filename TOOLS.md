@@ -138,7 +138,29 @@ javap -v build/libs/*.jar | grep "major"  # attendu : major version 52
 
 Une version antérieure de ce document affirmait que `runClient` démarrait en Java 17 ; la lecture des sources amont montre que c'était une confusion entre tâches **modernes** et tâches de **base**. Mais cette lecture ne remplace pas une vérification locale.
 
-**État de la preuve (28 nov. 2026)** : le dépôt **ne contient aucun template cloné** — `git ls-files` renvoie 9 fichiers `.md` + `.gitignore`, sans `build.gradle.kts`, `settings.gradle.kts`, `gradle/`, `gradlew` ni `.gradle/`. Les citations de A renvoient donc aux sources amont (dépôts `ExampleMod1.7.10`, `RetroFuturaGradle`, `GTNHGradle`, branche `master`), **pas à des lignes d'un clone**.
+#### 0. Recherche d'un clone local — absence confirmée le 28 novembre 2026
+
+Recherche élargie au système de fichiers accessible, en **lecture seule** (aucune installation, aucun build, aucune exécution de Gradle) : `find` sur les racines ci-dessous, motifs `gradlew`, `gradlew.bat`, `settings.gradle(.kts)`, `build.gradle(.kts)`, `gradle.properties`, `starter*.zip`, `*ExampleMod*`, `*GT_New_Horizons*`, `*retrofutura*`.
+
+| Chemin examiné | État | Résultat |
+|---|---|---|
+| `C:/Users/Ulrich/Documents/Projet par défaut/MOD MIYABI` (ce dépôt) | présent | 9 fichiers : 8 `.md` + `.gitignore` ; aucun fichier Gradle, pas de `.gradle/` |
+| `C:/Users/Ulrich/Documents/Projet par défaut` (voisins : `Decompilation+ modification ROM GBA`, `Holy soil count down`, `t`) | présent | aucun fichier Gradle |
+| `C:/Users/Ulrich/Documents` (dont `C/` = exercices C, `Projet-C/`) | présent | aucun fichier Gradle |
+| `C:/Users/Ulrich` (profil, profondeur 5 ; `AppData/Local/Microsoft`, `Packages`, `Temp` élagués) | présent | aucun fichier Gradle |
+| `C:/Users/Ulrich/Downloads`, `C:/Users/Ulrich/Desktop` | présents | 14 `.zip`, **aucun template GTNH** : `C.zip` (3 fichiers), `pop_in_2__sub__modpack.zip` (110), `clash_of_frost_and_flame.zip` (56) — listes inspectées, aucune entrée `gradle`/`gtnh`/`retrofutura` ; le reste = outils (Aseprite, Audiveris, JetBrainsMono, ThrottleStop…) ou ressources |
+| `/tmp` (= `$TEMP`) | présent | aucun fichier Gradle |
+| `/c/tmp`, `/opt`, `/srv`, `/workspaces`, `/c/workspaces`, `/d`, `/e` | **absents** | — |
+| `~/.gradle`, `~/.m2` | **absents** | aucun cache Gradle/Maven, donc aucun artefact `com.gtnewhorizons` local |
+
+**Conclusion** : aucun clone, extrait ni archive du template n'existe sur cette machine. Les faits de la partie A restent donc des **preuves documentaires externes** (dépôts publics, branche `master`), jamais des lignes locales.
+
+**Pour clore cette section**, il manque un seul élément, au choix :
+1. l'archive **`starter.zip`** du template GTNH — je l'inspecte sans l'extraire ni builder ;
+2. le **chemin d'un clone** existant — je cite alors fichier + ligne réels ;
+3. l'autorisation de créer une **copie de référence** dans un dossier ignoré par Git, supprimée après lecture.
+
+Dès que l'un de ces éléments est disponible, la vérification est mécanique : `grep -n` des quatre expressions citées en A (`getLwjglVersion().convention(2)`, `getJavaLauncher().convention(`, `jvmLanguageVersion`, `JavaLanguageVersion.of(8)`), puis `grep -rn "tasks.withType(JavaExec)"`, `javaLauncher`, `ToolchainModule`, `ModernJavaModule` dans le clone, et correction de cette section si divergence.
 
 #### A. Établi par lecture des sources amont (preuve externe)
 
