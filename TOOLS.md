@@ -128,11 +128,13 @@ javap -v build/libs/*.jar | grep "major"  # attendu : major version 52
 ./gradlew runClient                # démarre en Java 8 + LWJGL2 (convention RFG, voir §6.1)
 ```
 
-### 6.1 Démonstration « daemon 25 + jeu en Java 8 » — tranchée par le code
+### 6.1 Démonstration « daemon 25 + jeu en Java 8 » — tranchée par lecture du code amont
 
 **Verdict : la configuration demandée existe déjà dans le template. Il n'y a aucune tâche Gradle à écrire, et le run de dev est en LWJGL2.** La version précédente de ce document affirmait le contraire (« `runClient` démarre en Java 17 », « GTNHGradle configure LWJGL3 pour le run de dev ») : c'était faux, par confusion entre les tâches de run **modernes** et les tâches de **base**.
 
-Chaîne de preuve, dans l'ordre de l'appel (sources lues, branche `master`) :
+**État de la preuve (28 nov. 2026)** : ce dépôt **ne contient encore aucun template cloné** — `git ls-files` renvoie 9 fichiers `.md` + `.gitignore`, sans `build.gradle.kts`, `settings.gradle.kts`, `gradle/`, `gradlew` ni `.gradle/`, la Phase 1 n'ayant pas commencé. Les citations ci-dessous renvoient donc aux **sources amont** (dépôts `ExampleMod1.7.10`, `RetroFuturaGradle`, `GTNHGradle`, branche `master`), **pas à des lignes d'un clone local**. Elles devront être recoupées fichier par fichier — versions de plugin comprises — au moment où le template sera appliqué.
+
+Chaîne de preuve, dans l'ordre de l'appel :
 
 | # | Fait | Source exacte |
 |---|---|---|
@@ -172,7 +174,10 @@ tasks.named<RunMinecraftTask>("runServer") {
 3. le chemin d'un JDK 8 dans la ligne de commande du processus de jeu ;
 4. que Gradle trouve bien un JDK 8 (installation locale ou téléchargement automatique).
 
-❓ **Deux limites de cette lecture**, à lever au même moment : les **scripts Groovy externes** chargés par blowdryer (`dependencies.gradle` et scripts « standard ») n'ont pas été lus — ce sont les seuls endroits qui pourraient encore modifier ces valeurs ; et l'obtention automatique d'un JDK 8 dépend du résolveur de toolchains appliqué par `com.gtnewhorizons.gtnhsettingsconvention` (`settings.gradle.kts`, version 2.0.33) — déduit du commentaire de `ToolchainModule`, pas lu ligne à ligne.
+❓ **Trois limites de cette lecture**, à lever dès que le template est en place :
+1. la **version** de GTNHGradle/RFG réellement résolue par le template n'a pas été établie — elle dépend du plugin `com.gtnewhorizons.gtnhsettingsconvention` (`settings.gradle.kts`, version 2.0.33), et un clone pourrait donc exécuter un code différent de celui lu sur `master` ;
+2. les **scripts Groovy externes** chargés par blowdryer (`dependencies.gradle` et scripts « standard ») n'ont pas été lus — ce sont les seuls endroits qui pourraient encore modifier ces valeurs ;
+3. l'obtention automatique d'un JDK 8 dépend du résolveur de toolchains appliqué par ce même plugin de settings : déduit d'un commentaire de `ToolchainModule`, pas lu ligne à ligne.
 
 **La référence reste le chemin hébergeur**, car un run de dev ne contient pas le pack : la doc GTNH l'écrit noir sur blanc (« A development run contains your mod and its configured dependencies, so it doesn't reproduce the entire GTNH pack »). Pour valider Java 8 dans les conditions réelles : `./gradlew build` → jar dans `mods/` de l'instance Prism Java 8 **et** du serveur `..._Server_Java_8.zip` → lancer.
 
