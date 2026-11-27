@@ -26,14 +26,15 @@
 **Dépendances** : Phase 0 approuvée ; `starter.zip` GTNH appliqué ; **JDK 25** (daemon), **JDK 17** (toolchain de compilation) et **JRE/JDK 8 64 bits** (jeu) ; client et serveur `GTNH 2.9.2 Java 8` ; Git.
 **Livrables**
 - Projet GTNHGradle initialisé (`modId = miyabicompanions`, groupe, `mcmod.info`). **Pas de fichier `LICENSE`** tant que la licence n'est pas tranchée par l'utilisateur.
-- Preuve de la JVM des runs de dev : `runClient` / `runServer` démarrent en **Java 8 + LWJGL2** (`TECHNICAL_RESEARCH.md` §1.3) — relever `java.version = 1.8.0_…` à la première exécution.
+- **Vérification du template local** (obligatoire avant tout autre livrable) : récupérer le template (`starter.zip`), relever la **version exacte de GTNHGradle** résolue par le build, puis contrôler dans le clone les lignes citées dans `TOOLS.md` §6.1 — lanceur des runs de base (`getJavaLauncher`), `jvmLanguageVersion`, `mainLwjglVersion`, et absence de surcharge via `tasks.withType(JavaExec)`. Corriger la documentation si le clone diverge des sources amont.
+- Preuve de la JVM des runs de dev : relever `java.version = 1.8.0_…` et le couple Java/LWJGL **constatés** (Java 8 + LWJGL2 attendus d'après les sources amont, `TECHNICAL_RESEARCH.md` §1.3).
 - `MiyabiCompanions` (`@Mod`), `CommonProxy`/`ClientProxy` via `@SidedProxy`.
 - `EntityCompanion extends EntityCreature` : `entityInit`, `writeEntityToNBT`/`readEntityFromNBT` (squelette), `IEntityAdditionalSpawnData`.
 - Enregistrement `EntityRegistry.registerModEntity(..., trackingRange = 80, updateFrequency = 3, sendsVelocityUpdates = true)`.
 - Objet de création (« Miyabi Keepsake ») + commande `/miyabi spawn` (OP).
 - `RenderCompanion` + `ModelCompanion` **placeholder assumé** (boîtes, pas de texture finale) + `RenderingRegistry.registerEntityRenderingHandler`.
 - `Config` (Forge) avec les clés de `ARCHITECTURE.md` §9 (valeurs lues, non encore utilisées).
-- Vérification du bytecode produit (`javap -v` : major 52) ; la garde `options.release = 8` de GTNHGradle est déjà active en mode Jabel (à constater sur le build).
+- Vérification du bytecode produit (`javap -v` : major 52) ; la garde `options.release = 8` de GTNHGradle serait active en mode Jabel **d'après les sources amont** (à constater sur le build).
 - `.gitignore`, premier commit.
 
 **Critère d'acceptation**

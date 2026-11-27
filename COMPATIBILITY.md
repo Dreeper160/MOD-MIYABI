@@ -42,7 +42,7 @@ Conséquences pour le projet :
 3. Le budget de performance doit être tenu sur la JVM Java 8, plus lente et moins bien optimisée que 17+ (`PERFORMANCE.md`).
 4. La chaîne lwjgl3ify étant absente, le rendu ne doit dépendre d'aucune de ses API.
 5. **Trois JDK** cohabitent et ne sont pas interchangeables : 25 (daemon Gradle), 17 (toolchain de compilation, `--release 8`), 8 (JVM du jeu).
-6. **Les tâches de base lancent bien Java 8** : `runClient`/`runServer` prennent `minecraft.jvmLanguageVersion` (défaut RFG = 8) et **LWJGL2** ; seules `runClient17/21/25` sont en Java moderne + LWJGL3 (`TECHNICAL_RESEARCH.md` §1.3, `TOOLS.md` §6.1). ✅ lu dans le source ; à confirmer par un lancement.
+6. **Les tâches de base viseraient Java 8 + LWJGL2** d'après les sources amont (`minecraft.jvmLanguageVersion` par défaut à 8, `getLwjglVersion().convention(2)`) ; seules `runClient17/21/25` viseraient Java moderne + LWJGL3. ⚠️ **Preuve documentaire externe** : le template local n'est pas encore récupéré, la version résolue du plugin et une éventuelle surcharge restent à vérifier (`TECHNICAL_RESEARCH.md` §1.3, `TOOLS.md` §6.1).
 
 ## 2. Contraintes de compatibilité structurantes
 

@@ -29,7 +29,7 @@
 | R-14 | **Mixin/AT nécessaires plus tard** : un accès protégé peut l'exiger, avec un risque de conflit de pack. | 2 | 2 | 4 | Concevoir sans ; si indispensable, AT ciblé plutôt que mixin ; documenter | Test de coexistence avec les mods de perf GTNH |
 | R-33 | **JVM Java 8 lente / GC par défaut inadapté** : GTNH recommande 17+ ; au-delà de 8 Go alloués, le wiki signale des saccades dues au GC Java 8. | 3 | 2 | 6 | Budgets mesurés sur Java 8 ; LOD et limites plus stricts ; documenter des arguments GC adaptés et demander à l'hébergeur lesquels sont appliqués | Mesure du TPS sur `GT_New_Horizons_2.9.2_Server_Java_8.zip` + le mod, 4 h, 64 compagnons |
 | R-34 | **Mauvais appariement archive ↔ JVM** : lancer l'archive 2.9.2 « Java 17-26 » sur un hébergeur Java 8 (ou l'inverse) empêche le serveur de démarrer. | 2 | 3 | 6 | Archives figées dans `TOOLS.md` ; serveur de test en `..._Server_Java_8.zip` ; vérifier `java -version` du process avant chaque campagne | Test de démarrage Phase 1 ; contrôle du script `startserver` et du log |
-| R-35 | **Validation sur la mauvaise JVM** : 5 tâches de run coexistent (`runClient`/`runServer` en Java 8 + LWJGL2, `runClient17/21/25` en Java moderne + LWJGL3) ; valider une campagne sur une tâche moderne en croyant tester la cible. | 3 | 3 | 9 | Cible = `runClient`/`runServer` (Java 8, LWJGL2) ou le jar dans l'instance Prism Java 8 (`TOOLS.md` §6.1) ; contrôle systématique de `java.version` | Lire `java.version` à chaque première campagne ; refuser toute validation de phase sans ce contrôle |
+| R-35 | **Validation sur la mauvaise JVM** : 5 tâches de run coexistent ; d'après les sources amont, `runClient`/`runServer` viseraient Java 8 + LWJGL2 et `runClient17/21/25` Java moderne + LWJGL3 — valider une campagne sur une tâche moderne en croyant tester la cible. | 3 | 3 | 9 | Cible supposée = `runClient`/`runServer` (à confirmer dans le clone) ou le jar dans l'instance Prism Java 8 (`TOOLS.md` §6.1) ; contrôle systématique de `java.version` | Contrôle local des tâches (Phase 1) puis lecture de `java.version` à chaque première campagne |
 | R-36 | **Double entité au rechargement** : l'entité restaurée par vanilla et celle recréée depuis le profil coexistent. | 2 | 3 | 6 | Revendication unique (`CompanionRuntimeRegistry`), spawn différé en fin de tick, adoption avant spawn, balayage de sûreté (`ARCHITECTURE.md` §4.1) | Monde de test avec deux entités au même `uuid` ; 100 cycles chargement/déchargement |
 
 ## C. Risques de performance
@@ -60,7 +60,7 @@
 |---|---|---|---|---|---|---|
 | R-26 | **Dérive de version GTNH** : le pack évolue (2.9.2 → 2.10+), les dépendances bougent ; or la cible est **figée** par la contrainte Java 8 de l'hébergeur. | 3 | 2 | 6 | Cible **2.9.2 Java 8** documentée et figée ; archives conservées localement ; pas de dépendance à une classe interne instable | Test de non-régression sur la version figée à chaque phase ; veille sur les releases Java 8 de GTNH |
 | R-27 | **Documentation obsolète** dès la première implémentation. | 3 | 2 | 6 | Les docs de Phase 0 sont mises à jour à chaque décision ; une décision non documentée est un défaut de revue | Revue de fin de phase |
-| R-28 | **Faux « c'est fini »** : une compilation réussie présentée comme une validation. | 2 | 3 | 6 | Règle explicite : build ≠ test ; chaque phase liste ce qui est testé et ce qui ne l'est pas | Rapport de phase |
+| R-28 | **Faux « c'est fini »** : une compilation réussie, ou une source amont lue, présentée comme une validation. | 2 | 3 | 6 | Règle explicite : build ≠ test, source amont ≠ configuration locale ; chaque phase liste ce qui est testé et ce qui ne l'est pas | Rapport de phase |
 | R-29 | **Dépendance à un service externe** introduite par inadvertance (IA, télémétrie). | 1 | 3 | 3 | Aucun appel réseau sortant par défaut ; revue des imports (`java.net` interdit hors module optionnel) | Grep de contrôle + test hors ligne (pare-feu) |
 
 ## F. Risques produit / utilisateur
@@ -81,7 +81,7 @@
 
 R-7 (threading réseau) passe de risque majeur à risque résiduel : le chemin 1.7.10 a été établi sur le code source (voir `NETWORK_DESIGN.md` §5 et `TECHNICAL_RESEARCH.md` §3.2). Le risque restant est de réintroduire un appel hors thread, ou de « re-corriger » le design vers une file inutile.
 
-**R-35 (validation sur la vraie JVM) entre au Top 5** : le source établit que `runClient`/`runServer` tournent en Java 8 + LWJGL2, mais les tâches `runClient17/21/25` existent à côté et démarrent en Java moderne + LWJGL3. Tant qu'un lancement réel n'a pas affiché `java.version = 1.8.0_…`, une campagne « validée » peut l'avoir été sur la mauvaise tâche — c'est le risque le plus insidieux de la cible.
+**R-35 (validation sur la vraie JVM) entre au Top 5** : les sources amont indiquent que `runClient`/`runServer` visent Java 8 + LWJGL2, mais les tâches `runClient17/21/25` existent à côté et visent Java moderne + LWJGL3. Ni le template local ni un lancement n'ont été vérifiés : tant qu'aucun `java.version = 1.8.0_…` n'a été observé, une campagne « validée » peut l'avoir été sur la mauvaise tâche — c'est le risque le plus insidieux de la cible.
 
 ## Décisions de l'utilisateur
 
