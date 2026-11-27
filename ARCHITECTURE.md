@@ -85,7 +85,9 @@ Règles de dépendance (vérifiables par revue, plus tard par un test d'architec
 | `memories` | ring | ≤ 48 entrées (voir §3.3) |
 | `home` | dim + BlockPos | point de retour |
 | `lastKnown` | dim + BlockPos + yaw | réapparition |
-| `flags` | int | downed, following, resting, keepLoaded, dirty |
+| `flags` | int | downed, following, resting, dirty |
+| `lastSimTick` | long | dernière intégration besoins/émotions (base du `dt`) |
+| `despawnReason` | byte | `UNLOAD`, `OWNER_OFFLINE`, `DEATH`, `ADMIN` — seul `UNLOAD` autorise un respawn (§4.1) |
 | `timers` | int[] | cooldowns, dernier repas, dernier sommeil |
 | `schemaVersion` | byte | migrations |
 
@@ -167,7 +169,7 @@ Invariants à respecter dans tout le code :
 ## 5. Simulation
 
 ### 5.1 Systèmes
-- `NeedsSystem` : décroissance continue mais calculée en **temps de monde écoulé**, pas par tick. `dt` = ticks depuis le dernier calcul (borné à une valeur max pour éviter les sauts après une absence).
+- `NeedsSystem` : décroissance continue mais calculée en **temps de monde écoulé**, pas par tick. `dt` = ticks depuis le dernier calcul (borné à une valeur max pour éviter les sauts après une absence). Conséquence : la fréquence d'échantillonnage (FULL ou NEAR) ne change pas le résultat, seulement sa précision — voir `PERFORMANCE.md` §4.1.
 - `EmotionSystem` : humeur dérivée des besoins, des événements récents et de la personnalité, avec inertie (les émotions montent vite, retombent lentement). Deux compagnons de personnalité différente réagissent différemment au même événement par pondération.
 - `IntentDirector` : évalue un petit ensemble d'intentions concurrentes par **fonction d'utilité** :
 
@@ -213,6 +215,7 @@ Présentation : bulle au-dessus de la tête (rendu client) + ligne optionnelle d
 - `AnimationClip` immuable : canaux `(partId, axis, keyframes[])`, durées en ticks, easing (linéaire, ease-in-out, overshoot léger). `AnimationPlayer` mélange 2 clips (poids) + locomotion vanilla.
 - Clips minimum v1 : `idle`, `walk`, `run`, `sit`, `sleep`, `work`, `carry`, `happy`, `sad`, `angry`, `scared`, `wave`.
 - Aucune allocation par frame ; aucune classe client chargée côté serveur (tout derrière le `ClientProxy`).
+- **La cible de rendu (≤ 1 ms ajoutée pour 16 compagnons) est une hypothèse**, à mesurer avec les modèles, animations et expressions finaux dans le pack complet — pas avec une entité de test, et pas en run de dev (`PERFORMANCE.md` §2 et §10.6).
 
 ## 8. Intégration GTNH
 
@@ -229,12 +232,14 @@ Fichier `config/miyabicompanions.cfg` (Forge `Configuration`), catégories :
 |---|---|---|---|
 | `general` | `maxCompanionsPerPlayer`, `maxGlobalCompanions`, `allowCompanionDeletion` | 16 / 128 / true | 1-64 / 1-4096 |
 | `simulation` | `decisionIntervalTicks`, `needsDecayScale`, `offlineCatchUpCapTicks`, `simulationDistance` | 20 / 1.0 / 24000 / 96 | 5-200 / 0.1-5.0 / 0-240000 / 16-256 |
-| `performance` | `tickBudgetMicros`, `maxDecisionsPerTick`, `enableLod`, `keepLoadedWhenWorking` | 2000 / 8 / true / false | 200-20000 / 1-64 |
+| `performance` | `tickBudgetMicros`, `maxDecisionsPerTick`, `enableLod`, `pathBudgetMicros`, `maxReflexPerTick` | 2000 / 8 / true / 150 / 4 | 200-20000 / 1-64 / 20-2000 / 1-16 |
 | `dialogue` | `bubblesEnabled`, `chatEnabled`, `minIntervalTicks`, `allowExternalProvider` | true / false / 120 / false | — |
 | `integration` | `enableGregTech`, `maxMonitoredMachines`, `machinePollIntervalTicks` | true / 8 / 40 | — |
 | `limits` | `maxMemories`, `maxRelationships` | 48 / 32 | 8-128 / 4-64 |
 
 Règles : toute valeur hors bornes est **bornée** avec un avertissement dans le log (jamais de crash) ; la config serveur est autoritative ; un sous-ensemble (limites, intervalles, activation des bulles) est envoyé au client à la connexion (`Rules` packet) pour que l'UI reste cohérente.
+
+Il n'existe **aucune clé de chargement de chunk** : la fonctionnalité est retirée de la v1 (`PERFORMANCE.md` §5).
 
 ## 10. Décisions d'architecture
 

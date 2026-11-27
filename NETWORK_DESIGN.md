@@ -167,7 +167,7 @@ Aucun cas ne supprime le profil. La limite de population reste comptée (un joue
 - `init` : enregistrement des métiers, chargement des banques de dialogue, abonnements d'événements.
 - `postInit` : sélection des intégrations (`Loader.isModLoaded`), commandes.
 - `serverStarted` / `worldLoad` : chargement/réconciliation des profils ; **aucune** entité spawnée avant que le monde soit prêt.
-- `worldUnload` / `serverStopping` : flush des profils `dirty`, libération des tickets de chunk.
+- `worldUnload` / `serverStopping` : flush des profils `dirty`. (Aucun ticket de chunk à libérer : la fonctionnalité est retirée de la v1, voir `PERFORMANCE.md` §5.)
 
 ## 8. Versionnement et compatibilité réseau
 

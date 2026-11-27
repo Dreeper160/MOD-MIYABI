@@ -99,7 +99,8 @@
 - Un ordre refusé renvoie toujours une raison, jamais un silence.
 - Un log temporaire du nom de thread dans `onMessage` confirme le thread de jeu, côté serveur dédié et côté client.
 - 16 compagnons d'un joueur : budget respecté, `/miyabi debug perf` sous la cible de `PERFORMANCE.md`.
-- Aucun chunk n'est chargé par un ordre envoyé depuis le client (vérifié par log).
+- Aucun chunk n'est chargé par un ordre envoyé depuis le client **ni par une tâche en cours** (vérifié par compteur de `ChunkEvent.Load`).
+- Un compagnon `NEAR` (éloigné) a les mêmes besoins qu'un `FULL` à ± 2 % après 5 minutes, ses décisions sont ≤ 1 / 5 s et son corps n'est pas figé ; un dépassement de budget est borné et repayé au tick suivant.
 **Tests** : solo, 2 clients, serveur dédié, spam d'ordres, ordre sur compagnon d'autrui, ordre vers un chunk non chargé, redémarrage pendant une tâche.
 
 ---
@@ -178,7 +179,7 @@
 - Sons d'ambiance/réactions (libres de droits, ou synthèse).
 - Effets : particules d'émotion, cœurs, sursaut.
 **Critère d'acceptation**
-- Aucune allocation mesurable par frame ; 16 compagnons visibles à l'écran tiennent la cible de rendu.
+- Aucune allocation mesurable par frame ; 16 compagnons visibles tiennent l'hypothèse de **≤ 1 ms ajoutée**, mesurée avec les modèles, animations et expressions finaux, dans le pack GTNH 2.9.2 Java 8 complet (un run de dev ne reproduit pas le pack).
 - Aucune animation ne « casse » (membres figés, tremblement) lors des transitions marche → travail → repos.
 **Limite** : la qualité artistique est une boucle d'itération avec l'utilisateur.
 

@@ -15,11 +15,13 @@ GTNH est un pack lourd (plus de 300 mods, monde à grande échelle, machines nom
 | Coût CPU du mod, 16 compagnons actifs, 1 joueur | ≤ 0,5 ms/tick en moyenne | `/miyabi debug perf`, mesure sur 1200 ticks, comparée à une base sans le mod |
 | Coût CPU, 4 joueurs × 16 compagnons (64) | ≤ 2 ms/tick en moyenne, pic ≤ 5 ms | idem, serveur dédié |
 | Allocation mémoire du mod par tick | ~0 objet alloué en régime stable | profilage VisualVM/YourKit sur la **JVM Java 8** (JFR indisponible) |
-| Bande passante par joueur | ≤ 1,5 Ko/s pour les compagnons | compteur interne + capture réseau |
+| Bande passante par joueur | ≤ 1,5 Ko/s **sur le fil** (charge utile + encapsulation, §7.1) | compteur interne pour la charge utile, capture réseau pour le trafic réel |
 | Taille disque par joueur (16 profils) | ≤ 120 Ko | inspection du `.dat` |
-| Impact sur le tick client | aucun coût de simulation ; rendu ≤ 1 ms pour 16 compagnons visibles | profilage client |
+| Impact sur le tick client | aucun coût de simulation ; **hypothèse** : rendu ≤ 1 ms ajoutée pour 16 compagnons visibles — à mesurer avec les modèles, animations et expressions finaux, dans le pack GTNH 2.9.2 Java 8 complet | profilage client, protocole §10.6 |
 
 Ces cibles sont des **hypothèses de travail**. Si la mesure les dépasse, on réduit la portée (LOD, intervalles) — on ne « compense » pas par du cache opaque.
+
+En particulier, **la cible de rendu de 1 ms ne peut pas être validée avec une entité de test** : une boîte texturée ne coûte pas ce que coûtent 16 modèles à ~48 `ModelRenderer`, deux clips mélangés et des expressions faciales. Elle sera mesurée en Phase 9 avec les ressources finales, et **dans le pack complet** : un run de développement ne reproduit pas le pack (« A development run contains your mod and its configured dependencies, so it doesn't reproduce the entire GTNH pack » — ✅ https://www.gtnewhorizons.com/GTNH-Dev-Doc/start-here/build-and-run).
 
 ## 3. Ordonnanceur (`CompanionScheduler`)
 
@@ -30,31 +32,51 @@ Un seul tick de simulation par serveur, pas un tick par compagnon. L'ordonnanceu
 nextDecisionTick  : long   // quand réévaluer l'intention
 lodTier           : byte   // FULL / NEAR / DORMANT
 priorityBucket    : byte   // 0 = urgent, 3 = idle
+pathPhase         : byte   // 0-19, étalement du pathfinding (§3.4)
 ```
 
 À chaque tick serveur :
 
 ```
-budgetNanos = config.tickBudgetMicros * 1000
-deadline    = now + budgetNanos
-candidats   = file triée par (priorité, nextDecisionTick)
-pour chaque profil tant que now < deadline :
-    si profil.lodTier == DORMANT : skip (aucun tick)
+budgetNominal = config.tickBudgetMicros * 1000
+sousBudget    = budgetNominal * 0.7          // décisions (social : 20 %, marge : 10 %)
+deadline      = start + sousBudget
+pour chaque item candidat (file triée par priorité puis nextDecisionTick) :
+    si lodTier == DORMANT : skip
     si nextDecisionTick > tickCourant : skip
-    décider(profil)               // utilitaire, sans pathfinding
-    appliquer(intention)          // installe/retire 0..1 tâche
-    nextDecisionTick = tickCourant + intervalle(profil)
-    profilsRestants++
+    coutEstime = estimation[typeItem]        // EWMA des coûts observés (§3.2)
+    si now + coutEstime > deadline : break   // on n'ENTAME pas ce qui ne rentre pas
+    décider(item)                            // utilitaire pur, coût borné
+    appliquer(intention)                     // installe/retire 0..1 tâche
+    estimation[typeItem] = EWMA(mesure)      // la mesure réelle alimente l'admission
+    nextDecisionTick = tickCourant + intervalle(item)
 si file non vide : on reprend au tick suivant (round-robin équitable, pas de famine)
 ```
 
 Propriétés recherchées :
-- **Budget strict** : le dépassement est impossible ; le travail restant glisse au tick suivant.
+- **Budget d'admission** : on n'entame pas un item dont le coût estimé ne tient pas dans le temps restant. Voir §3.2 pour ce que cela garantit réellement (et ce que cela ne garantit pas).
+- **Coût borné par construction** : un item budgété ne fait ni pathfinding, ni lecture de bloc, ni I/O, ni allocation de collection. Les opérations chères vivent dans leurs propres files (§3.4).
 - **Équité** : un compteur de « privation » garantit qu'aucun compagnon n'attend indéfiniment.
 - **Pas de tri coûteux** : la file est organisée en 4 buckets (urgence), chacun avec un index circulaire → O(1) par sélection en pratique.
 - **Aucun objet alloué** : itérateurs réutilisés, pas de `Stream`, pas de `Optional` dans la boucle chaude.
 
-### 3.2 Intervalles par défaut
+### 3.2 Garantie réaliste : ce qui est promis, et ce qui ne l'est pas
+
+**Ce qui n'est pas promis** : « le budget ne sera jamais dépassé ». C'est faux pour tout ordonnanceur coopératif : un item déjà commencé ne peut pas être interrompu sans laisser un état incohérent (intention à moitié appliquée, tâche installée sans cible). Couper au milieu est plus dangereux que dépasser.
+
+**Ce qui est promis, et vérifiable :**
+
+1. **Dépassement borné par le pire cas d'un seul item.** L'admission n'entame un item que si son coût estimé tient dans le temps restant, donc le dépassement maximal vaut `pireCas(item) − coutEstime(item)` — jamais la somme de plusieurs items.
+2. **Dette repayée au tick suivant.** Le dépassement mesuré est retiré du budget du tick suivant, avec un plancher (25 % du budget nominal) pour éviter la famine : la moyenne reste sous la cible même si un tick dépasse.
+3. **Quarantaine automatique.** Un item qui dépasse `2 × pireCas` déclaré voit son type mis en quarantaine (ignoré, `WARN` unique) jusqu'à investigation. Une régression de coût ne s'installe pas silencieusement.
+4. **Sous-budgets séparés** : décisions 70 %, social 20 %, marge 10 %. Un poste ne peut pas manger les autres.
+5. **Observabilité obligatoire** : `overruns`, `maxOvershootMicros`, `budgetDebt`, `itemsParTick`. Objectifs mesurés : **dépassement ≤ 0,3 ms** et **dette nulle en régime stable**.
+
+**Les opérations coûteuses ne sont pas dans la boucle.** Sont interdits dans un item budgété : pathfinding, `getBlock`/`getTileEntity`, chargement de chunk, I/O disque, allocation de collection, parcours complet d'inventaire, recherche d'entité dans le monde. Elles passent par des files dédiées avec leur propre quota (§3.4 pour le pathfinding). C'est cette séparation — et non la précision d'une horloge — qui rend le budget crédible.
+
+**Cas des priorités réflexes** : un item de priorité 0 (danger immédiat) ignore le sous-budget des décisions mais pas la marge, et reste borné par le petit nombre de compagnons réellement en danger. Au-delà de `maxReflexPerTick` (4), les suivants passent au tick suivant : un compagnon qui fuit une seconde plus tard reste préférable à un serveur qui s'effondre.
+
+### 3.3 Intervalles par défaut
 | Situation | Intervalle de décision |
 |---|---|
 | Danger / combat / joueur qui vient d'interagir | 5 ticks |
@@ -64,6 +86,26 @@ Propriétés recherchées :
 | Chunk déchargé | jamais (rattrapage au chargement) |
 
 ✅ Contrainte vérifiée : `EntityAITasks` sélectionne déjà 1 tick sur 3 et exécute `updateTask()` chaque tick (voir `TECHNICAL_RESEARCH.md` §2.1). D'où la séparation stricte **décision** (budgétée) / **exécution** (vanilla, bornée en nombre de tâches).
+
+### 3.4 Pathfinding : file dédiée, service séquentiel
+
+Avec 64 compagnons, « un recalcul par compagnon toutes les 20 ticks » ne signifie pas « 3 recalculs par tick, sans pic » : si les 64 échéances tombent sur le même tick (création en série, rechargement massif de chunks, ordre global), le pic est de 64 A* d'un coup. Trois mécanismes l'empêchent.
+
+**a) Jamais de calcul dans la décision.** Une décision qui a besoin d'un chemin émet une `PathRequest { uuid, cible, priorité, tick }` dans une file dédiée, plafonnée (128). Au-delà, la demande est rejetée et ré-essayée avec un backoff : le compagnon reste sur son chemin courant.
+
+**b) Service séquentiel, un seul calcul à la fois.** Tout s'exécute sur le thread serveur : il n'y a pas de concurrence, seulement un risque de rafale. Le service traite **au plus 1 recalcul par tick** en voie normale et **2 au total** en incluant la voie réflexe, sous un quota de **0,15 ms/tick**. Le premier quota atteint arrête le service. La voie réflexe (fuite, lave, chute) ne peut pas être bloquée par la voie normale, mais reste plafonnée : elle est bornée par le nombre de compagnons réellement en danger.
+
+**c) Étalement déterministe (`pathPhase`).** Chaque compagnon reçoit `pathPhase = hash(uuid) % 20`. Une demande n'est **éligible** qu'aux ticks où `tick % 20 == pathPhase`. Les échéances ne peuvent donc plus coïncider : la charge se répartit sur 20 ticks au lieu de tomber d'un bloc, y compris après un rechargement massif ou une création en série. C'est ce qui répond au « plusieurs compagnons recalculent simultanément » — la simultanéité est structurellement impossible.
+
+**Coûts bornés à la source :**
+- **Réutilisation** : tant que le chemin courant est valide et que la cible n'a pas bougé de plus de 2 blocs, on ne recalcule pas. La vérification périodique (20 ticks) ne déclenche un A* que si le chemin est invalide, bloqué ou terminé.
+- **Distance plafonnée** : cible à ≤ 32 blocs ; au-delà, la tâche se découpe en paliers (le compagnon s'approche puis redemande), ce qui borne le nombre de nœuds explorés.
+- **Déduplication** : même dimension + même cible (arrondie au bloc) + même unité de déplacement → **un seul chemin calculé, partagé en lecture seule**. Un groupe qui suit son gardien ne coûte qu'un A*.
+- **Cache LRU** : 64 entrées, clé `(dimension, cible arrondie, profil de déplacement)`, TTL 100 ticks, invalidé sur `BlockEvent` ou collision détectée.
+- **Abandon après échec** : 3 échecs consécutifs → `TASK_FAILED` et backoff de 200 ticks. Sans cela, 64 compagnons bloqués redemandent un chemin en boucle : c'est le vrai scénario catastrophe.
+- ❓ Le nombre de nœuds maximal de `PathFinder` en 1.7.10 n'a pas été relevé ici ; il borne le pire cas par calcul et sera vérifié en Phase 4.
+
+**Mesures** : `pathRequests/s`, `pathComputes/s`, `pathComputeMaxMicros`, `pathQueueDepth`, `pathFailRate`. Hypothèses de travail : ≤ 1 recalcul/tick en moyenne, ≤ 2 sur le pire tick, ≤ 0,2 ms par calcul, file vide 95 % du temps.
 
 ## 4. Niveaux de simulation (LOD)
 
@@ -79,10 +121,34 @@ Règles :
 - Le passage `→ DORMANT` termine proprement la tâche (`TASK_FAILED`/`TASK_INTERRUPTED`), écrit `lastKnown`, libère les références d'entité.
 - Aucun tick « fantôme » : on ne simule pas les besoins d'un chunk déchargé pour ensuite devoir réconcilier.
 
+### 4.1 Fréquences exactes en NEAR (et pourquoi ce n'est pas « figé »)
+
+Deux principes, et une distinction qui règle la question :
+
+1. **Rien n'est simulé « par tick »** : besoins et émotions sont intégrés en **temps de monde écoulé** (`dt = world.getTotalWorldTime() − lastSimTick`). Baisser la fréquence d'échantillonnage ne change donc pas le résultat, seulement sa précision d'arrondi. Un compagnon NEAR et un compagnon FULL ont **les mêmes besoins** après 5 minutes, à quelques pour cent près.
+2. **Les événements ne sont pas échantillonnés** : le `CompanionEventBus` traite un événement **au moment où il se produit**, dans tous les LOD actifs, avec son horodatage. Une émotion ne « rate » donc jamais une réaction ; seule la fixation de l'état ralentit.
+
+| Couche | FULL | NEAR | DORMANT |
+|---|---|---|---|
+| Besoins (intégration par `dt`) | toutes les 20 ticks | **toutes les 20 ticks** — même cadence, coût O(1) | rien ; rattrapage borné au chargement |
+| Émotions (décroissance par `dt`) | 20 ticks | **40 ticks** | rien |
+| Événements (`CompanionEventBus`) | immédiat | **immédiat** | aucun (non générés) |
+| Décisions (arbitre) | 5 à 40 ticks (§3.3) | **100 ticks** | aucune |
+| Tâche active (`updateTask` vanilla) | chaque tick | **chaque tick**, tâche allégée | aucune |
+| Social | 20 ticks | paires proches uniquement | aucun |
+| Dialogue / bulles | oui | non | non |
+| `StatePublic` | 2 Hz si changement | 2 Hz si changement | aucun (entité détruite) |
+
+Ce que NEAR ne fait **pas** : il ne gèle pas l'entité. Le corps continue de tourner (vanilla `onLivingUpdate`, `EntityTrackerEntry` continue d'envoyer position et rotation), donc un compagnon éloigné se déplace, tombe et vit normalement ; seules les couches *chères* (décision, social, dialogue) ralentissent. La pose envoyée reste cohérente parce qu'elle n'est émise que sur changement de révision.
+
+Transition NEAR → FULL : **aucun rattrapage supplémentaire** n'est appliqué, puisque l'intégration par `dt` a déjà maintenu les besoins à jour. Le rattrapage borné (`offlineCatchUpCapTicks`) ne sert qu'après une absence de simulation réelle (chunk déchargé).
+
 ## 5. Comportement dans les chunks
 
 - **Aucun chargement de chunk provoqué par le mod** : `playerChunkMap` et `ChunkProviderServer` restent maîtres. Toute lecture de position passe par `world.blockExists(x, y, z)` avant `getBlock`/`getTileEntity`. ✅ Doc GTNH.
-- **Aucun ticket `ForgeChunkManager` par défaut.** Option `keepLoadedWhenWorking` (défaut `false`) : au maximum **1 ticket par joueur**, contenant les chunks de la zone de travail active, libéré à la fin de la tâche, au logout et à l'arrêt du serveur. ✅ API vérifiée ; ❓ quotas par défaut à confirmer.
+- **Aucun ticket de chunk en v1 : la fonctionnalité est retirée, pas seulement désactivée.** Décision de l'utilisateur (27 nov. 2026) : un compagnon ne provoque **jamais** le chargement d'une zone, ni pour continuer une tâche, ni pour « rester chargé ». Concrètement : aucune référence à `ForgeChunkManager` dans le code, aucun `setForcedChunkLoadingCallback`, aucun appel à `requestTicket`/`forceChunk`, et la clé `keepLoadedWhenWorking` **disparaît** de la configuration — une clé qui ne fait rien est un mensonge. ✅ API existante, volontairement non utilisée.
+- **Conséquence sur les tâches** : une tâche dont la cible sort d'un chunk chargé est **abandonnée** (`TASK_FAILED`, raison `UNLOADED`), journalisée une fois, et le compagnon rentre vers son gardien s'il est atteignable ; sinon il reste `DORMANT` avec son profil intact. Aucune tâche ne « reprend » un chunk pour survivre.
+- **Réexamen** : fonctionnalité reportée à une version ultérieure, avec quota explicite (1 ticket/joueur) et décision explicite si elle revient (`RISKS.md` R-19).
 - **Déchargement** : `ChunkEvent.Unload` → marquage `DORMANT` + flush différé du profil. Aucune entité retenue en mémoire.
 - **Rechargement** : réconciliation par `uuid` (voir `NETWORK_DESIGN.md` §7.4). Coût O(profils de la région), pas O(tous les profils) : index spatial par chunk (`Map<chunkKey, Set<uuid>>`) reconstruit au chargement du monde.
 
@@ -102,13 +168,33 @@ Stratégie :
 | Mesure | Valeur |
 |---|---|
 | `StatePublic` / `StateOwner` | 2 Hz, uniquement sur changement de révision ; `StatePublic` vers tous les trackers, `StateOwner` au propriétaire seul (`NETWORK_DESIGN.md` §3.3) |
-| Taille par compagnon | ~20 octets (uuid compressé en index de session + revision + 3 octets de besoins + pose/émotion/progression) |
+| Taille par compagnon | ~8 octets en public (uuid compressé en index de session + revision + pose/émotion/progression) et ~6 octets en propriétaire (3 octets de besoins + intention) — charges utiles, hors encapsulation (§7.1) |
 | `Bubble` | 1 / 6 s / compagnon, ≤ 160 octets |
 | `Roster` | à la connexion seulement |
 | `ProfileDetail` | à la demande, ≤ 4 Ko, 1 / s |
 | C→S | token bucket 10 paquets/s/joueur |
 
 Détail important : **ne pas** utiliser de paquet par compagnon par tick. Regrouper. Ne pas envoyer d'état à un joueur qui ne tracke pas l'entité. Ne pas envoyer si la révision n'a pas changé (un compagnon qui dort ne « bouge » pas).
+
+### 7.1 Charge utile sérialisée ≠ bande passante réelle
+
+Les chiffres du tableau ci-dessus sont des **charges utiles** (octets écrits par `toBytes`), pas du trafic. Un paquet réel paie en plus :
+- l'encapsulation Forge/FML : identifiant de paquet, longueur, **nom du canal** (`MIYABICOMP`, renvoyé à chaque paquet) et discriminateur — de l'ordre de 10 à 15 octets incompressibles par paquet ;
+- l'en-tête de compression vanilla (1 à 3 octets si le seuil de compression est actif) ;
+- TCP/IP : ~40 octets par segment (IPv4 + TCP), **dominant** quand les paquets sont petits et fréquents.
+
+Ordre de grandeur, 16 compagnons, 2 Hz, un joueur :
+
+| Poste | Charge utile / envoi | Encapsulation | Trafic / s |
+|---|---|---|---|
+| `StatePublic` | 16 × 8 = 128 o | ~+50 o | ~0,36 Ko/s |
+| `StateOwner` | 16 × 6 = 96 o | ~+50 o | ~0,29 Ko/s |
+| `Bubble` (1 / 6 s) | ~160 o | ~+50 o | ~0,04 Ko/s |
+| **Total** | ~0,45 Ko/s | | **~0,7 Ko/s** |
+
+Conclusion : avec des paquets de cette taille, **l'encapsulation représente 30 à 45 % du trafic**. La cible de 1,5 Ko/s porte donc sur la **bande passante réelle**, avec une répartition indicative : `StatePublic` ≤ 0,5 · `StateOwner` ≤ 0,5 · bulles ≤ 0,2 · rafales (`Roster`, `ProfileDetail`) ≤ 0,3 Ko/s en moyenne amortie.
+
+Ces chiffres restent des **estimations de conception** : les tailles d'en-tête doivent être relevées sur une capture (`tcpdump`/Wireshark), pas supposées. Si la cible est dépassée, le levier prévu — sans toucher aux niveaux de visibilité — est le **regroupement** : un unique paquet par fenêtre de 500 ms pour le propriétaire, contenant ses deux niveaux (il est seul destinataire, donc le niveau « propriétaire » reste respecté), divise le nombre d'en-têtes par deux.
 
 ## 8. Population et limites
 
@@ -128,7 +214,9 @@ Le quota est vérifié **à la création**, pas à chaque tick. Un joueur hors l
 
 | Risque | Pourquoi | Parade |
 |---|---|---|
-| Pathfinding en rafale | `PathNavigate` fait un A* avec un nombre de nœuds borné mais coûteux ; 16 compagnons qui recalculent en même temps = pic | Un seul recalcul de chemin par compagnon et par 20 ticks ; budget global de recalculs ; chemins réutilisés ; distance de cible plafonnée |
+| Pathfinding en rafale | `PathNavigate` fait un A* coûteux ; 64 échéances qui tombent sur le même tick = pic | File dédiée plafonnée, 1 calcul/tick (2 en réflexe), quota 0,15 ms/tick, étalement par `pathPhase`, déduplication et cache LRU (§3.4) |
+| Dépassement du budget | un ordonnanceur coopératif ne peut pas interrompre un item déjà commencé | admission sur coût estimé, pire cas borné, dette repayée au tick suivant, quarantaine à 2× (§3.2) |
+| Chargement de chunk accidentel | une lecture de bloc ou un A* hors chunk chargé charge la zone | `blockExists` systématique, aucune API `ForgeChunkManager` (§5), compteur de chargements en test |
 | `updateTask()` par tick | comportement vanilla non contournable | peu de tâches actives, pas de tâche « décorative » |
 | Scans d'inventaires | un inventaire de 64 slots × 16 compagnons × 2 Hz | uniquement à la demande (ordre explicite), index de slots en cache invalidé par `InventoryChangedEvent`/ouverture |
 | Scans de machines GT | `getTileEntity` peut charger un chunk | liste bornée de machines désignées, `blockExists` d'abord, polling 40 ticks |
@@ -145,5 +233,10 @@ Le quota est vérifié **à la création**, pas à chaque tick. Un joueur hors l
 3. **Profilage** : VisualVM, ou YourKit si licence OSS. **JFR n'est pas disponible sur OpenJDK 8**, la JVM cible. Analyse des allocations dans la boucle de rendu et dans le scheduler.
 4. **Test de charge** : 4 joueurs, 64 compagnons, zones chargées, tâches simultanées ; mesure du TPS serveur et du temps de tick.
 5. **Test de sauvegarde** : 500 cycles save/load, vérification de l'absence de croissance du fichier.
+
+6. **Rendu (Phase 9)** : 16 compagnons visibles, modèles, animations et expressions **finaux**, dans le pack GTNH 2.9.2 Java 8 complet (pas en run de dev), 1080p, distance de rendu par défaut. Mesurer le **delta** par rapport à la même scène sans compagnons, et séparer modèle / animation / expressions avec un interrupteur `debugFreezeAnimations`. Hypothèse à confirmer : ≤ 1 ms ajoutée.
+7. **Réseau réel** : capture Wireshark/tcpdump sur 5 minutes, 2 clients ; comparer la charge utile (`/miyabi debug perf`) aux octets réellement transmis ; vérifier l'encapsulation ≤ 45 % (§7.1).
+8. **Chunks** : compter les `ChunkEvent.Load` avec et sans compagnons actifs ; attendu : **aucune différence attribuable au mod**.
+9. **NEAR** : deux compagnons identiques, l'un `FULL`, l'autre `NEAR` ; comparer les besoins après 5 et 20 minutes (écart attendu ≤ 2 %).
 
 Aucun de ces tests n'a été exécuté. Les résultats seront consignés dans ce document au fil des phases, avec la configuration matérielle utilisée.

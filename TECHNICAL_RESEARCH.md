@@ -197,7 +197,7 @@ public void markDirty();
 ### 2.8 `ForgeChunkManager`
 API confirmée : `requestTicket`, `forceChunk`, `releaseTicket`, `setForcedChunkLoadingCallback`, `Ticket#getModData`, `getChunkList`. Configuration via `forgeChunkLoading.cfg`. ✅ (javadoc ère 1.7.10 / 1.8.9 identique)
 ❓ Quotas par défaut et casse exacte du nom de fichier en 1.7.10 non confirmés.
-**Décision** : aucun ticket de chunk par défaut. Option `keepLoadedWhenWorking` réservée aux tâches actives explicitement lancées, avec quota (p. ex. 1 ticket / 4 chunks max par joueur).
+**Décision** : aucun ticket de chunk, et **aucune option** en v1 (la fonctionnalité est retirée, décision utilisateur du 27 nov. 2026). Un compagnon ne provoque jamais le chargement d'une zone ; une tâche dont la cible sort d'un chunk chargé échoue proprement (`TASK_FAILED`/`UNLOADED`) — voir `PERFORMANCE.md` §5.
 
 ### 2.9 Accès au monde sans chargement
 - `world.getBlock` / `getTileEntity` peuvent descendre jusqu'à `provideChunk` → **chargement de chunk**.
