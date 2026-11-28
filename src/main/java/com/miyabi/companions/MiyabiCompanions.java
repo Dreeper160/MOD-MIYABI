@@ -1,4 +1,4 @@
-package com.myname.mymodid;
+package com.miyabi.companions;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -10,13 +10,13 @@ import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 
-@Mod(modid = MyMod.MODID, version = Tags.VERSION, name = "MyMod", acceptedMinecraftVersions = "[1.7.10]")
-public class MyMod {
+@Mod(modid = MiyabiCompanions.MODID, version = Tags.VERSION, name = "MiyabiCompanions", acceptedMinecraftVersions = "[1.7.10]")
+public class MiyabiCompanions {
 
-    public static final String MODID = "mymodid";
+    public static final String MODID = "miyabicompanions";
     public static final Logger LOG = LogManager.getLogger(MODID);
 
-    @SidedProxy(clientSide = "com.myname.mymodid.ClientProxy", serverSide = "com.myname.mymodid.CommonProxy")
+    @SidedProxy(clientSide = "com.miyabi.companions.ClientProxy", serverSide = "com.miyabi.companions.CommonProxy")
     public static CommonProxy proxy;
 
     @Mod.EventHandler

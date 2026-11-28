@@ -34,7 +34,7 @@ Commande type, depuis la racine du projet :
 JAVA_HOME="C:/Users/Ulrich/AppData/Roaming/PrismLauncher/java/java-runtime-epsilon" ./gradlew build
 ```
 
-**Premier build constaté** : `BUILD SUCCESSFUL in 10m 18s`, jar `build/libs/mymodid-<hash>.jar` en **bytecode major 52** (`javap -v`). foojay a provisionné **JDK 17.0.21.1** (et 21.0.13.1) dans `~/.gradle/jdks` : aucun JDK 17 n'a été installé manuellement. Le template conserve ses identifiants d'exemple (`com.myname.mymodid`), le renommage étant prévu dans un commit distinct.
+**Premier build constaté** : `BUILD SUCCESSFUL in 10m 18s`, jar `build/libs/mymodid-<hash>.jar` (avant renommage) en **bytecode major 52** (`javap -v`). foojay a provisionné **JDK 17.0.21.1** (et 21.0.13.1) dans `~/.gradle/jdks` : aucun JDK 17 n'a été installé manuellement. Le template conserve ses identifiants d'exemple (`com.myname.mymodid`), le renommage étant prévu dans un commit distinct.
 
 > ⚠️ Le chemin du projet contient des espaces (`Projet par défaut`) : ce build a fonctionné, mais c'est un point à surveiller si un plugin futur s'en plaint.
 

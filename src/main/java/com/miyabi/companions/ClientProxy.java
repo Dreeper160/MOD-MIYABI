@@ -1,4 +1,4 @@
-package com.myname.mymodid;
+package com.miyabi.companions;
 
 public class ClientProxy extends CommonProxy {
 
