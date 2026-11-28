@@ -18,6 +18,8 @@ out/
 ## Visual Studio Code ##
 ### Workspace Folder ###
 .vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
 ### Local History ###
 .history/
 ## Eclipse ##
