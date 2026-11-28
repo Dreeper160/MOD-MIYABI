@@ -23,7 +23,7 @@
 ## Phase 1 — Ossature du projet, entité, rendu minimal
 
 **But** : un mod qui se charge, fait apparaître un compagnon, l'affiche, et ne casse pas un serveur dédié.
-**Dépendances** : Phase 0 approuvée ; `starter.zip` GTNH appliqué ; **JDK 25** (daemon), **JDK 17** (toolchain de compilation) et **JRE/JDK 8 64 bits** (jeu) ; client et serveur `GTNH 2.9.2 Java 8` ; Git.
+**Dépendances** : Phase 0 approuvée ; `starter.zip` GTNH appliqué ; **JDK 25** (daemon), **JDK 17** (toolchain de compilation) et **JRE/JDK 8 64 bits** (jeu) ; client `GTNH 2.9.2 Java 8` ; Git. **Aucun serveur à télécharger** : `runServer` est fourni par le template ; le serveur hébergé (TickHosting) sert aux tests réseau des phases suivantes.
 **Livrables**
 - Projet GTNHGradle initialisé (`modId = miyabicompanions`, groupe, `mcmod.info`). **Pas de fichier `LICENSE`** tant que la licence n'est pas tranchée par l'utilisateur.
 - **Re-vérification du template dans le projet réel** : la vérification documentaire a été faite le 28 nov. 2026 sur une copie temporaire du `starter.zip` officiel (`TOOLS.md` §6.1 A : `gtnhsettingsconvention 2.0.33`, GTNHGradle 2.0.33, RFG 2.0.5, aucune surcharge de `jvmLanguageVersion`). Au moment de créer le projet, confirmer que la version résolue est inchangée ; en cas de divergence, corriger la documentation avant tout autre livrable.
@@ -40,9 +40,10 @@
 **Critère d'acceptation**
 - `./gradlew build` réussit ; le jar (bytecode major 52) se charge dans un client **GTNH 2.9.2 Java 8**.
 - L'entité apparaît, tombe correctement, ne se duplique pas, disparaît au `/kill`.
-- Le serveur dédié **`GT_New_Horizons_2.9.2_Server_Java_8.zip`** démarre sous **JVM Java 8**, sans erreur de classe client (`NoClassDefFoundError`), et un client Java 8 peut s'y connecter et voir l'entité.
-- Le log de démarrage confirme `java.version = 1.8.0_…` pour le client **et** le serveur.
-**Tests** : démarrage client Java 8 + serveur dédié Java 8 ; spawn/despawn ; sauvegarde et rechargement du monde (l'entité revient) ; aucune API post-8 utilisée (revue + exécution).
+- `./gradlew runServer` démarre **sans crash** (headless, `eula.txt` accepté une fois), charge le mod et enregistre l'entité, sans erreur de classe client (`NoClassDefFoundError`) : c'est le garde-fou serveur de la phase, non bloquant pour la suite du travail.
+- Le log du client confirme `java.version = 1.8.0_…` ; celui de `runServer` est relevé aussi (précédence des conventions, `TOOLS.md` §6.1 B.1).
+- **Serveur hébergé (TickHosting) : non requis pour clore la Phase 1.** La validation sur le pack réel et à deux joueurs est reportée à la phase réseau, une fois sa version (2.9.2) et sa JVM (Java 8) vérifiées (`COMPATIBILITY.md` §1.1).
+**Tests** : client Java 8 dans un monde solo (spawn/despawn, IA, sauvegarde et rechargement : l'entité revient) ; smoke test `runServer` ; aucune API post-8 utilisée (revue + exécution).
 **Limite assumée** : le modèle est laid et non animé. Ce n'est pas un livrable final.
 
 ---

@@ -22,7 +22,8 @@
 
 | Outil | Version | Obligatoire | Pourquoi | Phase | Lien | Alternative libre |
 |---|---|---|---|---|---|---|
-| **Serveur dédié GTNH (Java 8)** | 2.9.2, `GT_New_Horizons_2.9.2_Server_Java_8.zip` | **Oui** | Tester le multi, le threading réseau, les classes client absentes, et reproduire l'hébergeur Java 8 | **1** (démarrage) puis 4+ | https://www.gtnewhorizons.com/downloads/ | — | Le serveur **ne démarre pas** si l'archive ne correspond pas à la JVM |
+| **`runServer` (serveur de dev du template)** | fourni par GTNHGradle | Recommandé | Smoke test rapide et sans téléchargement : chargement du mod, enregistrement d'entité, classes client absentes, côté `Side.SERVER` | 1 (fin de phase) puis à chaque build | — (tâche Gradle) | — | Headless ; `eula.txt` à accepter une fois ; **ne contient pas le pack GTNH** |
+| **Serveur GTNH hébergé (TickHosting)** | 2.9.2 **Java 8** | **Oui** pour le multi réel | Tests à deux joueurs, latence, reconnexion, conditions hébergeur, sans serveur local à maintenir. Accès SFTP ; `mods/` modifiable ; Java 8 sélectionnable | 4+ (phase réseau) | panneau du serveur (`https://tickhosting.com/`) | Serveur dédié local `..._Server_Java_8.zip` en secours | **Version du pack et JVM à vérifier dans le panneau** ; sauvegarder le monde avant chaque déploiement ; backups manuels sur offre gratuite |
 | **Blockbench** | dernière | **Oui** (art) | Modélisation 3D. Format **« Modded Entity »** avec le template d'export **« Forge 1.7 - 1.13 »** — voir §2.1 | 9 (final ; possible dès la Phase 1 pour le placeholder) | https://www.blockbench.net/ | — |
 | **Éditeur d'image** | — | **Oui** (art) | Textures pixel art 64×64 / 128×128 | 9 | Krita : https://krita.org/ · GIMP : https://www.gimp.org/ | Krita/GIMP/LibreSprite |
 | **Éditeur audio** | — | Optionnel | Effets sonores, nettoyage | 9 | https://www.audacityteam.org/ | Audacity |
