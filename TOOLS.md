@@ -18,6 +18,26 @@
 
 > Le **Gradle wrapper 9.7.1** est fourni dans le `starter.zip` du template GTNH : **ne pas installer Gradle manuellement**.
 
+### 1.1 Chaîne Java réellement configurée sur cette machine (28 nov. 2026)
+
+Aucun `java` dans le `PATH` et aucun `JAVA_HOME` global : chaque invocation fixe donc le JDK 25 **en ligne de commande**, sans modifier la configuration système.
+
+| Rôle | Chemin | Version constatée |
+|---|---|---|
+| Lancement de Gradle (wrapper + daemon) | `%APPDATA%\PrismLauncher\java\java-runtime-epsilon` | **25.0.1** (Microsoft) |
+| Toolchain de compilation | `%USERPROFILE%\.gradle\jdks\eclipse_adoptium-17-amd64-windows.2` (téléchargé par foojay) | **17.0.21.1** |
+| JVM du jeu (`runClient` / `runServer`, instance Prism) | `C:\Program Files\Eclipse Adoptium\jdk-8.0.512.9-hotspot` | **1.8.0_512** (Temurin, 64 bits) |
+
+Commande type, depuis la racine du projet :
+
+```bash
+JAVA_HOME="C:/Users/Ulrich/AppData/Roaming/PrismLauncher/java/java-runtime-epsilon" ./gradlew build
+```
+
+**Premier build constaté** : `BUILD SUCCESSFUL in 10m 18s`, jar `build/libs/mymodid-<hash>.jar` en **bytecode major 52** (`javap -v`). foojay a provisionné **JDK 17.0.21.1** (et 21.0.13.1) dans `~/.gradle/jdks` : aucun JDK 17 n'a été installé manuellement. Le template conserve ses identifiants d'exemple (`com.myname.mymodid`), le renommage étant prévu dans un commit distinct.
+
+> ⚠️ Le chemin du projet contient des espaces (`Projet par défaut`) : ce build a fonctionné, mais c'est un point à surveiller si un plugin futur s'en plaint.
+
 ## 2. Nécessaires plus tard
 
 | Outil | Version | Obligatoire | Pourquoi | Phase | Lien | Alternative libre |
