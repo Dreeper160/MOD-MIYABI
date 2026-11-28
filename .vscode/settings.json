@@ -4,6 +4,22 @@
     "java.configuration.updateBuildConfiguration": "automatic",
     "java.compile.nullAnalysis.mode": "disabled",
     "gradle.nestedProjects": false,
+    "java.jdt.ls.java.home": "C:\\Users\\Ulrich\\AppData\\Roaming\\PrismLauncher\\java\\java-runtime-delta",
+    "java.configuration.runtimes": [
+        {
+            "name": "JavaSE-1.8",
+            "path": "C:\\Program Files\\Eclipse Adoptium\\jdk-8.0.512.9-hotspot"
+        },
+        {
+            "name": "JavaSE-17",
+            "path": "C:\\Users\\Ulrich\\.gradle\\jdks\\eclipse_adoptium-17-amd64-windows.2",
+            "default": true
+        },
+        {
+            "name": "JavaSE-21",
+            "path": "C:\\Users\\Ulrich\\AppData\\Roaming\\PrismLauncher\\java\\java-runtime-delta"
+        }
+    ],
     "files.exclude": {
         "**/.gradle": true,
         "**/build": true,
