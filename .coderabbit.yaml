@@ -1,0 +1,76 @@
+language: "fr-FR"
+
+reviews:
+  profile: "assertive"
+  high_level_summary: true
+  review_status: true
+  review_details: true
+  collapse_walkthrough: false
+
+  path_instructions:
+    - path: "**/*.java"
+      instructions: |
+        Projet Miyabi Companions : Minecraft 1.7.10,
+        Forge 10.13.4.1614, GTNH 2.9.2.
+
+        Java 8 strict, bytecode cible major version 52,
+        LWJGL 2.
+
+        Vérifier la compatibilité réelle avec les API Java 8,
+        les dépendances et les effets de bord.
+
+        Architecture server-authoritative obligatoire.
+        Le serveur contrôle les besoins, émotions, personnalité,
+        mémoire, relations, IA, tâches et persistance.
+
+        Le client est responsable du rendu, des animations,
+        des sons et de l'interface.
+
+        Examiner les interactions entre classes et modules,
+        même lorsque les fichiers concernés ne font pas partie
+        du diff de la Pull Request.
+
+        Vérifier les paquets réseau, permissions, propriété,
+        validation des données et risques de désynchronisation.
+
+        Examiner les risques de duplication d'entités,
+        de profils persistants et les problèmes de cycle de vie.
+
+        Ne pas considérer une compilation réussie comme une
+        preuve de bon fonctionnement.
+
+    - path: "**/*.gradle"
+      instructions: |
+        Vérifier la compatibilité avec le template GTNH ciblé.
+        Ne pas introduire de dépendances modernes incompatibles
+        avec Minecraft 1.7.10 ou Java 8.
+
+        Distinguer JVM Gradle, toolchain de compilation
+        et JVM d'exécution du jeu.
+
+        Signaler toute modification non justifiée des versions,
+        dépendances ou tâches de lancement.
+
+    - path: "**/*.gradle.kts"
+      instructions: |
+        Vérifier les versions des plugins et leur compatibilité.
+        Ne pas modifier implicitement les versions Java,
+        Forge, Gradle ou les tâches de lancement.
+
+    - path: "**/*.md"
+      instructions: |
+        Vérifier la cohérence entre les documents techniques.
+        Repérer les décisions contradictoires, les hypothèses
+        présentées comme des faits et les critères de validation
+        qui ne correspondent pas à l'état réel du projet.
+
+        Distinguer les décisions validées, les décisions ouvertes,
+        les hypothèses et les fonctionnalités réellement implémentées.
+
+    - path: "**/*Test*"
+      instructions: |
+        Examiner la pertinence des tests, les cas limites,
+        les scénarios non couverts et les régressions possibles.
+
+        Ne pas considérer la présence d'un test comme une preuve
+        suffisante sans examiner ce qu'il vérifie réellement.

@@ -39,7 +39,7 @@
 
 **Critère d'acceptation**
 - `./gradlew build` réussit ; le jar (bytecode major 52) se charge dans un client **GTNH 2.9.2 Java 8**.
-- L'entité apparaît, tombe correctement, ne se duplique pas, disparaît au `/kill`.
+- L'entité apparaît, tombe correctement, ne se duplique pas et disparaît proprement via `/miyabi despawn` (correction du 2026-11-29 : en 1.7.10, `/kill` ignore ses arguments et ne tue que l'expéditeur — les sélecteurs `@e` datent de 1.8).
 - `./gradlew runServer` démarre **sans crash** (headless, `eula.txt` accepté une fois), charge le mod et enregistre l'entité, sans erreur de classe client (`NoClassDefFoundError`) : c'est le garde-fou serveur de la phase, non bloquant pour la suite du travail.
 - Le log du client confirme `java.version = 1.8.0_…` ; celui de `runServer` est relevé aussi (précédence des conventions, `TOOLS.md` §6.1 B.1).
 - **Serveur hébergé (TickHosting) : non requis pour clore la Phase 1.** La validation sur le pack réel et à deux joueurs est reportée à la phase réseau, une fois sa version (2.9.2) et sa JVM (Java 8) vérifiées (`COMPATIBILITY.md` §1.1).

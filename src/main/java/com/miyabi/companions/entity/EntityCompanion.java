@@ -1,0 +1,339 @@
+package com.miyabi.companions.entity;
+
+import java.util.UUID;
+
+import com.miyabi.companions.MiyabiCompanions;
+
+import cpw.mods.fml.common.registry.IEntityAdditionalSpawnData;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.entity.EntityCreature;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.world.World;
+
+/**
+ * Entité physique du compagnon.
+ *
+ * <p>Cette classe est une projection : l'identité durable appartient au profil (Phase 2), et l'entité
+ * ne porte ici que ce qui est nécessaire à son affichage et à son existence dans le monde. Elle reste
+ * dans le code commun : aucun import client.</p>
+ *
+ * <p>Répartition des données :</p>
+ * <ul>
+ * <li><b>NBT</b> : identité durable (UUID de profil et de propriétaire), variante, nom.</li>
+ * <li><b>DataWatcher</b> : valeurs synchronisées avec les clients (indices 12 et 13) ; les indices 6 à 11
+ * sont enregistrés par la superclasse et ne doivent pas être réutilisés.</li>
+ * <li><b>Données de spawn</b> : uniquement les deux UUID, en taille fixe.</li>
+ * </ul>
+ */
+public class EntityCompanion extends EntityCreature implements IEntityAdditionalSpawnData {
+
+    /** Indice DataWatcher de la variante (octet). */
+    private static final int DW_VARIANT = 12;
+
+    /** Indice DataWatcher de la pose (octet). */
+    private static final int DW_POSE = 13;
+
+    /** Taille du flux de spawn : deux UUID de 16 octets. */
+    private static final int SPAWN_DATA_MIN_BYTES = 32;
+
+    /** Nombre maximal de caractères acceptés pour le nom affiché. */
+    private static final int MAX_NAME_LENGTH = 64;
+
+    /** Nombre de rejets avant de rejournaliser (les rejets intermédiaires restent comptés). */
+    private static final int REJECT_LOG_INTERVAL = 100;
+
+    /**
+     * Nombre total de flux de spawn rejetés depuis le démarrage du client.
+     *
+     * <p>Ce compteur est un diagnostic <b>côté client</b> : {@link #readSpawnData(ByteBuf)} n'est appelé
+     * que sur le client, jamais sur un serveur dédié. Il est remis à zéro à chaque redémarrage du client
+     * et n'est pas synchronisé (accès depuis le thread de jeu uniquement).</p>
+     *
+     * <p>Consultation : {@link #getRejectedSpawnDataCount()} depuis n'importe quelle classe du mod,
+     * ou le journal (premier rejet puis un message tous les {@value #REJECT_LOG_INTERVAL} rejets).
+     * Une future commande de diagnostic cliente pourra l'afficher sans modification.</p>
+     */
+    private static int rejectedSpawnDataCount;
+
+    /** Dernière cause de rejet, pour le diagnostic ; {@code null} tant qu'aucun rejet n'a eu lieu. */
+    private static String lastSpawnDataRejection;
+
+    /** Identifiant durable du profil, sauvegardé en NBT. */
+    private UUID profileUuid;
+
+    /** Variante visuelle du compagnon (palette, accessoire). */
+    private byte variant;
+
+    /** Nom d'affichage du compagnon. */
+    private String name;
+
+    /** Identifiant du propriétaire ; {@code null} si le compagnon n'en a pas. */
+    private UUID ownerUuid;
+
+    public EntityCompanion(World world) {
+        super(world);
+
+        // Taille de collision alignée sur le modèle : 20 unités de modèle × 0,75 = 0,9375 bloc.
+        // Entity fixe par défaut 0,6 × 1,8 (taille d'un joueur) : la boîte était presque deux fois
+        // trop haute. setSize() recalcule aussi la boundingBox courante ; et comme
+        // EntityLivingBase.getEyeHeight() renvoie height × 0,85, le point de vue descend à ~0,797.
+        this.setSize(0.5F, 0.9375F);
+
+        // UUID aléatoire par défaut : jamais nul, jamais partagé entre deux instances.
+        // La Phase 2 le remplacera par l'UUID du profil ; readEntityFromNBT ne l'écrase
+        // que si le NBT contient une valeur valide.
+        this.profileUuid = UUID.randomUUID();
+        this.variant = 0;
+        this.name = "";
+        this.ownerUuid = null;
+
+        // Initialisation des données synchronisées dans le corps du constructeur :
+        // les initialiseurs de champs s'exécutent après le constructeur de la superclasse,
+        // donc après entityInit().
+        this.setVariant((byte) 0);
+        this.setName("");
+    }
+
+    @Override
+    protected void entityInit() {
+        // Indispensable : enregistre les indices 6 à 11 de la superclasse
+        // (santé, potions, nom personnalisé, affichage du label).
+        // Une redéfinition Java remplace la méthode parente : sans super, ces indices
+        // resteraient absents du DataWatcher et setHealth() lèverait une NullPointerException.
+        super.entityInit();
+
+        this.getDataWatcher().addObject(DW_VARIANT, Byte.valueOf((byte) 0));
+        this.getDataWatcher().addObject(DW_POSE, Byte.valueOf((byte) 0));
+    }
+
+    // ------------------------------------------------------------------
+    // Persistance NBT
+    // ------------------------------------------------------------------
+
+    @Override
+    public void writeEntityToNBT(NBTTagCompound tag) {
+        super.writeEntityToNBT(tag);
+
+        if (this.profileUuid == null) {
+            // Garde défensive : ne devrait jamais arriver, aucun chemin ne met profileUuid à null.
+            this.profileUuid = UUID.randomUUID();
+        }
+        tag.setLong("MiyabiProfileUuidMost", this.profileUuid.getMostSignificantBits());
+        tag.setLong("MiyabiProfileUuidLeast", this.profileUuid.getLeastSignificantBits());
+
+        tag.setByte("MiyabiVariant", this.getVariant());
+        tag.setString("MiyabiName", this.name);
+
+        if (this.ownerUuid != null) {
+            tag.setLong("MiyabiOwnerUuidMost", this.ownerUuid.getMostSignificantBits());
+            tag.setLong("MiyabiOwnerUuidLeast", this.ownerUuid.getLeastSignificantBits());
+        }
+    }
+
+    @Override
+    public void readEntityFromNBT(NBTTagCompound tag) {
+        super.readEntityFromNBT(tag);
+
+        UUID loadedProfile = readUuid(tag, "MiyabiProfileUuidMost", "MiyabiProfileUuidLeast");
+        if (loadedProfile != null) {
+            this.profileUuid = loadedProfile;
+        } else {
+            // On conserve l'UUID aléatoire du constructeur : unique et non nul, contrairement
+            // à un UUID (0,0) qui serait partagé par toutes les entités dont le NBT est incomplet.
+            // DEBUG et non WARN : c'est le cas nominal d'un premier spawn (/summon, œuf), où le NBT
+            // ne contient pas encore de profil. Un WARN ici noierait les vraies anomalies.
+            MiyabiCompanions.LOG.debug(
+                "Miyabi Companions : profil absent en NBT (premier spawn) ; UUID aléatoire conservé pour l'entité "
+                    + this.getEntityId());
+        }
+
+        this.setVariant(tag.getByte("MiyabiVariant"));
+
+        // Le nom du mod fait foi ; à défaut, on récupère celui posé par un nametag vanilla
+        // (CustomName), que la superclasse vient de relire.
+        String storedName = tag.getString("MiyabiName");
+        if (storedName.length() == 0) {
+            storedName = this.getCustomNameTag();
+        }
+        this.setName(storedName);
+
+        this.ownerUuid = readUuid(tag, "MiyabiOwnerUuidMost", "MiyabiOwnerUuidLeast");
+    }
+
+    /**
+     * Lit un UUID stocké en deux longs.
+     *
+     * @return l'UUID, ou {@code null} si les clés sont absentes, mal typées ou si la valeur est nulle
+     */
+    private static UUID readUuid(NBTTagCompound tag, String keyMost, String keyLeast) {
+        // 4 = type NBTTagLong : une clé présente mais d'un autre type renverrait 0L silencieusement.
+        if (!tag.hasKey(keyMost, 4) || !tag.hasKey(keyLeast, 4)) {
+            return null;
+        }
+        return toUuidOrNull(tag.getLong(keyMost), tag.getLong(keyLeast));
+    }
+
+    /** Construit un UUID, ou renvoie {@code null} pour la valeur nulle (0,0). */
+    private static UUID toUuidOrNull(long most, long least) {
+        return (most == 0L && least == 0L) ? null : new UUID(most, least);
+    }
+
+    // ------------------------------------------------------------------
+    // Données de spawn (serveur -> client)
+    // ------------------------------------------------------------------
+
+    @Override
+    public void writeSpawnData(ByteBuf buffer) {
+        // Format fixe de 32 octets : deux UUID. La variante, la pose et le nom voyagent
+        // dans la liste du DataWatcher, écrite avant ces données par FML.
+        UUID profile = this.profileUuid != null ? this.profileUuid : UUID.randomUUID();
+        this.profileUuid = profile;
+
+        buffer.writeLong(profile.getMostSignificantBits());
+        buffer.writeLong(profile.getLeastSignificantBits());
+
+        if (this.ownerUuid != null) {
+            buffer.writeLong(this.ownerUuid.getMostSignificantBits());
+            buffer.writeLong(this.ownerUuid.getLeastSignificantBits());
+        } else {
+            buffer.writeLong(0L);
+            buffer.writeLong(0L);
+        }
+    }
+
+    @Override
+    public void readSpawnData(ByteBuf buffer) {
+        // Contrôle de taille AVANT toute lecture, y compris le premier long :
+        // un readLong() sur un buffer trop court lèverait IndexOutOfBoundsException,
+        // que FML relancerait vers Netty (échec du canal).
+        if (buffer.readableBytes() < SPAWN_DATA_MIN_BYTES) {
+            rejectSpawnData(
+                "flux trop court : " + buffer.readableBytes() + " octet(s) au lieu de " + SPAWN_DATA_MIN_BYTES);
+            this.setDead();
+            return;
+        }
+
+        // À partir d'ici, toutes les lectures sont de taille fixe et sûres.
+        long profileMost = buffer.readLong();
+        long profileLeast = buffer.readLong();
+        long ownerMost = buffer.readLong();
+        long ownerLeast = buffer.readLong();
+
+        UUID profile = toUuidOrNull(profileMost, profileLeast);
+        if (profile == null) {
+            rejectSpawnData("UUID de profil nul");
+            this.setDead();
+            return;
+        }
+
+        this.profileUuid = profile;
+        // Un propriétaire nul (0,0) est légitime : le compagnon n'appartient à personne.
+        this.ownerUuid = toUuidOrNull(ownerMost, ownerLeast);
+    }
+
+    /**
+     * Rejet silencieux d'un flux de spawn invalide : aucune exception, aucun message au joueur.
+     *
+     * <p>Le compteur est toujours incrémenté ; la journalisation est volontairement limitée pour ne pas
+     * saturer les logs en cas de répétition (serveur bogué, boucle de respawn).</p>
+     */
+    private static void rejectSpawnData(String reason) {
+        rejectedSpawnDataCount++;
+        lastSpawnDataRejection = reason;
+
+        if (rejectedSpawnDataCount == 1 || rejectedSpawnDataCount % REJECT_LOG_INTERVAL == 0) {
+            MiyabiCompanions.LOG.warn(
+                "Miyabi Companions : " + rejectedSpawnDataCount
+                    + " flux de spawn rejeté(s) ; dernière cause : "
+                    + reason);
+        }
+    }
+
+    /** Retourne le nombre de flux de spawn rejetés depuis le démarrage du client (diagnostic). */
+    public static int getRejectedSpawnDataCount() {
+        return rejectedSpawnDataCount;
+    }
+
+    /** Retourne la dernière cause de rejet, ou {@code null} si aucun rejet n'a eu lieu. */
+    public static String getLastSpawnDataRejectionReason() {
+        return lastSpawnDataRejection;
+    }
+
+    // ------------------------------------------------------------------
+    // Accesseurs
+    // ------------------------------------------------------------------
+
+    public UUID getProfileUuid() {
+        return this.profileUuid;
+    }
+
+    public UUID getOwnerUuid() {
+        return this.ownerUuid;
+    }
+
+    public void setOwnerUuid(UUID ownerUuid) {
+        this.ownerUuid = ownerUuid;
+    }
+
+    /** Variante synchronisée : la valeur lue est celle reçue du serveur. */
+    public byte getVariant() {
+        return this.getDataWatcher().getWatchableObjectByte(DW_VARIANT);
+    }
+
+    public void setVariant(byte variant) {
+        this.variant = variant;
+        this.getDataWatcher().updateObject(DW_VARIANT, Byte.valueOf(variant));
+    }
+
+    /**
+     * Nom du mod : miroir serveur du nom vanilla.
+     *
+     * <p>Le champ {@code name} n'est pas synchronisé par le réseau. Côté client, il reste à sa valeur
+     * de construction : tout affichage doit passer par {@link #getCommandSenderName()} ou
+     * {@link #getCustomNameTag()}, dont la valeur est synchronisée par le DataWatcher (indice 10).</p>
+     */
+    public String getName() {
+        return this.name;
+    }
+
+    /**
+     * Redéfinition : le nom passe d'abord par le nettoyage du mod (null, plafond, surrogats),
+     * puis le champ miroir est mis à jour.
+     *
+     * <p>Vanilla appelle cette méthode (nametag, chargement NBT, commandes) : le dispatch dynamique
+     * garantit que le champ reste aligné sans que le code appelant connaisse {@code EntityCompanion}.</p>
+     */
+    @Override
+    public void setCustomNameTag(String name) {
+        String safe = sanitizeName(name);
+        super.setCustomNameTag(safe);
+        this.name = safe;
+    }
+
+    /** Point d'entrée du mod : délègue à la redéfinition ci-dessus. */
+    public void setName(String name) {
+        this.setCustomNameTag(name);
+    }
+
+    /** Normalise un nom : null devient "", plafond de 64 caractères sans couper une paire de surrogats. */
+    private static String sanitizeName(String name) {
+        String safe = name == null ? "" : name;
+        if (safe.length() > MAX_NAME_LENGTH) {
+            int end = MAX_NAME_LENGTH;
+            if (Character.isHighSurrogate(safe.charAt(end - 1))) {
+                end--;
+            }
+            safe = safe.substring(0, end);
+        }
+        return safe;
+    }
+
+    /** Pose synchronisée : état de présentation, non persistant. */
+    public byte getPoseId() {
+        return this.getDataWatcher().getWatchableObjectByte(DW_POSE);
+    }
+
+    public void setPoseId(byte poseId) {
+        this.getDataWatcher().updateObject(DW_POSE, Byte.valueOf(poseId));
+    }
+}
