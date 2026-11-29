@@ -133,6 +133,17 @@ Aucun lancement de client ou de serveur pour cette étape : la résolution des c
 4. Faut-il traduire `mcmod.info` dans la même étape ?
 5. L'absence de `d6b7073` dans `master` doit-elle être corrigée avant la suite ?
 
+### Addendum A1 — 2026-11-29 — Commit, fusion et publication
+
+**Contexte.** Cette entrée a été rédigée avant les opérations Git ; sa section G indique « aucun commit ». Complément daté, sans réécriture du corps.
+
+- Commit `14931e9` « Ajoute pack.mcmeta et le nom d'entité traduit » : 5 fichiers, +247 / −135.
+- Fusion de `origin/master` (`ed8d3ae`, merge de la PR #2) dans `feat/phase1-entity-lang` : commit de fusion `c6f9dff` ; auto-merge de `RAPPORT.md` (hunks disjoints, aucun conflit) ; `.gitignore` repris de `master`.
+- Push de `feat/phase1-entity-lang` vers `origin`, upstream configuré ; PR restant à ouvrir.
+- Vérifications après fusion : 6 entrées `# INT-` dans `RAPPORT.md`, addendum A2 présent (l. 255), entrée 05 en tête, `git status` propre, aucun fichier non suivi.
+- Aucune recompilation : la fusion ne touche ni le code ni les ressources ; la dernière compilation reste `BUILD SUCCESSFUL in 1m 8s` sur `14931e9`.
+
+**Limites** : PR non ouverte au moment de la rédaction ; `spotlessCheck` toujours non exécuté ; résolution en jeu du nom d'entité toujours non observée.
 
 ---
 
