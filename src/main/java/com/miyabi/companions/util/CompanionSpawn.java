@@ -1,16 +1,18 @@
 package com.miyabi.companions.util;
 
-import com.miyabi.companions.entity.EntityCompanion;
-
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.world.World;
+
+import com.miyabi.companions.entity.EntityCompanion;
 
 /**
  * Création d'un compagnon pour un joueur, partagée par l'objet et la commande.
  *
- * <p>Le spawn doit être décidé par le côté qui fait autorité sur le monde. Cette classe ne vérifie
+ * <p>
+ * Le spawn doit être décidé par le côté qui fait autorité sur le monde. Cette classe ne vérifie
  * donc pas le côté : c'est à l'appelant de ne l'invoquer que côté serveur ({@code !world.isRemote}),
- * faute de quoi l'entité serait créée deux fois.</p>
+ * faute de quoi l'entité serait créée deux fois.
+ * </p>
  */
 public final class CompanionSpawn {
 

@@ -1,5 +1,11 @@
 package com.miyabi.companions;
 
+import net.minecraft.item.Item;
+
+import com.miyabi.companions.command.CommandMiyabi;
+import com.miyabi.companions.entity.EntityCompanion;
+import com.miyabi.companions.item.ItemKeepsake;
+
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.ModContainer;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
@@ -8,10 +14,6 @@ import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import cpw.mods.fml.common.registry.EntityRegistry;
 import cpw.mods.fml.common.registry.GameRegistry;
-import com.miyabi.companions.command.CommandMiyabi;
-import com.miyabi.companions.entity.EntityCompanion;
-import com.miyabi.companions.item.ItemKeepsake;
-import net.minecraft.item.Item;
 
 public class CommonProxy {
 
@@ -33,12 +35,11 @@ public class CommonProxy {
         // Cette méthode est héritée par ClientProxy et s'exécute donc des deux côtés : le serveur
         // en a besoin pour créer l'entité, le client pour l'instancier à la réception du paquet de spawn.
         // Toute redéfinition future de preInit dans ClientProxy devra appeler super.preInit(event).
-        ModContainer container = Loader.instance().activeModContainer();
+        ModContainer container = Loader.instance()
+            .activeModContainer();
         if (container == null || container.getMod() == null) {
             throw new IllegalStateException(
-                "Miyabi Companions: no active mod container during preInit. " +
-                "Cannot register EntityCompanion."
-            );
+                "Miyabi Companions: no active mod container during preInit. " + "Cannot register EntityCompanion.");
         }
         Object modInstance = container.getMod();
 
@@ -55,9 +56,9 @@ public class CommonProxy {
             "MiyabiCompanion",
             entityId,
             modInstance,
-            80,   // trackingRange (blocs, plafonné par la view-distance du serveur)
-            3,    // updateFrequency (ticks)
-            true  // sendsVelocityUpdates
+            80, // trackingRange (blocs, plafonné par la view-distance du serveur)
+            3, // updateFrequency (ticks)
+            true // sendsVelocityUpdates
         );
 
         // Objet de création : enregistré après l'entité qu'il utilise au clic droit.

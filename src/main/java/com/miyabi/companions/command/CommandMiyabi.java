@@ -2,9 +2,6 @@ package com.miyabi.companions.command;
 
 import java.util.List;
 
-import com.miyabi.companions.entity.EntityCompanion;
-import com.miyabi.companions.util.CompanionSpawn;
-
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.command.WrongUsageException;
@@ -15,10 +12,15 @@ import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.world.World;
 
+import com.miyabi.companions.entity.EntityCompanion;
+import com.miyabi.companions.util.CompanionSpawn;
+
 /**
  * Commande {@code /miyabi}, réservée aux OP (niveau 2).
  *
- * <p>Sous-commandes :</p>
+ * <p>
+ * Sous-commandes :
+ * </p>
  * <ul>
  * <li>{@code spawn [joueur]} : invoque un compagnon devant le joueur ;</li>
  * <li>{@code despawn [rayon]} : retire les compagnons autour de l'expéditeur (16 blocs par défaut,
@@ -26,8 +28,10 @@ import net.minecraft.world.World;
  * l'expéditeur : les sélecteurs {@code @e} n'existent qu'à partir de 1.8.</li>
  * </ul>
  *
- * <p>Contrairement à {@code /summon} en 1.7.10, la commande implémente
- * {@link #addTabCompletionOptions}.</p>
+ * <p>
+ * Contrairement à {@code /summon} en 1.7.10, la commande implémente
+ * {@link #addTabCompletionOptions}.
+ * </p>
  */
 public class CommandMiyabi extends CommandBase {
 
@@ -96,9 +100,11 @@ public class CommandMiyabi extends CommandBase {
     /**
      * {@code /miyabi despawn [rayon]}
      *
-     * <p>{@code getEntitiesWithinAABB} filtre déjà sur la classe : aucune autre entité n'est touchée.
+     * <p>
+     * {@code getEntitiesWithinAABB} filtre déjà sur la classe : aucune autre entité n'est touchée.
      * {@code setDead()} retire immédiatement l'entité, côté serveur, et le client reçoit le paquet
-     * de destruction correspondant.</p>
+     * de destruction correspondant.
+     * </p>
      */
     private void despawn(ICommandSender sender, int radius) {
         ChunkCoordinates origin = sender.getPlayerCoordinates();
@@ -131,8 +137,10 @@ public class CommandMiyabi extends CommandBase {
     /**
      * Complétion à la tabulation : sous-commande au premier argument, joueurs ou rayons ensuite.
      *
-     * <p>{@code getListOfStringsMatchingLastWord} compare le dernier mot saisi au début de chaque
-     * candidat, sans tenir compte de la casse.</p>
+     * <p>
+     * {@code getListOfStringsMatchingLastWord} compare le dernier mot saisi au début de chaque
+     * candidat, sans tenir compte de la casse.
+     * </p>
      */
     @Override
     public List<String> addTabCompletionOptions(ICommandSender sender, String[] args) {
@@ -141,7 +149,10 @@ public class CommandMiyabi extends CommandBase {
         }
         if (args.length == 2) {
             if (SUB_SPAWN.equalsIgnoreCase(args[0])) {
-                return getListOfStringsMatchingLastWord(args, MinecraftServer.getServer().getAllUsernames());
+                return getListOfStringsMatchingLastWord(
+                    args,
+                    MinecraftServer.getServer()
+                        .getAllUsernames());
             }
             if (SUB_DESPAWN.equalsIgnoreCase(args[0])) {
                 return getListOfStringsMatchingLastWord(args, "8", "16", "32", "64");

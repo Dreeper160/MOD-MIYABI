@@ -1,5 +1,10 @@
 package com.miyabi.companions.client.render;
 
+import net.minecraft.client.renderer.entity.RenderLiving;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.util.ResourceLocation;
+
 import org.lwjgl.opengl.GL11;
 
 import com.miyabi.companions.client.model.ModelCompanion;
@@ -8,16 +13,14 @@ import com.miyabi.companions.entity.EntityCompanion;
 import cpw.mods.fml.client.registry.RenderingRegistry;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
-import net.minecraft.client.renderer.entity.RenderLiving;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.util.ResourceLocation;
 
 /**
  * Rendu du compagnon : {@link RenderLiving} avec le modèle placeholder et une échelle réduite.
  *
- * <p>Classe strictement cliente : elle n'est référencée que par {@code ClientProxy}, lui-même
- * chargé par {@code @SidedProxy} côté client uniquement.</p>
+ * <p>
+ * Classe strictement cliente : elle n'est référencée que par {@code ClientProxy}, lui-même
+ * chargé par {@code @SidedProxy} côté client uniquement.
+ * </p>
  */
 @SideOnly(Side.CLIENT)
 public class RenderCompanion extends RenderLiving {
@@ -47,8 +50,10 @@ public class RenderCompanion extends RenderLiving {
     /**
      * Associe ce rendu à {@link EntityCompanion}.
      *
-     * <p>À appeler depuis {@code ClientProxy.preInit} : enregistrer depuis une classe commune
-     * chargerait du code client sur un serveur dédié.</p>
+     * <p>
+     * À appeler depuis {@code ClientProxy.preInit} : enregistrer depuis une classe commune
+     * chargerait du code client sur un serveur dédié.
+     * </p>
      */
     public static void register() {
         RenderingRegistry.registerEntityRenderingHandler(EntityCompanion.class, new RenderCompanion());

@@ -1,22 +1,27 @@
 package com.miyabi.companions.client.model;
 
-import cpw.mods.fml.relauncher.Side;
-import cpw.mods.fml.relauncher.SideOnly;
 import net.minecraft.client.model.ModelBase;
 import net.minecraft.client.model.ModelRenderer;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.MathHelper;
 
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
 /**
  * Modèle placeholder du compagnon : six boîtes, proportions chibi.
  *
- * <p>Repère du modèle : 1 unité = 1/16 de bloc, Y croît vers le bas, les pieds reposent sur
+ * <p>
+ * Repère du modèle : 1 unité = 1/16 de bloc, Y croît vers le bas, les pieds reposent sur
  * {@code y = 24} (repère attendu par {@code RendererLivingEntity}, qui translate de -24 unités).
  * Le modèle mesure 20 unités de haut, dont 8 pour la tête (40 %), et il est réduit à 0,75
- * par le rendu : hauteur finale 0,9375 bloc.</p>
+ * par le rendu : hauteur finale 0,9375 bloc.
+ * </p>
  *
- * <p>Les UV suivent la disposition standard des boîtes Minecraft dans une texture 64 × 32 :
- * tête (0,0), torse (32,0), bras (32,10), jambe (44,10).</p>
+ * <p>
+ * Les UV suivent la disposition standard des boîtes Minecraft dans une texture 64 × 32 :
+ * tête (0,0), torse (32,0), bras (32,10), jambe (44,10).
+ * </p>
  */
 @SideOnly(Side.CLIENT)
 public class ModelCompanion extends ModelBase {
@@ -90,7 +95,8 @@ public class ModelCompanion extends ModelBase {
         this.head.rotateAngleX = headPitch / (180F / (float) Math.PI);
 
         // Locomotion : bras et jambes en opposition de phase, amplitude proportionnelle au mouvement.
-        this.rightArm.rotateAngleX = MathHelper.cos(limbSwing * 0.6662F + (float) Math.PI) * 2.0F * limbSwingAmount
+        this.rightArm.rotateAngleX = MathHelper.cos(limbSwing * 0.6662F + (float) Math.PI) * 2.0F
+            * limbSwingAmount
             * 0.5F;
         this.leftArm.rotateAngleX = MathHelper.cos(limbSwing * 0.6662F) * 2.0F * limbSwingAmount * 0.5F;
         this.rightLeg.rotateAngleX = MathHelper.cos(limbSwing * 0.6662F) * 1.4F * limbSwingAmount;

@@ -2,22 +2,27 @@ package com.miyabi.companions.entity;
 
 import java.util.UUID;
 
-import com.miyabi.companions.MiyabiCompanions;
-
-import cpw.mods.fml.common.registry.IEntityAdditionalSpawnData;
-import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.EntityCreature;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.World;
 
+import com.miyabi.companions.MiyabiCompanions;
+
+import cpw.mods.fml.common.registry.IEntityAdditionalSpawnData;
+import io.netty.buffer.ByteBuf;
+
 /**
  * Entité physique du compagnon.
  *
- * <p>Cette classe est une projection : l'identité durable appartient au profil (Phase 2), et l'entité
+ * <p>
+ * Cette classe est une projection : l'identité durable appartient au profil (Phase 2), et l'entité
  * ne porte ici que ce qui est nécessaire à son affichage et à son existence dans le monde. Elle reste
- * dans le code commun : aucun import client.</p>
+ * dans le code commun : aucun import client.
+ * </p>
  *
- * <p>Répartition des données :</p>
+ * <p>
+ * Répartition des données :
+ * </p>
  * <ul>
  * <li><b>NBT</b> : identité durable (UUID de profil et de propriétaire), variante, nom.</li>
  * <li><b>DataWatcher</b> : valeurs synchronisées avec les clients (indices 12 et 13) ; les indices 6 à 11
@@ -45,13 +50,17 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
     /**
      * Nombre total de flux de spawn rejetés depuis le démarrage du client.
      *
-     * <p>Ce compteur est un diagnostic <b>côté client</b> : {@link #readSpawnData(ByteBuf)} n'est appelé
+     * <p>
+     * Ce compteur est un diagnostic <b>côté client</b> : {@link #readSpawnData(ByteBuf)} n'est appelé
      * que sur le client, jamais sur un serveur dédié. Il est remis à zéro à chaque redémarrage du client
-     * et n'est pas synchronisé (accès depuis le thread de jeu uniquement).</p>
+     * et n'est pas synchronisé (accès depuis le thread de jeu uniquement).
+     * </p>
      *
-     * <p>Consultation : {@link #getRejectedSpawnDataCount()} depuis n'importe quelle classe du mod,
+     * <p>
+     * Consultation : {@link #getRejectedSpawnDataCount()} depuis n'importe quelle classe du mod,
      * ou le journal (premier rejet puis un message tous les {@value #REJECT_LOG_INTERVAL} rejets).
-     * Une future commande de diagnostic cliente pourra l'afficher sans modification.</p>
+     * Une future commande de diagnostic cliente pourra l'afficher sans modification.
+     * </p>
      */
     private static int rejectedSpawnDataCount;
 
@@ -102,8 +111,48 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
         // resteraient absents du DataWatcher et setHealth() lèverait une NullPointerException.
         super.entityInit();
 
-        this.getDataWatcher().addObject(DW_VARIANT, Byte.valueOf((byte) 0));
-        this.getDataWatcher().addObject(DW_POSE, Byte.valueOf((byte) 0));
+        this.getDataWatcher()
+            .addObject(DW_VARIANT, Byte.valueOf((byte) 0));
+        this.getDataWatcher()
+            .addObject(DW_POSE, Byte.valueOf((byte) 0));
+    }
+
+    // ------------------------------------------------------------------
+    // IA
+    // ------------------------------------------------------------------
+
+    /**
+     * Active la nouvelle IA ({@code EntityAITasks}) au lieu de l'ancienne IA de {@link EntityCreature}.
+     *
+     * <p>
+     * Aucune tâche n'est enregistrée : la liste {@code tasks} reste vide, donc le compagnon ne prend
+     * aucune initiative. Mais {@code EntityCreature.updateEntityActionState()} contient une IA
+     * historique (errance, suivi de chemin, saut dans l'eau) qui s'exécute quand cette méthode renvoie
+     * {@code false}. Renvoyer {@code true} fait appel à {@code EntityLiving.updateAITasks()}, qui ne
+     * fait alors que les contrôles communs (despawn, navigation vide).
+     * </p>
+     *
+     * <p>
+     * La physique vanilla (gravité, collisions, poussée par les entités) reste active : elle ne dépend
+     * pas de l'IA.
+     * </p>
+     */
+    @Override
+    protected boolean isAIEnabled() {
+        return true;
+    }
+
+    /**
+     * Empêche le despawn naturel.
+     *
+     * <p>
+     * {@code updateAITasks()} appelle {@code despawnEntity()} à chaque tick ; sans cette redéfinition,
+     * un compagnon laissé à plus de 128 blocs du joueur pourrait disparaître.
+     * </p>
+     */
+    @Override
+    protected boolean canDespawn() {
+        return false;
     }
 
     // ------------------------------------------------------------------
@@ -234,8 +283,10 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
     /**
      * Rejet silencieux d'un flux de spawn invalide : aucune exception, aucun message au joueur.
      *
-     * <p>Le compteur est toujours incrémenté ; la journalisation est volontairement limitée pour ne pas
-     * saturer les logs en cas de répétition (serveur bogué, boucle de respawn).</p>
+     * <p>
+     * Le compteur est toujours incrémenté ; la journalisation est volontairement limitée pour ne pas
+     * saturer les logs en cas de répétition (serveur bogué, boucle de respawn).
+     * </p>
      */
     private static void rejectSpawnData(String reason) {
         rejectedSpawnDataCount++;
@@ -277,20 +328,24 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
 
     /** Variante synchronisée : la valeur lue est celle reçue du serveur. */
     public byte getVariant() {
-        return this.getDataWatcher().getWatchableObjectByte(DW_VARIANT);
+        return this.getDataWatcher()
+            .getWatchableObjectByte(DW_VARIANT);
     }
 
     public void setVariant(byte variant) {
         this.variant = variant;
-        this.getDataWatcher().updateObject(DW_VARIANT, Byte.valueOf(variant));
+        this.getDataWatcher()
+            .updateObject(DW_VARIANT, Byte.valueOf(variant));
     }
 
     /**
      * Nom du mod : miroir serveur du nom vanilla.
      *
-     * <p>Le champ {@code name} n'est pas synchronisé par le réseau. Côté client, il reste à sa valeur
+     * <p>
+     * Le champ {@code name} n'est pas synchronisé par le réseau. Côté client, il reste à sa valeur
      * de construction : tout affichage doit passer par {@link #getCommandSenderName()} ou
-     * {@link #getCustomNameTag()}, dont la valeur est synchronisée par le DataWatcher (indice 10).</p>
+     * {@link #getCustomNameTag()}, dont la valeur est synchronisée par le DataWatcher (indice 10).
+     * </p>
      */
     public String getName() {
         return this.name;
@@ -300,8 +355,10 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
      * Redéfinition : le nom passe d'abord par le nettoyage du mod (null, plafond, surrogats),
      * puis le champ miroir est mis à jour.
      *
-     * <p>Vanilla appelle cette méthode (nametag, chargement NBT, commandes) : le dispatch dynamique
-     * garantit que le champ reste aligné sans que le code appelant connaisse {@code EntityCompanion}.</p>
+     * <p>
+     * Vanilla appelle cette méthode (nametag, chargement NBT, commandes) : le dispatch dynamique
+     * garantit que le champ reste aligné sans que le code appelant connaisse {@code EntityCompanion}.
+     * </p>
      */
     @Override
     public void setCustomNameTag(String name) {
@@ -330,10 +387,12 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
 
     /** Pose synchronisée : état de présentation, non persistant. */
     public byte getPoseId() {
-        return this.getDataWatcher().getWatchableObjectByte(DW_POSE);
+        return this.getDataWatcher()
+            .getWatchableObjectByte(DW_POSE);
     }
 
     public void setPoseId(byte poseId) {
-        this.getDataWatcher().updateObject(DW_POSE, Byte.valueOf(poseId));
+        this.getDataWatcher()
+            .updateObject(DW_POSE, Byte.valueOf(poseId));
     }
 }

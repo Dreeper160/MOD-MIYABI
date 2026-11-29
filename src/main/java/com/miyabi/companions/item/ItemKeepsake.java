@@ -1,19 +1,21 @@
 package com.miyabi.companions.item;
 
-import com.miyabi.companions.MiyabiCompanions;
-import com.miyabi.companions.util.CompanionSpawn;
-
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 
+import com.miyabi.companions.MiyabiCompanions;
+import com.miyabi.companions.util.CompanionSpawn;
+
 /**
  * Objet de création « Miyabi Keepsake » : un clic droit invoque un compagnon devant le joueur.
  *
- * <p>La classe reste dans le code commun : aucun import client. Le spawn est décidé par le serveur,
- * le client ne fait que demander l'action.</p>
+ * <p>
+ * La classe reste dans le code commun : aucun import client. Le spawn est décidé par le serveur,
+ * le client ne fait que demander l'action.
+ * </p>
  */
 public class ItemKeepsake extends Item {
 
@@ -36,8 +38,10 @@ public class ItemKeepsake extends Item {
     /**
      * Appelée sur les deux côtés : le serveur crée l'entité, le client ne fait que jouer le geste.
      *
-     * <p>Sans la garde {@code isRemote}, le client créerait une entité fantôme locale, qui
-     * disparaîtrait à la synchronisation suivante.</p>
+     * <p>
+     * Sans la garde {@code isRemote}, le client créerait une entité fantôme locale, qui
+     * disparaîtrait à la synchronisation suivante.
+     * </p>
      */
     @Override
     public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer player) {

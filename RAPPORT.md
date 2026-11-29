@@ -20,12 +20,151 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
+| `INT-20261129-07` | 2026-11-29 16:40 | Test GTNH 2.9.2 réussi, formatage Spotless des 7 fichiers et clarification de l'ancienne IA ; archivage de `INT-20261129-01` | en attente |
 | `INT-20261129-06` | 2026-11-29 15:18 → 15:27 | Premier `runServer` : chargement du mod côté serveur, EULA acceptée ; archivage de `INT-20261128-04` | en attente |
 | `INT-20261129-05` | 2026-11-29 | `pack.mcmeta` et nom d'entité traduit (`en_US` / `fr_FR`) ; archivage de `INT-20261128-03` | en attente |
 | `INT-20261129-04` | 2026-11-29 03:30 → 04:10 | Hitbox alignée sur le modèle, objet « Miyabi Keepsake », commande `/miyabi spawn` avec complétion ; archivage de `INT-20261128-02` | en attente |
 | `INT-20261129-03` | 2026-11-29 02:47 → 03:25 | Test A en client de développement : chargement, rendu, spawn par `/summon`, nametag persistant ; `WARN` de premier spawn passé en `DEBUG` ; archivage de `INT-20261128-01` | en attente |
 | `INT-20261129-02` | 2026-11-29 02:45 → 03:10 | Modèle, rendu et texture placeholder du compagnon ; archivage de `INT-20261128-00` | en attente |
-| `INT-20261129-01` | 2026-11-29 02:00 → 02:40 | Reprise après passation : audit de l'entité, corrections `EntityCompanion`, nom d'enregistrement et documentation des proxies | en attente |
+
+---
+
+# INT-20261129-07 — Test GTNH 2.9.2, formatage Spotless et ancienne IA
+
+## Périmètre de revue
+
+- **Objet** : consigner (1) le test du jar `0077023` dans GTNH 2.9.2, (2) le formatage Spotless des 7 fichiers en violation, (3) l'analyse du mouvement résiduel du compagnon et la correction de l'affirmation « pas d'IA ».
+- **Fichiers modifiés** : `RAPPORT.md` (index, présente entrée, retrait de l'entrée archivée) ; `reports/INT-20261129-01.md` (archive créée par déplacement, sans réécriture).
+- **Fichiers déjà modifiés, non committés** : 7 fichiers Java sous `src/main/java/com/miyabi/companions/` (formatage seul).
+- **Lecture seule** : sources décompilées par RFG (`build/rfg/minecraft-src`, généré, hors dépôt), journaux de l'instance Prism, `git status`, `git diff`.
+- **Hors périmètre** : aucune correction de l'IA, aucun commit, aucun push, aucune modification du jar installé ni du pack GTNH.
+
+## A. Informations générales
+
+| Élément | Valeur |
+|---|---|
+| Date / heure | 2026-11-29, clôture à 16:40 (horodatage du terminal) |
+| Objectif | Clore la vérification Phase 1 dans le pack réel, remettre le code au format GTNH, expliquer le mouvement résiduel du compagnon |
+| Branche Git | `feat/phase1-entity-lang`, HEAD `0077023` |
+| État Git avant | 7 fichiers Java modifiés par Spotless (non committés) ; `RAPPORT.md` propre ; aucun staging |
+| État Git après | + `RAPPORT.md` modifié, `reports/INT-20261129-01.md` non suivi ; aucun staging, aucun commit |
+| Autorisation | explicite et bornée : (1) `spotlessApply`, `spotlessCheck`, `build` complet, sans commit ni modification du jar installé ; (2) consigner le test GTNH et l'explication de l'ancienne IA, archiver `INT-20261129-01`, montrer le diff sans committer |
+| Environnement | Temurin 1.8.0_512 (jeu), Gradle 9.7.1, Forge 10.13.4.1614, GTNH 2.9.2, Prism Launcher (Windows) |
+
+## B. Résumé des travaux
+
+1. **Formatage** : `spotlessApply` corrige les 7 fichiers signalés ; `spotlessCheck` passe (exit 0) ; `build` complet passe (exit 0, 51 s, 24 tâches). Aucune sémantique modifiée : le jar reconstruit est bit-à-bit identique au jar installé (`sha256 30aedf67…aaf64595f`), grâce au build reproductible de GTNHGradle.
+2. **Test GTNH 2.9.2** (rapport utilisateur) : 324 mods, jar `0077023` chargé, WAILA affiche le nom traduit du compagnon, `/miyabi` et `/miyabi despawn` fonctionnent, mod visible dans l'onglet Mods, aucun crash.
+3. **Mouvement résiduel** : contrairement à l'affirmation antérieure « pas d'IA », `EntityCompanion` exécute l'**ancienne IA** de `EntityCreature` (`updateEntityActionState`), car `isAIEnabled()` renvoie `false` ; les `tasks` vides ne sont jamais consultées. Trois causes documentées : errance de l'ancienne IA, physique vanilla (gravité, eau), poussée par les entités.
+4. **Aucune correction appliquée** : trois options (A, B, C) sont proposées ; l'utilisateur n'a pas encore tranché.
+5. **Archivage** : `INT-20261129-01` déplacée vers `reports/INT-20261129-01.md`, sans réécriture (`cmp` identique).
+
+## C. Modifications du code
+
+| Chemin | Nature | Portée |
+|---|---|---|
+| `CommonProxy.java` | formaté | appel long coupé, Javadoc |
+| `client/model/ModelCompanion.java` | formaté | Javadoc, retours à la ligne |
+| `client/render/RenderCompanion.java` | formaté | imports, Javadoc, alignement |
+| `command/CommandMiyabi.java` | formaté | retours à la ligne, alignement |
+| `entity/EntityCompanion.java` | formaté | Javadoc, blanks, alignement |
+| `item/ItemKeepsake.java` | formaté | imports, retours à la ligne |
+| `util/CompanionSpawn.java` | formaté | retours à la ligne, alignement |
+| `RAPPORT.md` | modifié | index, présente entrée, retrait de l'entrée archivée |
+| `reports/INT-20261129-01.md` | créé | archive verbatim de l'entrée déplacée |
+
+Différentiel du formatage : **+120 / −70 lignes**. Aucune instruction, signature, valeur, constante ou ressource modifiée. Preuve : hash du jar identique avant et après (section E).
+
+## D. Architecture et sécurité
+
+| Domaine | Conséquence |
+|---|---|
+| Frontière client / serveur | Inchangée : `EntityCompanion` reste dans le code commun, aucune classe `...client` importée. |
+| Autorité serveur | L'ancienne IA s'exécute **côté serveur** : `isClientWorld()` renvoie `!worldObj.isRemote` (`EntityLivingBase.java:2224`), donc `true` sur le serveur ; le client ne reçoit que les positions. Le mouvement observé est donc décidé par le serveur, pas par le rendu. |
+| Physique | Gravité, collisions et poussée par les entités sont vanilla ; aucune donnée client n'est utilisée. |
+| Réseau | Aucun paquet ajouté, aucun service externe. `DataWatcher` 12/13 inchangé. |
+| Persistance | Aucun changement NBT. Risque distinct, non traité : `canDespawn()` n'est pas redéfini, donc un despawn naturel au-delà de 128 blocs reste possible **[HYPOTHÈSE]**. |
+| Dérogations | Aucune : pas de classe client côté serveur, pas de confiance aux données client, pas de nouvelle dépendance. |
+
+**Preuves source de l'ancienne IA** (sources RFG décompilées, non versionnées) :
+
+| Fait | Référence |
+|---|---|
+| `isAIEnabled()` renvoie `false` | `EntityLivingBase.java:1725`, `EntityLiving.java:538` |
+| La branche serveur appelle alors `updateEntityActionState()` | `EntityLivingBase.java:1978-1994`, appel `:1989` |
+| `EntityCreature` redéfinit cette méthode (errance, chemin, attaque) | `EntityCreature.java:47` |
+| Destination aléatoire ±6 blocs, marche via `moveForward` | `EntityCreature.java:94`, `:134`, `:204+` |
+| Saut si montée ou blocage horizontal | `EntityCreature.java:159-161`, `:172` |
+| 80 % de chance de `isJumping` dans l'eau pendant un chemin | `EntityCreature.java:175-177` |
+| En eau : `motionY += 0.04` si `isJumping` | `EntityLivingBase.java:2004` |
+| En eau : `motionY = 0.3` si bloqué horizontalement | `EntityLivingBase.java:1592-1595` |
+| Gravité terrestre `motionY -= 0.08`, friction ×0,91 | `EntityLivingBase.java:1700` |
+| Poussée par les entités (0,05) | `EntityLivingBase.java:2029`, `Entity.java:1346` |
+
+## E. Tests et vérifications
+
+| # | Commande / observation | Résultat | Ce que cela démontre | Ce que cela ne démontre pas |
+|---|---|---|---|---|
+| 1 | `./gradlew spotlessApply --console=plain` | `BUILD SUCCESSFUL in 15s`, exit 0 ; 7 fichiers, +120 / −70 | Les violations sont corrigées | Leur innocuité fonctionnelle |
+| 2 | `./gradlew spotlessCheck --console=plain` | `BUILD SUCCESSFUL in 12s`, exit 0 | Le formateur GTNH accepte les 7 fichiers | Le comportement en jeu |
+| 3 | `./gradlew build --console=plain` | `BUILD SUCCESSFUL in 51s`, exit 0, 24 tâches | Compilation, ressources, `check` et `reobfJar` passent | Le gameplay |
+| 4 | `sha256sum` du jar reconstruit et du jar installé | identiques : `30aedf67…aaf64595f` | Aucun changement de bytecode ; le jar testé est exactement celui produit | Le rendu visuel |
+| 5 | `javap` / inspection du jar | `major version: 52` ; `mcmod.info`, `pack.mcmeta`, 2 `.lang`, 2 `.png` présents | Cible Java 8 et ressources intactes | — |
+| 6 | Lecture des journaux Prism (session précédente) | 324 mods, jar `0077023` identifié, aucun crash-report | Le mod se charge dans GTNH 2.9.2 | Le jeu effectif |
+| 7 | Test en jeu (rapport utilisateur) | WAILA affiche le nom traduit du compagnon ; `/miyabi` et `despawn` fonctionnent ; onglet Mods présent | Le nom traduit, les commandes et le chargement fonctionnent dans le pack | Non observé par l'agent ; `/miyabi spawn <joueur>` non testé |
+| 8 | Lecture des sources RFG (`EntityLivingBase`, `EntityCreature`, `EntityLiving`, `Entity`) | Comportement de l'ancienne IA et de la physique relevé | L'explication du mouvement est fondée sur le code 1.7.10 | Le comportement dans GTNH avec 324 mods |
+
+`spotlessApply` n'a modifié aucun autre fichier (`git status` : 7 `M` Java, puis `RAPPORT.md`).
+
+## F. Problèmes et limites
+
+- **Test GTNH non observé par l'agent** : le compte rendu utilisateur fait foi ; les journaux de la session de test finale n'ont pas été relus après les manipulations.
+- **Mouvement résiduel non corrigé** : l'ancienne IA erre encore, et les sauts dans l'eau restent possibles ; aucune option A/B/C n'a été appliquée.
+- **`isJumping` persistant** : il n'est remis à `false` que dans la branche « suivi de chemin » ; un état vrai peut survivre et provoquer des sauts hors de l'eau. Comportement vanilla, non testé spécifiquement.
+- **Despawn naturel** : `canDespawn()` n'est pas redéfini ; un compagnon peut disparaître au-delà de 128 blocs **[HYPOTHÈSE]**, non vérifié.
+- **`/miyabi spawn <joueur>`** reste non testé (aucun second joueur).
+- **Formatage non committé** : 7 fichiers Java modifiés dans l'arbre, en attente d'autorisation.
+- **Synchronisation distante [INCONNU]** : aucun `fetch` exécuté ; dernier push connu `0077023`.
+
+## G. Git
+
+| | Avant | Après |
+|---|---|---|
+| Branche | `feat/phase1-entity-lang` | inchangée |
+| HEAD | `0077023` | `0077023` |
+| Fichiers suivis modifiés | 7 Java (Spotless) | 7 Java + `RAPPORT.md` |
+| Non suivis | aucun | `reports/INT-20261129-01.md` |
+| Staging | vide | vide |
+
+- Commits : **aucun**. Push, pull, fetch, merge, rebase, changement de branche : **aucun**.
+- `origin/feat/phase1-entity-lang` : **[INCONNU]** sans `fetch` ; dernier push connu `0077023`.
+
+## H. Revue externe (Cline)
+
+**Statut : en attente.** Points à vérifier en priorité :
+
+1. Pour neutraliser l'ancienne IA, l'option A (`isAIEnabled()` → `true`, donc nouvelle IA avec zéro objectif) est-elle préférable à B (`isMovementCeased()` → `true`) ou C (`updateEntityActionState()` vide) ?
+2. Faut-il redéfinir `canDespawn()` → `false` dès la Phase 1 pour éviter la disparition au-delà de 128 blocs, ou réserver ce point à la Phase 2 (profil persistant) ?
+3. Le saut automatique en eau (`motionY = 0.3`, `EntityLivingBase.java:1592`) doit-il être accepté comme comportement vanilla, ou neutralisé dans un compagnon ?
+4. Le formatage Spotless doit-il être committé séparément du prochain changement fonctionnel, pour ne pas polluer la revue ?
+5. Le test GTNH 2.9.2 (utilisateur) suffit-il à clore la Phase 1, sachant que `/miyabi spawn <joueur>` reste non testé ?
+
+### Addendum A1 — 2026-11-29, ~16:50 — Option A appliquée, commit, push et fusion
+
+**Décision utilisateur.** Appliquer l'option A, puis créer un commit, pousser et fusionner dans `master`. Cette décision tranche les questions 1 et 2 de la section H : la nouvelle IA est activée avec zéro objectif, et le despawn naturel est neutralisé.
+
+**Modification.** `EntityCompanion` redéfinit deux méthodes protégées :
+
+| Méthode | Valeur | Effet |
+|---|---|---|
+| `isAIEnabled()` | `true` | Le moteur appelle `EntityLiving.updateAITasks()` (liste `tasks` vide) au lieu de `EntityCreature.updateEntityActionState()` : plus d'errance, de chemin ni de saut d'ancienne IA. |
+| `canDespawn()` | `false` | `updateAITasks()` appelle `despawnEntity()` à chaque tick ; le compagnon ne disparaît plus au-delà de 128 blocs. |
+
+Aucun autre fichier Java modifié par cette étape. La physique vanilla (gravité, collisions, poussée par les entités) reste active ; le saut automatique en eau (`motionY = 0.3`, `EntityLivingBase.java:1592`) subsiste.
+
+**Vérification.** `./gradlew spotlessCheck build --console=plain` → `BUILD SUCCESSFUL in 1m 7s`, exit 0, 24 tâches. Jar de travail `miyabicompanions-0077023-feat-phase1-entity-lang+0077023547-dirty.jar` : 19 348 octets, `sha256 2f1e2267…d87fc694`, `major 52` ; `javap` confirme `isAIEnabled()` et `canDespawn()`. Ce que cela ne prouve pas : l'absence d'errance en jeu et le comportement dans GTNH, qui restent à tester avec le nouveau jar.
+
+**Git.** Un commit unique contient le formatage des 7 fichiers, l'entrée `INT-20261129-07`, cet addendum et l'archive `reports/INT-20261129-01.md`. Il est poussé sur `feat/phase1-entity-lang`, puis la branche est fusionnée dans `master` (aligné au préalable sur `origin/master` = `ed8d3ae`) et `master` est poussé. Le hash du commit est consigné dans le compte rendu de session, faute de pouvoir figurer dans l'entrée qu'il contient.
 
 ---
 
@@ -593,102 +732,3 @@ Messages non bloquants relevés : `Can't keep up! Running 4799ms behind` (géné
 3. La redéfinition de `preInit` dans `ClientProxy` respecte-t-elle l'ordre `super` puis enregistrement, sans dupliquer la configuration ?
 4. L'archivage de `INT-20261128-00` est-il conforme à la règle de rétention (entrée déplacée sans réécriture) ?
 5. Le modèle placeholder est-il suffisamment isolé pour être remplacé par un modèle personnalisé sans toucher au rendu ?
-
----
-
-# INT-20261129-01 — Reprise après passation : audit, corrections de l'entité et de l'enregistrement
-
-## Périmètre de revue
-
-- **Fichiers modifiés** : `src/main/java/com/miyabi/companions/entity/EntityCompanion.java` (créé par un agent précédent, puis réécrit), `src/main/java/com/miyabi/companions/CommonProxy.java` (bloc d'enregistrement réécrit), `RAPPORT.md` (index + présente entrée).
-- **Actions en lecture seule** : sources MCP patchées locales (`build/rfg/mcp_patched_minecraft-sources.jar`), fichiers Gradle, `git status`, `git diff`.
-- **Hors périmètre, volontairement** : aucun rendu, aucune texture, aucune commande en jeu, aucun lancement de client ou de serveur, aucune opération Git.
-
-## A. Informations générales
-
-| Élément | Valeur |
-|---|---|
-| Date / heure | 2026-11-29, de ~02:00 à ~02:40 (horodatage des compilations, non instrumenté) |
-| Objectif | Reprendre le travail interrompu d'un agent précédent : auditer `EntityCompanion` et son enregistrement, corriger les défauts constatés, sans élargir le périmètre |
-| Branche Git | `chore/review-tooling`, HEAD `bdfc589` |
-| État Git avant | `M CommonProxy.java`, `D src/main/resources/LICENSE`, `?? entity/`, `?? RAPPORT.md`, `?? AGENTS.md`, `?? .clinerules/`, `?? .coderabbit.yaml`, `?? runserver.out`, `?? runserver.err` ; aucun staging |
-| État Git après | Identique, à l'exception du contenu de `entity/EntityCompanion.java`, de `CommonProxy.java` et de `RAPPORT.md` |
-| Autorisation | Explicite et bornée, lot par lot : audit seul, puis `EntityCompanion.java`, puis `CommonProxy.java` |
-
-## B. Résumé des travaux
-
-1. **Audit du code hérité.** Deux fichiers ont été examinés puis confrontés aux sources MCP 1.7.10 : `EntityCompanion.java` et l'enregistrement dans `CommonProxy.preInit`.
-2. **Défaut bloquant constaté** : `EntityCompanion.entityInit()` ne rappelait pas `super.entityInit()`. Une redéfinition Java remplace la méthode parente ; les indices `DataWatcher` 6 à 11 (santé, potions, nom, label) n'étaient donc jamais enregistrés. Le constructeur d'`EntityLivingBase` appelle `setHealth(getMaxHealth())` → `updateObject(6, …)` → `NullPointerException` sur un `WatchableObject` absent : **l'entité ne pouvait pas être instanciée**, malgré une compilation réussie.
-3. **Autres défauts corrigés** :
-   - `poseId` jamais restauré ni relu depuis le `DataWatcher` (valeur toujours 0 côté client) ;
-   - `profileUuid` écrasé par `UUID(0,0)` quand les clés NBT manquaient (identité partagée entre entités) ;
-   - `readSpawnData` levait `IllegalArgumentException`, que `EntitySpawnHandler` relaie via `Throwables.propagate` (échec du canal Netty) ;
-   - `getName()` n'était relié à aucun mécanisme d'affichage Minecraft ;
-   - la variante n'était pas synchronisée.
-4. **Corrections appliquées** : `super.entityInit()` + indices 12 (variante) et 13 (pose) ; getters lisant le `DataWatcher` ; pose non persistée (état de présentation dérivé) ; lecture NBT défensive via `readUuid(...)` (type vérifié, UUID nul rejeté, UUID aléatoire conservé) ; format de spawn fixe de 32 octets (deux UUID) ; rejet sans exception avec `setDead()` et compteur consultable ; nom recopié dans le nom vanilla via `setCustomNameTag` redéfini, avec `sanitizeName` (null → `""`, plafond 64, paires de surrogats préservées).
-5. **Enregistrement Forge** : nom `"MiyabiCompanion"` (soit `/summon miyabicompanions.MiyabiCompanion`), récupération unique du conteneur, garde unique, paramètres 80 / 3 / true inchangés, commentaire sur `findGlobalUniqueEntityId()` (non réservant) et sur l'exécution bilatérale via `ClientProxy`.
-
-## C. Modifications du code
-
-| Chemin | Nature | Comportement | Interactions |
-|---|---|---|---|
-| `entity/EntityCompanion.java` | réécrit (331 lignes) | Identité UUID défensive, variante et pose synchronisées, spawn 32 octets, rejet sans exception, nom vanilla | Aucun import client ; dépend de `MiyabiCompanions` pour le logger |
-| `CommonProxy.java` | bloc d'enregistrement réécrit | Nom `MiyabiCompanion`, conteneur récupéré une fois, commentaires de portée | `ClientProxy` hérite de `preInit` ; aucune signature modifiée |
-| `RAPPORT.md` | index + présente entrée | Traçabilité | Entrées antérieures inchangées |
-
-## D. Architecture et sécurité
-
-| Domaine | Conséquence |
-|---|---|
-| Autorité serveur / client | L'entité reste une projection ; le profil durable arrive en Phase 2. Aucune décision de gameplay côté client. |
-| Frontières de modules | `EntityCompanion` n'importe ni `...client`, ni `...data/sim/network`. |
-| Synchronisation | `DataWatcher` indices 12 et 13 uniquement ; aucun chevauchement avec 6-11 (vanilla). |
-| Données non fiables | `readSpawnData` traite un flux serveur→client : contrôle de taille avant toute lecture, aucune allocation guidée par une valeur lue, aucune exception, entité marquée morte si le profil est invalide. |
-| Persistance | NBT : UUID validés, nom et variante ; pose volontairement non persistée (état dérivé). |
-| Performance | Aucun code par tick ajouté ; `setPoseId`/`setVariant` n'émettent un paquet que si la valeur change (`DataWatcher.updateObject`). |
-
-## E. Tests et vérifications
-
-| # | Commande | Résultat | Ce que cela démontre | Ce que cela ne démontre pas |
-|---|---|---|---|---|
-| 1 | Lecture des sources MCP (`Entity`, `EntityLivingBase`, `EntityLiving`, `DataWatcher`, `EntityRegistry`, `FMLMessage`, `EntitySpawnHandler`, `ItemNameTag`) | Signatures et comportements relevés | Les API existent avec ces signatures en 1.7.10 | Le comportement en jeu |
-| 2 | `./gradlew compileJava` (après lot A) | `BUILD SUCCESSFUL in 20s`, exit 0, aucun avertissement `javac` | Le code compile | Qu'il s'exécute |
-| 3 | `javap -v` sur la classe compilée | `major version: 52` | Cible Java 8 respectée | — |
-| 4 | `./gradlew compileJava` (après correction du nom) | `BUILD SUCCESSFUL`, exit 0 | Le code compile | — |
-| 5 | `./gradlew compileJava` (après lot B) | `BUILD SUCCESSFUL in 7s`, exit 0 | Le code compile | L'enregistrement réel dans Forge |
-| 6 | `git status --short`, `git diff --stat` | Seuls les fichiers attendus | Périmètre respecté | — |
-
-Aucun lancement de Minecraft, aucun serveur, aucun monde, aucune acceptation d'EULA.
-
-## F. Problèmes et limites
-
-- **Aucun test en jeu** : spawn, `/summon`, gravité, `/kill`, rechargement de chunk, aller-retour NBT restent **NON VÉRIFIÉS**.
-- **`spotlessCheck` non exécuté** : la mise en forme peut différer du formateur GTNH (ordre des imports notamment).
-- **NBT déjà divergents** : un NBT où `MiyabiName` diffère de `CustomName` serait résolu en faveur de `MiyabiName`. Aucun monde ne contient cette entité.
-- **Aucun chemin de spawn** : ni objet d'invocation, ni commande, ni rendu enregistré à ce stade.
-- **Incident hérité** : un `runServer` avait été lancé par l'agent précédent (2026-11-29 00:23) ; il s'est arrêté sur l'invite EULA (`EULA not accepted!`). Aucun `eula.txt`, aucun monde créé. Les journaux `runserver.out` / `runserver.err` restent à la racine et ne sont couverts par aucune règle de `.gitignore`.
-- **Addendum `INT-04`** (archivage du plan technique) : approuvé mais **non rédigé** à ce stade.
-- **Texte de texture absent** : le rendu prévu référencera `assets/miyabicompanions/textures/entity/companion.png`, fichier qui reste à créer.
-
-## G. Git
-
-| | Avant | Après |
-|---|---|---|
-| Branche | `chore/review-tooling` | inchangée |
-| HEAD | `bdfc589` | `bdfc589` |
-| Fichiers suivis modifiés | `CommonProxy.java` (hérité), `LICENSE` supprimé (hérité) | identiques |
-| Non suivis | `entity/`, `RAPPORT.md`, `AGENTS.md`, `.clinerules/`, `.coderabbit.yaml`, `runserver.*` | identiques |
-| Staging | vide | vide |
-
-- Commits : **aucun**. Push / pull / fetch / merge / rebase / changement de branche : **aucun**.
-- Synchronisation distante : **[INCONNU]**.
-
-## H. Revue externe (Cline)
-
-**Statut : en attente.** Points à vérifier en priorité :
-
-1. La correction `super.entityInit()` et l'usage des indices 12/13 sont-ils suffisants, compte tenu de la chaîne `Entity → EntityLivingBase → EntityLiving → EntityCreature` ?
-2. Le choix de ne pas persister la pose (état dérivé) est-il cohérent avec la Phase 2 (persistance de l'intention plutôt que de l'apparence) ?
-3. Le rejet par `setDead()` (l'entité reste un tick dans `loadedEntityList`) est-il acceptable, et la fenêtre d'une image après ajout d'un renderer doit-elle être documentée comme limite ?
-4. Le format de spawn à 32 octets et la disparition de la sérialisation manuelle du nom sont-ils conformes au contrat de `IEntityAdditionalSpawnData` ?
-5. `findGlobalUniqueEntityId()` conservé sans réservation : le commentaire ajouté suffit-il avant l'arrivée d'un second type d'entité ?
