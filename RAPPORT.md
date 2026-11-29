@@ -20,12 +20,150 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
+| `INT-20261129-08` | 2026-11-29 17:00 → 17:29 | Validation GTNH du jar `f78ad5d` : IA neutralisée, persistance inter-chunks, absence de doublon, smoke test `runServer` vert ; archivage de `INT-20261129-02` | en attente |
 | `INT-20261129-07` | 2026-11-29 16:40 | Test GTNH 2.9.2 réussi, formatage Spotless des 7 fichiers et clarification de l'ancienne IA ; archivage de `INT-20261129-01` | en attente |
 | `INT-20261129-06` | 2026-11-29 15:18 → 15:27 | Premier `runServer` : chargement du mod côté serveur, EULA acceptée ; archivage de `INT-20261128-04` | en attente |
 | `INT-20261129-05` | 2026-11-29 | `pack.mcmeta` et nom d'entité traduit (`en_US` / `fr_FR`) ; archivage de `INT-20261128-03` | en attente |
 | `INT-20261129-04` | 2026-11-29 03:30 → 04:10 | Hitbox alignée sur le modèle, objet « Miyabi Keepsake », commande `/miyabi spawn` avec complétion ; archivage de `INT-20261128-02` | en attente |
 | `INT-20261129-03` | 2026-11-29 02:47 → 03:25 | Test A en client de développement : chargement, rendu, spawn par `/summon`, nametag persistant ; `WARN` de premier spawn passé en `DEBUG` ; archivage de `INT-20261128-01` | en attente |
-| `INT-20261129-02` | 2026-11-29 02:45 → 03:10 | Modèle, rendu et texture placeholder du compagnon ; archivage de `INT-20261128-00` | en attente |
+
+---
+
+# INT-20261129-08 — Validation GTNH du jar `f78ad5d` : IA neutralisée et persistance inter-chunks
+
+## Périmètre de revue
+
+- **Objet** : consigner le test utilisateur du jar `f78ad5d` dans GTNH 2.9.2 — absence d'errance, cycle déchargement/rechargement de chunk, absence de doublon, persistance du compagnon — et mettre à jour l'état d'avancement de la Phase 1.
+- **Fichiers modifiés** : `RAPPORT.md` (index, présente entrée, retrait de `INT-20261129-02`) ; `reports/INT-20261129-02.md` (archive par déplacement, texte inchangé) ; `CURRENT_STATE.md` (créé).
+- **Lecture seule** : `…/GT New Horizons 2.9.2/.minecraft/mods`, `logs/latest.log`, `logs/fml-client-latest.log`, `build/libs/miyabicompanions-f78ad5d.jar`, `git status`, `git log`.
+- **Hors périmètre** : aucun fichier Java ou ressource, aucune reconstruction de jar, aucun lancement de client ou de serveur par l'agent, aucune modification du pack GTNH, aucun commit ni push.
+- **Point d'attention** : le comportement visuel est rapporté par l'utilisateur ; l'agent n'a pas observé l'écran. Les journaux confirment le chargement du bon jar et l'absence d'erreur du mod, pas l'immobilité ni la persistance.
+
+## A. Informations générales
+
+| Élément | Valeur |
+|---|---|
+| Date / heure | 2026-11-29, session de 17:00:57 à ~17:18 (horodatages des journaux Prism) |
+| Objectif | Valider en jeu l'option A et le comportement de persistance de base du compagnon dans GTNH 2.9.2 |
+| Branche Git | `feat/phase1-entity-lang`, HEAD `f78ad5d` |
+| État Git avant | arbre propre, aucun staging |
+| État Git après | `RAPPORT.md` modifié, `reports/INT-20261129-02.md` et `CURRENT_STATE.md` non suivis ; aucun staging, aucun commit |
+| Autorisation | explicite et bornée : consigner le test validé, mettre à jour l'état d'avancement et le rapport ; aucune modification de code |
+| Environnement | GTNH 2.9.2, Java 8 (`1.8.0_512` dans les traces), Forge 10.13.4.1614, 324 mods, Prism Launcher (Windows) |
+| Instance | `C:\Users\Ulrich\AppData\Roaming\PrismLauncher\instances\GT New Horizons 2.9.2` |
+
+## B. Résumé des travaux
+
+1. **Test utilisateur** : avec le jar `miyabicompanions-f78ad5d.jar`, le compagnon ne bouge plus ; le déchargement puis le rechargement du chunk le conservent ; aucun doublon n'a été observé ; le compagnon reste présent. L'utilisateur déclare le test validé.
+2. **Jar réellement chargé** : `fml-client-latest.log` identifie `miyabicompanions-f78ad5d.jar` (l. 452, 8588, 9614-9615, 11684, 17186) et la session cliente liste `miyabicompanions@f78ad5d` parmi les 324 mods (l. 44993). Un seul jar Miyabi est présent dans `mods/`, et il est bit-à-bit identique au jar construit (`cmp` et SHA-256, section E).
+3. **Avertissement FML** : le monde a été sauvegardé avec `miyabicompanions` version `0077023` et rechargé avec `f78ad5d` ; FML affiche « things may not work well » (`fml-client-latest.log`, l. 40113). Aucun crash ni exception du mod n'accompagne cet avertissement. Le monde n'a donc pas été recréé pour ce test.
+4. **Commandes `/miyabi despawn`** : trois exécutions ont répondu `0 compagnon(s) retiré(s)` (rayons 16, 16 et 128 ; `latest.log`, l. 10829, 10832-10833). Les journaux ne permettent pas de localiser le compagnon à ces instants ; ce résultat n'est ni une preuve d'échec ni une preuve de réussite. Il est compatible avec un compagnon hors du rayon ou dans un chunk non chargé.
+5. **État de la Phase 1** : les critères côté client sont couverts par ce test et par les tests antérieurs. Le smoke test `runServer` n'a pas été refait sur `f78ad5d`, et `/miyabi spawn <joueur>` reste non testé ; la validation à deux joueurs est reportée à la phase réseau par `ROADMAP.md`.
+6. **Aucune modification de code** : cette intervention ne change que la documentation.
+7. **État actuel** : création de `CURRENT_STATE.md`, synthèse datée des phases, des acquis, des limites et de la prochaine étape. `ROADMAP.md` reste la référence des critères ; `RAPPORT.md` reste l'historique.
+
+## C. Modifications du code
+
+Aucun fichier Java, Gradle ou ressource modifié.
+
+| Chemin | Nature | Portée |
+|---|---|---|
+| `RAPPORT.md` | modifié | Index, présente entrée, retrait de l'entrée archivée |
+| `reports/INT-20261129-02.md` | créé | Archive verbatim de `INT-20261129-02` (89 lignes), texte inchangé |
+| `CURRENT_STATE.md` | créé | Instantané daté de l'avancement, des preuves et des limites ; aucune donnée de jeu |
+
+## D. Architecture et sécurité
+
+| Domaine | Conséquence |
+|---|---|
+| Frontière client / serveur | Inchangée : l'option A reste dans `EntityCompanion`, classe commune ; aucune classe `...client` importée. |
+| Autorité serveur | `isAIEnabled()` renvoie `true` : le moteur exécute `updateAITasks()` sur la liste vide, au lieu de l'ancienne errance de `EntityCreature`. `canDespawn()` renvoie `false` : plus de disparition naturelle au-delà de 128 blocs. Le client ne reçoit que la position. |
+| Persistance | Le test valide le mécanisme vanilla de sauvegarde/rechargement des entités dans les chunks. Il ne valide pas le futur modèle « profil + entité projection » de la Phase 2 : aucun UUID de profil, aucune réconciliation, aucun protocole de revendication. |
+| Doublons | Aucun doublon observé dans ce scénario. La garantie formelle « un profil, une entité vivante » reste à implémenter en Phase 2. |
+| Réseau | Aucun paquet ajouté, aucun service externe, aucun changement de `DataWatcher`. |
+| Sécurité | Aucune donnée client utilisée pour décider du comportement ; aucune nouvelle surface d'attaque. |
+| Compatibilité | Le chargement d'un monde créé avec `0077023` fonctionne, avec l'avertissement de version FML ; aucun changement de schéma NBT n'a été introduit par l'option A. |
+
+## E. Tests et vérifications
+
+| # | Commande / observation | Résultat | Ce que cela démontre | Ce que cela ne démontre pas |
+|---|---|---|---|---|
+| 1 | `sha256sum` du jar construit et du jar installé ; `cmp` | identiques : `8facba39…aa08f987`, 19 236 octets | Le jar testé est exactement le jar `f78ad5d` produit par le build | Le comportement en jeu |
+| 2 | `ls mods/ \| grep -i miyabi` | un seul fichier : `miyabicompanions-f78ad5d.jar` | Aucun ancien jar concurrent | — |
+| 3 | `fml-client-latest.log` l. 11684 et 17186 | `miyabicompanions (Miyabi Companions:f78ad5d)` | FML a chargé la bonne version | Le rendu et les entités |
+| 4 | `fml-client-latest.log` l. 44993 | `miyabicompanions@f78ad5d` parmi 324 mods | Le mod est présent dans la session GTNH complète | Le gameplay |
+| 5 | Traces Java dans `latest.log` | `1.8.0_512` | La session tourne sous Java 8 | La version exacte du bytecode (vérifiée antérieurement : major 52) |
+| 6 | `latest.log` l. 10763-10836 | monde « New World » chargé, joueur `Dreeper160` connecté, téléportations à z=-1005 puis z=-1205, sauvegarde des chunks à 17:16:14 | La session a bien exécuté un cycle de jeu et sauvegardé le monde | L'observation visuelle du compagnon |
+| 7 | Test utilisateur | plus d'errance ; le compagnon survit au déchargement/rechargement du chunk ; aucun doublon ; il reste présent | Le comportement attendu de l'option A et la persistance de base | Une mesure instrumentée, un test serveur dédié, un test à deux joueurs |
+| 8 | `latest.log` / `fml-client-latest.log` | aucun crash-report ; aucune exception `com.miyabi` | Le mod n'a pas levé d'erreur pendant la session | L'absence de bug logique silencieux |
+| 9 | `latest.log` l. 10829, 10832-10833 | `0 compagnon(s) retiré(s)` pour 16, 16 et 128 | La commande répond et son filtre de rayon s'exécute | La position du compagnon ou un défaut de `despawn` |
+| 10 | `git status --short` | `M RAPPORT.md`, `?? reports/INT-20261129-02.md`, `?? CURRENT_STATE.md` | Le périmètre documentaire est respecté | — |
+
+Avertissements non liés au mod : textures `betterloadingscreen` manquantes et `Invalid sounds.json` (GTNH), répétés au chargement. Aucun ne cite `miyabi` ni `com.miyabi`.
+
+## F. Problèmes et limites
+
+- **Test non observé par l'agent** : l'immobilité, l'absence de doublon et la persistance reposent sur le compte rendu utilisateur ; aucune capture ni vidéo n'a été produite.
+- **Serveur dédié non retesté sur `f78ad5d`** : le dernier `runServer` réussi concerne `0077023`. Le code modifié est commun et compilé côté serveur ; l'absence de régression n'est pas prouvée par ce test client.
+- **`/miyabi spawn <joueur>` non testé** : aucun second joueur. `ROADMAP.md` reporte la validation à deux joueurs à la phase réseau.
+- **Saut en eau non testé dans cette session** : `motionY = 0.3` reste une limite connue ; l'option A ne le supprime pas.
+- **Monde créé avec `0077023`** : l'avertissement de changement de version FML est attendu, mais le test n'a pas été refait sur un monde neuf.
+- **Persistance vanilla seulement** : pas encore de profil, de revendication, de réconciliation ni de garantie anti-doublon formelle (Phase 2).
+- **Aucune mesure de performance** : non pertinente à ce stade, mais non réalisée.
+- **Rapport et état actuel non committés** : l'entrée, l'archive et `CURRENT_STATE.md` restent dans l'arbre de travail.
+
+## G. Git
+
+| | Avant | Après |
+|---|---|---|
+| Branche | `feat/phase1-entity-lang` | inchangée |
+| HEAD | `f78ad5d` | `f78ad5d` |
+| Fichiers suivis modifiés | aucun | `RAPPORT.md` |
+| Non suivis | aucun | `reports/INT-20261129-02.md`, `CURRENT_STATE.md` |
+| Staging | vide | vide |
+
+- Commits : **aucun**. Push, pull, fetch, merge, rebase, changement de branche : **aucun**.
+- Dernier push connu : `f78ad5d` sur `feat/phase1-entity-lang` et `master` (session précédente). Sans `fetch`, l'état distant actuel reste **[INCONNU]**.
+
+## H. Revue externe (Cline)
+
+**Statut : en attente.** Points à vérifier en priorité :
+
+1. Le test utilisateur suffit-il à considérer la Phase 1 comme validée côté client, ou faut-il exiger une observation instrumentée supplémentaire ?
+2. Faut-il refaire le smoke test `runServer` avec `f78ad5d` avant de déclarer la Phase 1 terminée, sachant que le code modifié est commun mais n'a pas été exécuté côté serveur dédié ?
+3. La persistance vanilla observée (chunk sauvegardé/rechargé, aucun doublon) est-elle une base acceptable pour la Phase 2, ou révèle-t-elle un risque à traiter immédiatement ?
+4. L'avertissement FML « saved with 0077023, now f78ad5d » est-il réellement bénin en l'absence de changement de schéma NBT ?
+5. `/miyabi spawn <joueur>` doit-il être testé avant la clôture de la Phase 1, ou la validation à deux joueurs peut-elle rester reportée à la phase réseau comme le prévoit `ROADMAP.md` ?
+6. Le saut automatique en eau doit-il être neutralisé avant la Phase 2, ou accepté comme comportement vanilla ?
+
+### Addendum A1 — 2026-11-29, 17:26 → 17:29 — Smoke test `runServer` avec `f78ad5d`
+
+**Objet.** Exécuter le smoke test serveur demandé par l'utilisateur avec le code au HEAD `f78ad5d`, puis consigner le résultat. Cet addendum lève la réserve de la section B (point 5) et de la section F sur l'absence de test serveur du code actuel.
+
+**Commande et environnement.** `./gradlew runServer --console=plain` depuis la racine du projet ; serveur de développement `run/server` ; Java `1.8.0_512` (OpenJDK 64-Bit Server VM) ; Forge `10.13.4.1614` ; EULA déjà acceptée avant l'intervention.
+
+**Résultat.**
+
+| Élément | Valeur |
+|---|---|
+| Démarrage | `Done (4,609s)!` (`run/server/logs/latest.log`, l. 15) |
+| Mods chargés | `Forge Mod Loader has successfully loaded 4 mods` (`fml-server-latest.log`, l. 382) |
+| Version du mod | `f78ad5d-feat-phase1-entity-lang+f78ad5df3e-dirty` (`fml-server-latest.log`, l. 287) ; `dirty` correspond aux documents non committés, pas à un changement de code |
+| Initialisation | `I am MiyabiCompanions at version …` (`fml-server-latest.log`, l. 287) |
+| Erreurs de classe | aucun `NoClassDefFoundError`, aucun `ClassNotFoundException`, aucune `Exception in thread` |
+| Crash | aucun fichier dans `run/server/crash-reports/` |
+| Monde | sauvegardé avec `a7abc17`, rechargé avec `f78ad5d…` ; avertissement FML habituel, sans erreur associée (`fml-server-latest.log`, l. 396) |
+| Port | `25565` libre après arrêt (vérifié par `netstat`) |
+
+Avertissements non bloquants : serveur en `online-mode=false` (valeur du template, rappelée par le serveur), et échec de la vérification de version Forge (réponse JSON inattendue), comme lors des runs précédents. Aucun ne concerne `miyabicompanions`.
+
+**Arrêt.** La commande `stop` saisie dans le terminal Gradle n'a pas été transmise au processus Java, comme constaté dans `INT-20261129-06`. Le serveur a été arrêté par terminaison de l'arbre de processus ; la sauvegarde gracieuse n'est donc pas garantie. Le monde `run/server/world` est un monde de test jetable, aucune donnée utilisateur n'est concernée.
+
+**Conclusion.** Le critère serveur de la Phase 1 est couvert : le mod se charge sur un serveur dédié avec le code actuel et aucune classe client n'y est chargée. La Phase 1 peut être considérée comme terminée au sens des critères d'acceptation de `ROADMAP.md` ; `/miyabi spawn <joueur>` reste non testé et la validation à deux joueurs reste reportée à la phase réseau. `CURRENT_STATE.md` est mis à jour en conséquence.
+
+**Ce que cela ne prouve pas.** Aucune commande n'a été exécutée côté serveur, aucun joueur ne s'est connecté, aucune entité n'a été invoquée sur le serveur dédié, et aucun test à deux joueurs ou de performance n'a été réalisé.
+
+**Git.** Les documents (`RAPPORT.md`, `CURRENT_STATE.md`, `reports/INT-20261129-02.md`) sont committés puis poussés sur `feat/phase1-entity-lang` après rédaction de cet addendum ; le hash du commit est consigné dans le compte rendu de session.
 
 ---
 
@@ -640,95 +778,3 @@ Messages non bloquants relevés : `Can't keep up! Running 4799ms behind` (géné
 2. La persistance du nametag observée valide-t-elle réellement `setCustomNameTag` + `readEntityFromNBT`, ou faut-il un test supplémentaire (mort/respawn, changement de dimension) ?
 3. Le passage de `WARN` à `DEBUG` est-il le bon niveau pour un premier spawn ?
 4. Les critères de la Phase 1 restants (`/kill`, chute, rechargement) sont-ils suffisamment couverts par ce test pour être considérés comme validés ?
-
----
-
-# INT-20261129-02 — Modèle, rendu et texture placeholder du compagnon
-
-## Périmètre de revue
-
-- **Fichiers créés** : `client/model/ModelCompanion.java`, `client/render/RenderCompanion.java`, `assets/miyabicompanions/textures/entity/companion.png` (64 × 32), `reports/INT-20261128-00.md` (archivage).
-- **Fichiers modifiés** : `ClientProxy.java` (surcharge `preInit`), `RAPPORT.md` (index, présente entrée, retrait de l'entrée archivée).
-- **Lecture seule** : sources MCP 1.7.10, `git status`, `git diff`, `javap`.
-- **Hors périmètre, volontairement** : `EntityCompanion.java`, `CommonProxy.java`, toute autre classe ; aucun lancement de Minecraft ou de serveur.
-
-## A. Informations générales
-
-| Élément | Valeur |
-|---|---|
-| Date / heure | 2026-11-29, de ~02:45 à ~03:10 |
-| Objectif | Première version visible du compagnon : modèle placeholder, rendu, texture, câblage client |
-| Branche Git | `chore/review-tooling`, HEAD `bdfc589` |
-| État Git avant | `M CommonProxy.java`, `D LICENSE`, `?? entity/`, `?? client/` (deux classes), `?? RAPPORT.md`, `?? AGENTS.md`, `?? .clinerules/`, `?? .coderabbit.yaml`, `?? runserver.*` |
-| État Git après | `M src/main/java/com/miyabi/companions/ClientProxy.java` (suivi, modifié) ; ajout de `?? client/model/`, `?? client/render/`, `?? assets/` et `?? reports/` ; aucun staging |
-| Autorisation | Explicite : texture, `ClientProxy`, rapport et archivage |
-
-## B. Résumé des travaux
-
-1. **Modèle** : `ModelCompanion extends ModelBase`, six `ModelRenderer` (tête, torse, deux bras, deux jambes), proportions chibi conformes à `ARCHITECTURE.md` §7 : 20 unités de haut, tête 8 unités (40 %), pieds à `y = 24` (repère de `RendererLivingEntity`).
-2. **Rendu** : `RenderCompanion extends RenderLiving`, ombre 0,35, échelle 0,75 dans `preRenderCallback` (0,9375 bloc de haut), texture `miyabicompanions:textures/entity/companion.png`, `register()` statique.
-3. **Texture** : PNG 64 × 32 généré par script local, régions UV conformes aux boîtes (`tête 0,0`, `torse 32,0`, `bras 32,10`, `jambe 44,10`), zones inutilisées transparentes.
-4. **Câblage** : `ClientProxy.preInit` appelle `super.preInit(event)` **puis** `RenderCompanion.register()`. Sans le `super`, l'entité ne serait pas enregistrée et le rendu n'aurait rien à associer.
-5. **Archivage** : l'ajout d'une septième entrée impose la règle de rétention ; `INT-20261128-00` a été déplacé **sans modification** dans `reports/INT-20261128-00.md` (117 lignes), puis retiré de `RAPPORT.md` avec sa ligne d'index.
-
-## C. Modifications du code
-
-| Chemin | Nature | Comportement | Interactions |
-|---|---|---|---|
-| `client/model/ModelCompanion.java` | créé | Géométrie et animation de marche | Aucun import commun ; `@SideOnly(CLIENT)` |
-| `client/render/RenderCompanion.java` | créé | Texture, échelle, ombre, enregistrement | Référence `EntityCompanion` (commun) et `ModelCompanion` |
-| `ClientProxy.java` | modifié | `preInit` → `super` puis `register()` | Hérite de `CommonProxy` |
-| `assets/miyabicompanions/textures/entity/companion.png` | créé | Texture 64 × 32 | Référencée par `ResourceLocation` |
-| `RAPPORT.md` / `reports/INT-20261128-00.md` | modifié / créé | Traçabilité et archivage | Entrée archivée inchangée |
-
-## D. Architecture et sécurité
-
-| Domaine | Conséquence |
-|---|---|
-| Frontière client/serveur | `ModelCompanion` et `RenderCompanion` sont `@SideOnly(CLIENT)` et vivent dans `...client` ; aucune classe commune ne les importe. Seul `ClientProxy`, chargé par `@SidedProxy` côté client, les référence. |
-| Serveur dédié | Aucune classe de rendu ne peut être chargée : le proxy serveur est `CommonProxy`, qui n'en dépend pas. |
-| Ressources | La texture est une donnée, pas du code ; un serveur dédié l'ignore. |
-| Performance | Six `ModelRenderer`, aucun `new` dans `render`/`setRotationAngles` ; aucun tick serveur ajouté. |
-| Autorité | Le rendu ne lit que des données déjà décidées côté serveur. |
-
-## E. Tests et vérifications
-
-| # | Commande | Résultat | Ce que cela démontre | Ce que cela ne démontre pas |
-|---|---|---|---|---|
-| 1 | `./gradlew compileJava` | `BUILD SUCCESSFUL`, exit 0 | Le modèle, le rendu et le proxy compilent | Le rendu à l'écran |
-| 2 | `javap -v` sur `ModelCompanion`, `RenderCompanion`, `ClientProxy` | `major version: 52` | Cible Java 8 respectée | — |
-| 3 | `processResources` puis inspection de `build/resources/main/assets/...` | Texture présente dans les ressources compilées | Le chemin d'asset est correct | Le chargement par le moteur de textures |
-| 4 | Script de vérification PNG (signature, IHDR, IDAT, filtres, alpha) | 64 × 32, RGBA 8 bits, zones inutilisées transparentes | Le PNG est valide et conforme au modèle | Le rendu visuel |
-| 5 | `grep` des imports client hors `...client` | Aucun résultat | Séparation client/serveur respectée | — |
-| 6 | `git status --short` | Périmètre attendu | Aucun fichier hors autorisation | — |
-
-## F. Problèmes et limites
-
-- **Aucun rendu observé** : ni lancement, ni capture ; l'échelle et la géométrie sont vérifiées par le calcul, pas à l'écran.
-- **Modèle et texture placeholders** : le modèle est un assemblage de boîtes, la texture un aplat de couleurs. Ils sont destinés à être remplacés par un modèle personnalisé en Phase 9 (`ROADMAP.md`), sans changer le contrat du rendu.
-- **Pas de `passSpecialRender`** : le nom reste affiché par le label vanilla lorsque le joueur vise l'entité, conformément à la décision antérieure (`setAlwaysRenderNameTag(false)`).
-- **`spotlessCheck` non exécuté** : la mise en forme peut différer du formateur GTNH.
-- **Textures par variante** : une seule texture est fournie ; la sélection par variante appartient à une étape ultérieure.
-
-## G. Git
-
-| | Avant | Après |
-|---|---|---|
-| Branche | `chore/review-tooling` | inchangée |
-| HEAD | `bdfc589` | `bdfc589` |
-| Fichiers suivis modifiés | `CommonProxy.java` (hérité), `LICENSE` supprimé (hérité) | + `ClientProxy.java` (modifié) |
-| Non suivis | `entity/`, `client/` (2 classes), `RAPPORT.md`, `AGENTS.md`, `.clinerules/`, `.coderabbit.yaml`, `runserver.*` | ajout de `assets/` et `reports/` |
-| Staging | vide | vide |
-
-- Commits : **aucun**. Push / pull / fetch / merge / rebase / changement de branche : **aucun**.
-- Synchronisation distante : **[INCONNU]**.
-
-## H. Revue externe (Cline)
-
-**Statut : en attente.** Points à vérifier en priorité :
-
-1. Le repère de modèle (pieds à `y = 24`) et l'échelle 0,75 sont-ils corrects pour `RendererLivingEntity` en 1.7.10 ?
-2. Les régions UV de la texture correspondent-elles exactement aux boîtes déclarées (tête 8×8×8, torse 8×6×4, membres 3×6×3) ?
-3. La redéfinition de `preInit` dans `ClientProxy` respecte-t-elle l'ordre `super` puis enregistrement, sans dupliquer la configuration ?
-4. L'archivage de `INT-20261128-00` est-il conforme à la règle de rétention (entrée déplacée sans réécriture) ?
-5. Le modèle placeholder est-il suffisamment isolé pour être remplacé par un modèle personnalisé sans toucher au rendu ?
