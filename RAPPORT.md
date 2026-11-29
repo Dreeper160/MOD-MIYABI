@@ -20,12 +20,115 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
+| `INT-20261129-06` | 2026-11-29 15:18 → 15:27 | Premier `runServer` : chargement du mod côté serveur, EULA acceptée ; archivage de `INT-20261128-04` | en attente |
 | `INT-20261129-05` | 2026-11-29 | `pack.mcmeta` et nom d'entité traduit (`en_US` / `fr_FR`) ; archivage de `INT-20261128-03` | en attente |
 | `INT-20261129-04` | 2026-11-29 03:30 → 04:10 | Hitbox alignée sur le modèle, objet « Miyabi Keepsake », commande `/miyabi spawn` avec complétion ; archivage de `INT-20261128-02` | en attente |
 | `INT-20261129-03` | 2026-11-29 02:47 → 03:25 | Test A en client de développement : chargement, rendu, spawn par `/summon`, nametag persistant ; `WARN` de premier spawn passé en `DEBUG` ; archivage de `INT-20261128-01` | en attente |
 | `INT-20261129-02` | 2026-11-29 02:45 → 03:10 | Modèle, rendu et texture placeholder du compagnon ; archivage de `INT-20261128-00` | en attente |
 | `INT-20261129-01` | 2026-11-29 02:00 → 02:40 | Reprise après passation : audit de l'entité, corrections `EntityCompanion`, nom d'enregistrement et documentation des proxies | en attente |
-| `INT-20261128-04` | 2026-11-28 22:10 → 22:20 | Retrait du `LICENSE` MIT de démonstration et constat des versions de plugins et des JVM | en attente |
+
+---
+
+# INT-20261129-06 — Premier `runServer` : chargement du mod côté serveur
+
+## Périmètre de revue
+
+- **Objet** : accepter l'EULA du serveur de développement et lancer `runServer` pour vérifier que le mod se charge côté serveur dédié, sans classe client.
+- **Fichiers du dépôt** : `RAPPORT.md` (index, présente entrée) et `reports/INT-20261128-04.md` (archivage). Aucun code, aucune ressource.
+- **Créé hors dépôt** : `run/server/eula.txt` (`eula=true`), `run/server/world/` (monde de test), `run/server/logs/`, `run/server/config/`. Le dossier `run/` est ignoré par Git.
+- **Hors périmètre** : aucune modification de `server.properties` (déjà `online-mode=false`), aucun joueur connecté, aucun test avec le pack GTNH 2.9.2, aucun commit ni push.
+- **Point d'attention** : le serveur a été arrêté par terminaison du processus Gradle, pas par la commande `stop`, faute de console interactive.
+
+## A. Informations générales
+
+| Élément | Valeur |
+|---|---|
+| Date / heure | 2026-11-29, de ~15:18 à ~15:27 (horodatage issu des journaux du serveur) |
+| Objectif | Valider le chargement du mod sur un serveur dédié Forge 1.7.10 |
+| Branche Git | `feat/phase1-entity-lang`, HEAD `7959bb6` |
+| État Git avant | arbre propre |
+| État Git après | `RAPPORT.md` modifié, `reports/INT-20261128-04.md` non suivi ; aucun staging, aucun commit |
+| Autorisation | explicite et bornée : acceptation de l'EULA + lancement de `runServer` |
+| Environnement | Temurin 1.8.0_512, Forge 10.13.4.1614, FML 7.99.40.1614, Gradle 9.7.1 |
+
+## B. Résumé des travaux
+
+1. **EULA** : création de `run/server/eula.txt` contenant `eula=true` (format 1.7.10), en lieu et place de l'acceptation qui aurait été demandée au premier démarrage.
+2. **Premier lancement** : `./gradlew runServer --console=plain`. FML identifie le jar `miyabicompanions-7959bb6-dev.jar`, active le mod, charge 4 mods, et le serveur atteint `Done (21,958s)!`.
+3. **Tentative de commandes console** : les lignes saisies (`miyabi`, `summon …`, `miyabi despawn 128`, `stop`, `help`) sont affichées par le terminal mais **ne parviennent pas au serveur** : aucune trace dans les journaux. Gradle ne transmet pas `System.in` au processus Java.
+4. **Arrêt** : terminaison du processus via l'outil d'exécution, faute de console ; aucun crash-report produit.
+5. **Deuxième lancement** avec `--no-daemon` : même résultat (`Done (2,437s)!`), même absence de transmission du clavier ; arrêt identique.
+6. **Consignation** : présente entrée ; archivage de `INT-20261128-04`.
+
+## C. Modifications du code
+
+Aucun fichier Java, Gradle ou ressource modifié.
+
+| Chemin | Nature | Portée |
+|---|---|---|
+| `run/server/eula.txt` | créé, hors dépôt | Acceptation de l'EULA (`eula=true`) |
+| `run/server/world/` | généré, hors dépôt | Monde de test jetable |
+| `RAPPORT.md` | modifié | Index + présente entrée |
+| `reports/INT-20261128-04.md` | créé | Archive déplacée sans réécriture |
+
+## D. Architecture et sécurité
+
+| Domaine | Conséquence |
+|---|---|
+| Séparation client / serveur | Le serveur dédié démarre complètement ; aucun `NoClassDefFoundError` ni `ClassNotFoundException`, donc aucune classe réservée au client n'a été chargée. Preuve indirecte mais forte de la séparation. |
+| Autorité serveur | Aucun paquet, aucune interaction joueur : rien à valider à ce stade. |
+| Persistance et cycle de vie | Aucun test de reconnexion ni de duplication ; entité jamais invoquée en jeu. |
+| Compatibilité | Forge 1.7.10 / FML 7.99.40 démarrent normalement sous Java 8 ; bytecode non modifié. |
+| Sécurité | Serveur en `online-mode=false` (valeur du template), écoute sur `*:25565` ; aucun joueur connecté. Aucun service externe sollicité par le mod. |
+| Réseau sortant | Le serveur a tenté sa vérification de version Forge habituelle : réponse JSON inattendue, erreur non bloquante, sans lien avec le mod. |
+
+## E. Tests et vérifications
+
+| # | Commande / observation | Résultat | Ce que cela démontre | Ce que cela ne démontre pas |
+|---|---|---|---|---|
+| 1 | `run/server/eula.txt` avec `eula=true` | Le serveur démarre sans s'arrêter sur l'EULA | L'acceptation est effective | Rien sur le mod |
+| 2 | `./gradlew runServer --console=plain` (daemon) | `Forge Mod Loader has successfully loaded 4 mods`, `Done (21,958s)!` | Le mod se charge côté serveur dédié | Le gameplay, les commandes, les entités |
+| 3 | `fml-server-latest.log` l. 286-287 | `[miyabicompanions] Hello World`, `I am MiyabiCompanions at version 7959bb6` | `preInit` du mod exécuté sur le serveur | Idem |
+| 4 | `fml-server-latest.log` l. 221-232 | jar identifié, `Enabling mod miyabicompanions`, `Found translations … [en_US, fr_FR]` | `mcmod.info` et les fichiers de langue sont lus depuis le jar | Le rendu du nom d'entité |
+| 5 | `fml-server-latest.log` | aucune `NoClassDefFoundError`, aucun `ClassNotFoundException` | Aucune classe client chargée | La robustesse sur tous les chemins |
+| 6 | `run/server/crash-reports/` | absent | Aucun crash au démarrage | — |
+| 7 | Saisie `help` dans le terminal Gradle | texte affiché côté Gradle, absent du journal | Gradle ne transmet pas `System.in` | — |
+| 8 | `--no-daemon` + `help` | même comportement | Le daemon n'est pas la cause | — |
+
+Avertissements non bloquants observés : `The binary patch set is missing` et `FML appears to be missing any signature data` (environnement de développement), échec de la vérification de version Forge (JSON inattendu).
+
+## F. Problèmes et limites
+
+- **Aucune commande exécutée côté serveur** : `/miyabi`, `/summon` et `/miyabi despawn` restent **non vérifiés** sur serveur dédié.
+- **Arrêt non gracieux** : `stop` n'a pas pu être envoyé ; la sauvegarde du monde de test n'est pas garantie. Monde jetable, aucune donnée utilisateur.
+- **Une seule session** : ni reconnexion, ni changement de dimension, ni duplication.
+- **Pack GTNH non testé** : seul l'environnement de développement a été lancé.
+- **`spotlessCheck` toujours non exécuté**.
+- **Nom d'entité toujours non observé en jeu**.
+
+## G. Git
+
+| | Avant | Après |
+|---|---|---|
+| Branche | `feat/phase1-entity-lang` | inchangée |
+| HEAD | `7959bb6` | `7959bb6` |
+| Fichiers suivis modifiés | aucun | `RAPPORT.md` |
+| Non suivis | aucun | `reports/INT-20261128-04.md` |
+| Staging | vide | vide |
+
+- Commits : **aucun**. Push, merge, rebase, changement de branche : aucun.
+- Synchronisation distante : `origin/feat/phase1-entity-lang` = `7959bb6` au moment de l'intervention (dernier `push` de l'addendum A1).
+
+## H. Revue externe (Cline)
+
+**Statut : en attente.** Points à vérifier en priorité :
+
+1. Le démarrage complet du serveur suffit-il à prouver l'absence de classe client sur serveur dédié, ou faut-il une invocation d'entité pour conclure ?
+2. Comment piloter la console d'un `runServer` RFG (RCON, `standardInput`, tâche dédiée) pour tester `/miyabi` sans client ?
+3. L'arrêt par terminaison du processus est-il acceptable pour ce type de test, ou faut-il documenter une procédure `stop` ?
+4. Faut-il activer `enable-rcon` dans `run/server` uniquement, ou ajouter un script de test hors dépôt ?
+5. Le `online-mode=false` du template doit-il être signalé comme risque de sécurité dans `server.properties` du run de développement ?
+
 
 ---
 
@@ -566,116 +669,3 @@ Aucun lancement de Minecraft, aucun serveur, aucun monde, aucune acceptation d'E
 3. Le rejet par `setDead()` (l'entité reste un tick dans `loadedEntityList`) est-il acceptable, et la fenêtre d'une image après ajout d'un renderer doit-elle être documentée comme limite ?
 4. Le format de spawn à 32 octets et la disparition de la sérialisation manuelle du nom sont-ils conformes au contrat de `IEntityAdditionalSpawnData` ?
 5. `findGlobalUniqueEntityId()` conservé sans réservation : le commentaire ajouté suffit-il avant l'arrivée d'un second type d'entité ?
-
----
-
-# INT-20261128-04 — Retrait du `LICENSE` de démonstration et constat de l'environnement de développement
-
-## Périmètre de revue
-
-- **Fichier supprimé** : `src/main/resources/LICENSE` (fichier MIT de démonstration hérité du template).
-- **Fichier modifié** : `RAPPORT.md` (index + présente entrée).
-- **Actions en lecture seule** : inspection des fichiers Gradle, `.vscode/`, `.java-version`, `gradle/` ; commandes Gradle de diagnostic (`--version`, `buildEnvironment`, `help --info`, `help --debug`, `javaToolchains`, `tasks --all`, `help --task runClient`) ; lecture des sources Forge/Minecraft locales (`build/rfg/mcp_patched_minecraft-sources.jar`).
-- **Hors périmètre, volontairement** : aucun code Java, aucune configuration Gradle, aucun document technique, aucune dépendance, aucune mise à jour de plugin, aucune compilation, aucun lancement de client ou de serveur, aucun test, aucune opération Git.
-
-## A. Informations générales
-
-| Élément | Valeur |
-|---|---|
-| Date / heure | 2026-11-28, de ~22:10 à ~22:20 (horodatage issu des relevés de commandes, non instrumenté) |
-| Objectif | Deux lots autorisés : (0) lever l'ambiguïté du `LICENSE` MIT hérité du template sans choisir de licence ; (1A) constater les versions de plugins réellement résolues et les JVM du projet, sans lancer de run |
-| Branche Git | `chore/review-tooling` |
-| État Git avant | `bdfc589` ; aucun fichier suivi modifié ; quatre éléments non suivis : `.clinerules/`, `.coderabbit.yaml`, `AGENTS.md`, `RAPPORT.md` ; aucun staging |
-| État Git après | Même commit ; un fichier suivi supprimé non stagé : `D src/main/resources/LICENSE` ; mêmes éléments non suivis ; **aucun staging**, aucun commit |
-| Relevés bruts | Non conservés hors de cette entrée (aucun journal de build archivé pendant l'intervention) |
-| Autorisation | Explicite, bornée aux lots 0 et 1A ; lancement de `runClient`/`runServer`, compilation, tests et acceptation d'EULA explicitement **exclus** |
-
-## B. Résumé des travaux
-
-**Lot 0 — `LICENSE`**
-
-1. `git log --follow` sur les deux fichiers : `src/main/resources/LICENSE` et `LICENSE-template` proviennent tous deux du commit `23d692b` (« Phase 1 : import du template officiel GTNH (starter.zip) », 2026-11-28 01:35:09). Ce sont les fichiers de démonstration du template, avec des champs de copyright **non renseignés** (`[year] [fullname]` et `<year> <copyright holders>`).
-2. `unzip -l build/libs/miyabicompanions-bdfc589.jar` : entrée `LICENSE` présente (1 068 o) à la racine de l'archive, aux côtés de `mcmod.info` — le fichier était donc **embarqué dans le jar distribué**.
-3. Recherche de références : `grep -rn -i "license"` sur `build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`, `dependencies.gradle`, `repositories.gradle`, `jitpack.yml`, `.github/` → **aucune référence** à ce fichier. Les deux occurrences trouvées dans `gradle.properties` concernent la licence de JvmDowngrader et une note générique de conformité. Aucun script Gradle ne copie ni n'exige ce fichier : le jar l'inclut par la mécanique standard des ressources.
-4. Aucune référence documentaire ne pointe vers `src/main/resources/LICENSE` ; `ROADMAP.md` (Phase 1), `ARCHITECTURE.md` §10.1 et `TOOLS.md` §7 exigent au contraire l'absence de fichier `LICENSE`. Aucune correction documentaire n'était donc nécessaire.
-5. `src/main/resources/LICENSE` **supprimé** ; `LICENSE-template` **conservé** à la racine ; aucune licence choisie, aucun remplacement, aucun nouveau fichier de licence, aucune métadonnée modifiée (`mcmod.info` intact).
-
-**Lot 1A — environnement de développement**
-
-6. Fichiers Gradle inspectés : `build.gradle.kts` (applique `com.gtnewhorizons.gtnhconvention` sans version), `settings.gradle.kts` (`gtnhsettingsconvention` 2.0.33 + dépôt GTNH Maven), `gradle.properties`, `gradle/gradle-daemon-jvm.properties` (`toolchainVersion=25`), `gradle/wrapper/gradle-wrapper.properties` (Gradle 9.7.1), `.java-version` (25), `.vscode/settings.json` et `.vscode/extensions.json`.
-7. Versions réellement résolues constatées par commandes de diagnostic (voir § E) : GTNHGradle **2.0.33**, RetroFuturaGradle **2.0.5**, `gtnhsettingsconvention` **2.0.33**, Spotless **8.10.2**, foojay-resolver 1.0.0. **Identiques à `TOOLS.md` §6.1 A** ; aucune divergence.
-8. JVM du daemon Gradle constatée : Java **25** (`--version` : launcher JVM Microsoft 25.0.1 ; daemon JVM compatible Java 25 d'après `gradle-daemon-jvm.properties` ; log de tâche : Temurin 25.0.4.1).
-9. JVM de compilation et JVM de `runClient`/`runServer` : **non vérifiées** — cela exigerait une compilation ou un lancement, explicitement interdits. L'incertitude **B.1** de `TOOLS.md` §6.1 **reste ouverte**. Constat indirect seulement : le jar existant est en bytecode major 52.
-10. Gradle signale « Build script update from 2.0.33 to 2.0.34 available ». **Non appliquée** : mise à jour de plugin hors périmètre.
-11. Préparation (analyse seule) d'un plan technique pour `EntityCompanion` : signatures vérifiées dans `build/rfg/mcp_patched_minecraft-sources.jar`. Aucun fichier créé, aucun code écrit.
-
-## C. Modifications du code
-
-Aucun code Java, Gradle ou ressource **ajouté**. Une ressource **supprimée** :
-
-| Chemin | Nature | Sections / lignes | Comportement ajouté ou modifié | Interactions |
-|---|---|---|---|---|
-| `src/main/resources/LICENSE` | supprimé | 21 lignes | Retrait du texte MIT de démonstration embarqué dans le jar ; plus aucune licence implicite annoncée par l'artefact | Aucun script Gradle ne le référençait ; `mcmod.info` inchangé ; le jar déjà construit conserve l'ancienne entrée tant qu'il n'est pas reconstruit |
-| `RAPPORT.md` | modifié | index + présente entrée | Traçabilité de l'intervention | Entrées antérieures strictement inchangées |
-
-## D. Architecture et sécurité
-
-| Domaine | Conséquence |
-|---|---|
-| Autorité serveur / client | **Non concerné** — aucune ligne de code, aucune entité. |
-| Paquets réseau et autorisations | **Non concerné** — aucun paquet, aucun handler. |
-| Persistance et cycle de vie | **Non concerné** — aucun profil, aucune entité, aucun `WorldSavedData`. |
-| Performances et scheduler | **Non concerné** — aucun code par tick. |
-| Compatibilité Forge 1.7.10 / GTNH 2.9.2 / Java 8 | **Non concerné fonctionnellement** ; le périmètre Java/bytecode est inchangé (jar existant en major 52). |
-| Licence du projet | **Toujours non tranchée** — le retrait du fichier de démonstration ne choisit aucune licence et ne publie rien. |
-
-## E. Tests et vérifications
-
-| # | Commande | Environnement | Résultat | Ce que cela démontre | Ce que cela ne démontre pas |
-|---|---|---|---|---|---|
-| 1 | `git log --follow -- src/main/resources/LICENSE LICENSE-template` | Git Bash, dépôt local | Un seul commit pour chacun : `23d692b` (import du template) | L'origine template des deux fichiers | Qu'ils soient conformes à une intention de l'utilisateur |
-| 2 | `unzip -l build/libs/miyabicompanions-bdfc589.jar` | idem | Entrée `LICENSE` (1 068 o) présente | Le fichier était bien embarqué dans le jar | Que le jar soit à jour (il date de 02:10) |
-| 3 | `grep -rn -i license` sur scripts Gradle, `jitpack.yml`, `.github/` | idem | Aucune référence au fichier de ressources | La suppression ne casse aucun build | Qu'aucun outil externe ne l'exige |
-| 4 | `./gradlew --version` | `JAVA_HOME` = JDK 25 (Microsoft 25.0.1), Gradle 9.7.1 | Launcher JVM 25.0.1 ; daemon JVM compatible Java 25 | La version du wrapper et la JVM du daemon | La JVM de compilation ou de jeu |
-| 5 | `./gradlew tasks --all` | idem | `runClient`, `runServer`, `runObfClient/Server`, `runVanillaClient/Server`, `runClient17/21/25`, `runServer17/21/25`, `spotless*`, `jar`, `build` | La distinction tâches de base / tâches modernes existe bien | La JVM réellement utilisée par ces tâches |
-| 6 | `./gradlew help --task runClient` | idem | « Runs the deobfuscated client with your mod », groupe `Modded Minecraft` | La tâche existe et son intention | Sa JVM effective — **NON VÉRIFIÉ** |
-| 7 | `./gradlew buildEnvironment` | idem | `spotless-plugin-gradle:8.10.2`, `foojay-resolver:1.0.0` | Les dépendances du buildscript de projet | Les plugins de convention (chargés par `settings.gradle.kts`) |
-| 8 | `./gradlew help --info` | idem | `Resolved plugin [id: 'com.gtnewhorizons.gtnhsettingsconvention', version: '2.0.33']`, `Resolved plugin [id: 'com.gtnewhorizons.gtnhconvention']`, `gtnhgradle/maven-metadata.xml` consulté | Les identifiants résolus | La version exacte de GTNHGradle (non affichée ici) |
-| 9 | `./gradlew help --debug` (filtrage) | idem | `gtnhgradle-2.0.33.jar` ; `com.gtnewhorizons:retrofuturagradle:2.0.5` → `retrofuturagradle-2.0.5.jar` | GTNHGradle **2.0.33** et RFG **2.0.5** réellement résolus | Que ces versions soient les dernières disponibles (2.0.34 existe) |
-| 10 | `./gradlew -q javaToolchains` | idem | Temurin 8 (1.8.0_512-b09, registre Windows), Temurin 17 (17.0.21.1, auto-provisionné), Temurin 21 (21.0.13.1), Temurin 25 (25.0.4.1), Microsoft 25 (via `JAVA_HOME`) | Les toolchains détectables sur la machine | Laquelle est utilisée par `compileJava` — **NON VÉRIFIÉ** |
-| 11 | `unzip -p build/rfg/mcp_patched_minecraft-sources.jar …` | Sources MCP patchées locales (1.7.10) | Signatures lues : `EntityRegistry.registerModEntity(Class,String,int,Object,int,int,boolean)`, `IEntityAdditionalSpawnData.writeSpawnData(ByteBuf)/readSpawnData(ByteBuf)`, `EntitySpawnHandler` (`cls.getConstructor(World.class)`), `DataWatcher` indices 6-11 occupés | Les API existent bien dans la version cible, avec ces signatures exactes | Le comportement en jeu — **NON VÉRIFIÉ** |
-
-Aucune compilation, aucun lancement de client ou de serveur, aucun test, aucune acceptation d'EULA.
-
-## F. Problèmes et limites
-
-- **Jar obsolète** : `build/libs/miyabicompanions-bdfc589.jar` (02:10) contient encore `LICENSE`. Il ne sera corrigé qu'à la prochaine compilation, non autorisée ici. La copie installée dans l'instance GTNH (hors dépôt) contient également l'ancien fichier ; elle n'a pas été touchée.
-- **JVM de compilation et de jeu non prouvées** : l'incertitude B.1 (`TOOLS.md` §6.1 B.1) **reste ouverte**. Seule une exécution de `compileJava` / `runClient` / `runServer` la lèverait ; ces actions sont interdites.
-- **Deux JVM 25 coexistent** : la lanceuse (Microsoft 25.0.1, via `JAVA_HOME`) et celle du daemon (Temurin 25.0.4.1). Sans conséquence connue, mais la distinction est réelle et à garder en tête pour tout diagnostic futur.
-- **Mise à jour GTNHGradle 2.0.34** signalée par Gradle, non appliquée et non évaluée.
-- **Effet de bord Gradle** : `build/reports/problems/problems-report.html` a été créé par `help --task runClient`. Fichier ignoré par Git (`.gitignore:3:build/`), aucun fichier de projet modifié.
-- **Gradle dépréciations** : Gradle signale des fonctionnalités dépréciées rendant le build incompatible avec Gradle 10. Hors périmètre, non analysé.
-- **Aucune revue externe** n'a porté sur ces modifications.
-
-## G. Git
-
-| | Avant | Après |
-|---|---|---|
-| Branche | `chore/review-tooling` | inchangée |
-| HEAD | `bdfc589` | `bdfc589` |
-| Fichiers suivis modifiés | aucun | `D src/main/resources/LICENSE` (non stagé) |
-| Non suivis | `.clinerules/`, `.coderabbit.yaml`, `AGENTS.md`, `RAPPORT.md` | identiques |
-| Staging | vide | vide |
-
-- Commits : **aucun**. Push / pull / fetch / merge / rebase / changement de branche : **aucun**.
-- Synchronisation distante : **[INCONNU]** — aucun `fetch` autorisé.
-
-## H. Revue externe (Cline)
-
-**Statut : en attente.** Points à vérifier :
-
-1. La suppression de `src/main/resources/LICENSE` est-elle suffisante pour que le projet n'annonce plus aucune licence, alors que `LICENSE-template` reste à la racine ?
-2. Le jar obsolète conservant `LICENSE` doit-il être mentionné comme risque tant qu'aucune reconstruction n'a eu lieu ?
-3. Les versions constatées (GTNHGradle 2.0.33 / RFG 2.0.5 / gtnhsettingsconvention 2.0.33) confirment-elles `TOOLS.md` §6.1 A ?
-4. L'affirmation « JVM de compilation non vérifiée » est-elle correctement bornée, compte tenu du bytecode 52 déjà constaté ?
-5. La mise à jour 2.0.34 doit-elle être planifiée, et à quel jalon ?
