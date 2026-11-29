@@ -129,6 +129,29 @@ Avertissements non bloquants observés : `The binary patch set is missing` et `F
 4. Faut-il activer `enable-rcon` dans `run/server` uniquement, ou ajouter un script de test hors dépôt ?
 5. Le `online-mode=false` du template doit-il être signalé comme risque de sécurité dans `server.properties` du run de développement ?
 
+### Addendum A1 — 2026-11-29, 15:30 → 15:46 — Commit de l'entrée, RCON et tests réels des commandes
+
+**Commit.** L'entrée a été committée en `a7abc17` puis poussée sur `feat/phase1-entity-lang` ; `git status` vide après l'opération. Ceci corrige la section G ci-dessus, rédigée avant les opérations Git.
+
+**RCON : impasse documentée.** `enable-rcon=true`, `rcon.password` et `rcon.port=25575` ont été ajoutés à `run/server/server.properties` (sauvegarde préalable). L'authentification réussit, puis le serveur lève une `NullPointerException` dans `RConThreadClient.run` (l. 57). Cause [FAIT, source lue] : le bloc `finally` (l. 130-133) appelle `closeSocket()` à chaque itération, **y compris après les `continue`** des cas 2 et 3 ; `closeSocket()` met `clientSocket` à `null` (l. 197). La boucle reprend avec une socket nulle → NPE. **Le RCON de 1.7.10 ne permet donc aucune commande** : l'implémentation vanilla est inutilisable, ce n'est pas un défaut du mod. `server.properties` a été restauré (RCON désactivé).
+
+**Contournement retenu.** Gradle ne transmet pas `System.in` au serveur : vérifié avec et sans daemon, et avec `standardInput = System.in` injecté par un script d'init (le build est forké dans un JVM « single-use »). Solution : capture de la ligne de commande exacte du JVM serveur (`Get-CimInstance Win32_Process`) puis lancement direct de cette commande depuis un terminal interactif, avec `run/server` comme répertoire de travail. Aucun fichier du dépôt n'a été modifié pour cela.
+
+**Tests exécutés**, sur serveur propre (`run/server/logs/latest.log`) :
+
+| Commande | Réponse du serveur | Conclusion |
+|---|---|---|
+| `miyabi` | `/miyabi <spawn [joueur] \| despawn [rayon]>` | commande enregistrée et exécutable côté serveur |
+| `summon miyabicompanions.MiyabiCompanion 0 64 0` | `Object successfully summoned` | entité enregistrée, spawn serveur fonctionnel |
+| `miyabi despawn 128` | `Miyabi Companions : 1 compagnon(s) retiré(s) dans un rayon de 128 blocs.` | filtre de classe et `setDead()` effectifs |
+| `miyabi spawn` (console) | message d'usage | garde « aucun joueur » respectée |
+| `miyabi despawn 0` | `The number you have entered (0) is too small, it must be at least 1` | `parseIntBounded` effectif |
+| `stop` | `Stopping server` → `Saving worlds` → arrêt | arrêt propre, sauvegarde effectuée |
+| — | aucun crash-report | — |
+
+**Préalable de test.** Le chunk (0,0) n'était pas chargé : le spawn initial était en (219, 64, 273). `setworldspawn 0 64 0` a été exécuté, puis le serveur redémarré pour charger la zone. Monde de test jetable, dans `run/` (ignoré).
+
+**Limites.** `/miyabi spawn <joueur>` non testé (aucun joueur connecté) ; `despawn` testé uniquement pour un rayon couvrant l'origine ; aucune persistance/reconnexion testée ; RCON reste inutilisable en 1.7.10 et aucune correction n'a été apportée au mod.
 
 ---
 
