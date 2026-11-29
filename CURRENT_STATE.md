@@ -30,7 +30,7 @@
 - **[FAIT]** La persistance repose encore sur le mécanisme vanilla des entités ; il n'existe ni profil, ni revendication, ni réconciliation, ni garantie anti-doublon formelle (Phase 2).
 - **[FAIT]** Le modèle et la texture sont des placeholders assumés ; le modèle final relève de la Phase 9.
 - **[FAIT]** La licence du projet n'est pas tranchée.
-- **[INCONNU]** L'état distant du dépôt sans `fetch` ; dernier push connu : `f78ad5d` sur `feat/phase1-entity-lang` et `master`.
+- **[FAIT]** `master` reste à `f78ad5d` ; la branche `feat/phase1-entity-lang` contient le commit documentaire. Aucun `fetch` n'a été exécuté ; l'état distant a été vérifié par `ls-remote` après le push.
 
 ## 4. Prochaine étape
 
