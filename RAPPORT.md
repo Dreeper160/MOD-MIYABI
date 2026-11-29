@@ -20,12 +20,119 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
+| `INT-20261129-05` | 2026-11-29 | `pack.mcmeta` et nom d'entité traduit (`en_US` / `fr_FR`) ; archivage de `INT-20261128-03` | en attente |
 | `INT-20261129-04` | 2026-11-29 03:30 → 04:10 | Hitbox alignée sur le modèle, objet « Miyabi Keepsake », commande `/miyabi spawn` avec complétion ; archivage de `INT-20261128-02` | en attente |
 | `INT-20261129-03` | 2026-11-29 02:47 → 03:25 | Test A en client de développement : chargement, rendu, spawn par `/summon`, nametag persistant ; `WARN` de premier spawn passé en `DEBUG` ; archivage de `INT-20261128-01` | en attente |
 | `INT-20261129-02` | 2026-11-29 02:45 → 03:10 | Modèle, rendu et texture placeholder du compagnon ; archivage de `INT-20261128-00` | en attente |
 | `INT-20261129-01` | 2026-11-29 02:00 → 02:40 | Reprise après passation : audit de l'entité, corrections `EntityCompanion`, nom d'enregistrement et documentation des proxies | en attente |
 | `INT-20261128-04` | 2026-11-28 22:10 → 22:20 | Retrait du `LICENSE` MIT de démonstration et constat des versions de plugins et des JVM | en attente |
-| `INT-20261128-03` | 2026-11-28 20:50 | Transition organisationnelle : Gemini CLI → Cline + Nemotron, suppression de `GEMINI.md` | en attente |
+
+---
+
+# INT-20261129-05 — `pack.mcmeta` et nom d'entité traduit (`en_US` / `fr_FR`)
+
+## Périmètre de revue
+
+- **Objet** : étape E de la Phase 1 — fournir un descripteur de pack de ressources (`pack.mcmeta`) et les clés de traduction du nom d'affichage de `EntityCompanion`, en anglais et en français.
+- **Fichier créé** : `src/main/resources/pack.mcmeta`.
+- **Fichiers modifiés** : `assets/miyabicompanions/lang/en_US.lang`, `assets/miyabicompanions/lang/fr_FR.lang` (une ligne chacun), `RAPPORT.md` (index, présente entrée, archivage).
+- **Fichier créé par archivage** : `reports/INT-20261128-03.md` (texte déplacé sans réécriture).
+- **Hors périmètre** : aucun code Java, aucun `mcmod.info`, aucune texture, aucune dépendance, aucun lancement de client ou de serveur, aucun commit ni push.
+- **Point d'attention** : la clé de traduction dépend du nom d'enregistrement FML de l'entité ; une faute de casse laisserait le nom brut à l'écran.
+
+## A. Informations générales
+
+| Élément | Valeur |
+|---|---|
+| Date / heure | 2026-11-29, heure non relevée (horodatage non instrumenté) |
+| Objectif | Étape E : `pack.mcmeta` + nom d'entité traduit ; compilation de contrôle |
+| Branche Git | `feat/phase1-entity-lang`, créée depuis `master` (`abc1b4f`) |
+| État Git avant | `chore/review-tooling` à `d6b7073`, arbre propre ; `master` locale à `bdfc589`, en retard de 2 commits sur `origin/master` |
+| État Git après | `feat/phase1-entity-lang` sur `abc1b4f` ; deux fichiers suivis modifiés, un non suivi ; aucun staging, aucun commit |
+| Autorisation | Explicite : mise à jour de la branche depuis `master`, création d'une branche dédiée, étape E, compilation |
+
+## B. Résumé des travaux
+
+1. **Synchronisation** : `git fetch origin --prune` ; `git switch master` ; `git pull --ff-only` → `abc1b4f` (merge de la PR #1).
+2. **Branche de travail** : `feat/phase1-entity-lang`, créée depuis `master`.
+3. **`pack.mcmeta`** : `pack_format` 1, description « Miyabi Companions resources ».
+4. **Traductions** : `entity.miyabicompanions.MiyabiCompanion.name` ajouté dans `en_US` (« Miyabi Companion ») et `fr_FR` (« Compagnon Miyabi »).
+5. **Contrôle** : `./gradlew compileJava processResources` réussi, ressources copiées, JSON valide.
+
+**Clé retenue** [FAIT, source lue] : `Entity.getCommandSenderName()` (`Entity.java`, l. 2276-2287) construit `"entity." + EntityList.getEntityString(this) + ".name"`. `EntityLivingBase` ne redéfinit pas cette méthode. Le nom d'enregistrement FML `miyabicompanions.MiyabiCompanion` est prouvé par le test A (`INT-20261129-03`) : `/summon miyabicompanions.MiyabiCompanion` a réussi.
+
+**Effet du `pack.mcmeta`** [HYPOTHÈSE] : le journal du test A montre déjà `FMLFileResourcePack:Miyabi Companions`, donc FML chargeait les ressources du mod sans descripteur. Le fichier rend le pack explicite et déclare son format ; aucun effet observable n'a encore été mesuré.
+
+**Retour utilisateur consigné** : l'objet « Miyabi Keepsake » a été testé en jeu et se comporte comme prévu.
+
+## C. Modifications du code
+
+| Chemin | Nature | Lignes | Comportement ajouté ou modifié | Interactions |
+|---|---|---|---|---|
+| `src/main/resources/pack.mcmeta` | créé | 6 | Décrit le pack de ressources du mod (`pack_format` 1) | Chargement des ressources par FML |
+| `assets/miyabicompanions/lang/en_US.lang` | modifié | +1 | `entity.miyabicompanions.MiyabiCompanion.name=Miyabi Companion` | `Entity.getCommandSenderName()` |
+| `assets/miyabicompanions/lang/fr_FR.lang` | modifié | +1 | `…=Compagnon Miyabi` | idem |
+| `RAPPORT.md` | modifié | index + entrée | Traçabilité ; archivage de `INT-20261128-03` | — |
+| `reports/INT-20261128-03.md` | créé | — | Archive de l'entrée retirée, texte inchangé | — |
+
+Aucun fichier Java ni Gradle touché. `mcmod.info` inchangé.
+
+## D. Architecture et sécurité
+
+| Domaine | Conséquence |
+|---|---|
+| Autorité serveur / client | **Non concerné** : ressources purement client, aucun import client ajouté au code commun. |
+| Paquets réseau et autorisations | **Non concerné**. |
+| Persistance et cycle de vie | **Non concerné**. |
+| Compatibilité Forge 1.7.10 / GTNH 2.9.2 / Java 8 | `pack_format` 1 est le format de 1.7.10 ; aucun bytecode modifié. |
+| Sécurité | Aucune donnée, aucun accès réseau. |
+
+## E. Tests et vérifications
+
+| # | Commande / observation | Environnement | Résultat | Ce que cela démontre | Ce que cela ne démontre pas |
+|---|---|---|---|---|---|
+| 1 | `git fetch origin --prune`, `git pull --ff-only` | Git Bash, dépôt local | `abc1b4f`, fast-forward | `master` locale à jour | L'état distant futur |
+| 2 | `git switch -c feat/phase1-entity-lang` | idem | branche créée | Base de travail isolée | — |
+| 3 | `./gradlew compileJava processResources --console=plain` | JDK du projet, Gradle wrapper | `BUILD SUCCESSFUL in 1m 8s`, exit 0 | Compilation et copie des ressources | Le rendu du nom en jeu |
+| 4 | `python -m json.tool src/main/resources/pack.mcmeta` | Git Bash | JSON valide | Syntaxe correcte | Que FML l'accepte |
+| 5 | `cmp` source ↔ `build/resources/main` (3 fichiers) | idem | identiques | Ressources réellement empaquetées | — |
+| 6 | `grep -c $'\r'` sur les 3 fichiers | idem | 0 | Fins de ligne LF | — |
+| 7 | Retour utilisateur sur l'objet | Jeu réel, client de développement | « comportement comme espéré » | L'objet fonctionne | Le détail exact des points testés |
+
+Aucun lancement de client ou de serveur pour cette étape : la résolution des clés n'est **pas** vérifiée en jeu.
+
+## F. Problèmes et limites
+
+- **Nom d'entité non vérifié en jeu** : la clé est déduite de la source et du nom d'enregistrement ; seule une observation en jeu la confirmera.
+- **`pack.mcmeta` sans effet mesuré** : FML chargeait déjà les ressources du mod.
+- **`mcmod.info` non traduit** : hors périmètre.
+- **`d6b7073` absent de `master`** : l'addendum A2 et la règle `.gitignore` ne vivent que sur `chore/review-tooling` ; la présente branche ne les contient pas. Cherry-pick ou PR dédiée à décider (opération Git non autorisée ici).
+- **`spotlessCheck` toujours non exécuté**.
+
+## G. Git
+
+| | Avant | Après |
+|---|---|---|
+| Branche | `chore/review-tooling` | `feat/phase1-entity-lang` |
+| HEAD | `d6b7073` | `abc1b4f` |
+| Fichiers suivis modifiés | aucun | `lang/en_US.lang`, `lang/fr_FR.lang` |
+| Non suivis | aucun | `src/main/resources/pack.mcmeta` |
+| Staging | vide | vide |
+
+- Opérations exécutées, toutes autorisées par la demande : `fetch`, `switch master`, `pull --ff-only`, `switch -c feat/phase1-entity-lang`.
+- Commits : **aucun**. Push : **aucun**. Merge, rebase, tag : aucun.
+- Synchronisation distante : vérifiée pendant l'intervention (`origin/master` = `abc1b4f`), non garantie ensuite.
+
+## H. Revue externe (Cline)
+
+**Statut : en attente.** Points à vérifier en priorité :
+
+1. `entity.miyabicompanions.MiyabiCompanion.name` est-elle la clé exacte pour une entité FML en 1.7.10 (casse et séparateur compris) ?
+2. `pack_format: 1` est-il correct pour 1.7.10, et quelles conséquences en cas d'erreur ?
+3. L'ajout d'un `pack.mcmeta` peut-il modifier la priorité des packs et masquer une ressource d'un autre mod ?
+4. Faut-il traduire `mcmod.info` dans la même étape ?
+5. L'absence de `d6b7073` dans `master` doit-elle être corrigée avant la suite ?
+
 
 ---
 
@@ -548,137 +655,3 @@ Aucune compilation, aucun lancement de client ou de serveur, aucun test, aucune 
 3. Les versions constatées (GTNHGradle 2.0.33 / RFG 2.0.5 / gtnhsettingsconvention 2.0.33) confirment-elles `TOOLS.md` §6.1 A ?
 4. L'affirmation « JVM de compilation non vérifiée » est-elle correctement bornée, compte tenu du bytecode 52 déjà constaté ?
 5. La mise à jour 2.0.34 doit-elle être planifiée, et à quel jalon ?
-
----
-
-# INT-20261128-03 — Transition organisationnelle : Gemini CLI → Cline + Nemotron
-
-## Périmètre de revue
-
-- **Fichiers modifiés** : `AGENTS.md` (sept modifications ciblées), `RAPPORT.md` (intro, mode d'emploi, index, présente entrée).
-- **Fichier supprimé** : `GEMINI.md` (non suivi par Git), après sauvegarde hors dépôt.
-- **Créé hors dépôt** : `C:\Users\Ulrich\Documents\Projet par défaut\MOD MIYABI - archives\GEMINI-2026-11-28.md`.
-- **Hors périmètre, volontairement** : aucun code source, aucun document technique, aucun fichier de configuration Cline, `.coderabbit.yaml` inchangé, aucune opération Git.
-
-## A. Informations générales
-
-| Élément | Valeur |
-|---|---|
-| Date / heure | 2026-11-28, début vers 20:50 ; suppression de `GEMINI.md` vers 20:53 ; relevé final à 20:55 (horodatage approximatif, non instrumenté) |
-| Objectif | Adapter les consignes au nouveau workflow (Cline reviewer principal, CodeRabbit complémentaire, ChatGPT conseiller), supprimer `GEMINI.md` sans perdre de contrainte utile |
-| Branche Git | `chore/review-tooling` |
-| État Git avant | `bdfc589` ; quatre fichiers non suivis : `.coderabbit.yaml`, `AGENTS.md`, `GEMINI.md`, `RAPPORT.md` ; aucun fichier suivi modifié |
-| État Git après | Même commit ; trois fichiers non suivis : `.coderabbit.yaml`, `AGENTS.md`, `RAPPORT.md` ; **aucun staging**, aucun commit |
-| Sauvegarde | `C:\Users\Ulrich\Documents\Projet par défaut\MOD MIYABI - archives\GEMINI-2026-11-28.md` (15 168 octets, sha256 `d37f4593ad2fae79f5de881e50a5a656f635a2e27ab24805158ee42d1a9f8a4e`) |
-| Autorisation | Explicite, avec quatre précisions : sauvegarde permanente hors dépôt, renommage de la section H, conservation des modes de revue pour Cline, reformulation de la règle de non-autorisation |
-
-## B. Résumé des travaux
-
-**Sauvegarde et suppression**
-
-1. `GEMINI.md` (423 lignes, CRLF) copié vers `MOD MIYABI - archives/GEMINI-2026-11-28.md`, hors dépôt et hors fichiers temporaires.
-2. Contrôle : `cmp` → identique ; `sha256sum` identique sur les deux copies.
-3. Suppression par `rm GEMINI.md` **après** vérification de la copie. Aucune autre suppression.
-
-**`AGENTS.md` — sept modifications ciblées**
-
-1. §1 « Reviewers » → « Reviewers et conseillers (aucun n'est développeur) » : Cline + NVIDIA Nemotron 3.5 Super VL (reviewer principal, lecture seule), CodeRabbit (PR), ChatGPT (conseiller), utilisateur (décideur final).
-2. §2 : « validé par Gemini ou CodeRabbit » → « validé par un reviewer (Cline, CodeRabbit, ChatGPT) ».
-3. §3 : suppression de §3.1 (devenu sans objet), conservation de la liste à quatre niveaux et des trois règles associées ; ajout de deux phrases : les consignes de Cline seront dans un fichier dédié (modes de revue, classification, gravité, verdict), et **aucune consigne du dépôt ne constitue une autorisation de modifier le dépôt**.
-4. §6 : trois ajouts transférés de `GEMINI.md` — fonctionnement solo/LAN/serveur dédié, transitions de cycle de vie sans duplication ni perte, performance avec plusieurs compagnons sans affirmation non mesurée.
-5. §9 : « H. Revue Gemini » → « H. Revue externe (Cline) ».
-6. §10 : réécriture — Cline/CodeRabbit/ChatGPT en lecture seule ; Cline reviewer indépendant, pas développeur, ne modifie aucun fichier ; **aucune recommandation ne constitue une autorisation de modification** ; Freebuff n'applique qu'après approbation explicite de l'utilisateur ; `.coderabbit.yaml` et futures consignes Cline non modifiables sans autorisation.
-7. §12 : ajout « la qualité du code et l'intégrité de l'architecture priment sur la vitesse de développement ».
-
-**`RAPPORT.md`**
-
-- Ligne 4 : destinataire de la revue « (Gemini CLI, CodeRabbit) » → « (Cline, CodeRabbit) ».
-- Mode d'emploi : « H Revue Gemini » → « H Revue externe (Cline) ».
-- Index et présente entrée `INT-20261128-03`.
-- Entrées `INT-20261128-00/01/02` : **strictement inchangées**, y compris leurs titres « H. Revue Gemini ».
-
-**Vérifications (sans modification)**
-
-- `grep -n -i gemini AGENTS.md` → aucune occurrence.
-- `AGENTS.md` : 173 → 169 lignes ; structure des sections 1 à 13 intacte.
-- `GEMINI.md` absent du dépôt ; sauvegarde présente et identique (sha256).
-- Aucun fichier suivi modifié ; `src/` intact ; aucune opération Git.
-
-**Décisions appliquées**
-
-- Un seul fichier de consignes dans le dépôt (`AGENTS.md`) ; les consignes de Cline seront créées séparément, hors de cette intervention.
-- Les modes de revue, la classification BUG/RISQUE/SUSPECT, les niveaux de gravité et le format de verdict ne sont **pas** transférés : ils sont réservés au futur fichier Cline.
-- Les mentions historiques de Gemini dans `RAPPORT.md` sont conservées : elles décrivent des faits réels à leur date.
-
-**Difficulté rencontrée**
-
-- `GEMINI.md` n'était pas suivi par Git : la suppression est irréversible côté dépôt. Elle n'a été exécutée qu'après comparaison binaire de la sauvegarde.
-
-## C. Modifications du code
-
-Aucun code Java, Gradle ou ressource. Deux fichiers documentaires touchés, un supprimé :
-
-| Chemin | Nature | Sections / lignes | Comportement ajouté ou modifié | Interactions |
-|---|---|---|---|---|
-| `AGENTS.md` | modifié | §1, §2, §3, §6, §9, §10, §12 | Rôles Cline/CodeRabbit/ChatGPT ; suppression des références opérationnelles à Gemini ; reviewer non développeur ; recommandation ≠ autorisation ; contraintes techniques transférées | §5, §7, §8, §11, §13 inchangés ; §3 reste cohérent avec §9 et §10 |
-| `GEMINI.md` | supprimé | — | Retrait du workflow ; contenu préservé hors dépôt | Toutes ses références opérationnelles ont été retirées d'`AGENTS.md` |
-| `RAPPORT.md` | modifié | l. 4, mode d'emploi, index, entrée `INT-20261128-03` | Destinataire et libellé de section actualisés ; traçabilité de la transition | Entrées antérieures intactes |
-
-## D. Architecture et sécurité
-
-| Domaine | Conséquence |
-|---|---|
-| Autorité serveur / client | **Non concerné** — aucune ligne de code. |
-| Paquets réseau et autorisations | **Non concerné**. |
-| Persistance et cycle de vie | **Non concerné** — seules des règles documentaires sont ajoutées. |
-| Performances et scheduler | **Non concerné**. |
-| Compatibilité Forge 1.7.10 / GTNH 2.9.2 / Java 8 | **Non concerné** — aucun bytecode produit. |
-
-## E. Tests et vérifications
-
-| Commande | Environnement | Résultat | Ce que cela démontre | Ce que cela ne démontre pas |
-|---|---|---|---|---|
-| `cp -p` puis `cmp GEMINI.md <sauvegarde>` | Git Bash, dépôt local | `IDENTIQUE` | La sauvegarde est bit-à-bit conforme | Qu'elle soit à l'abri d'une suppression manuelle ultérieure |
-| `sha256sum` des deux fichiers | idem | `d37f4593…8a4e` pour les deux | Intégrité de la copie | — |
-| `ls GEMINI.md` après `rm` | idem | `No such file or directory` | Le fichier a bien été retiré du dépôt | — |
-| `grep -n -i gemini AGENTS.md` | idem | Aucune sortie | Plus aucune référence opérationnelle à Gemini dans les consignes | Qu'aucune formulation implicite ne subsiste |
-| `wc -l AGENTS.md RAPPORT.md` | idem | `169` et `369` avant ajout de l'entrée | Taille réelle d'`AGENTS.md` (173 → 169) | La qualité rédactionnelle |
-| `grep -n -i gemini` sur le dépôt | idem | Uniquement `RAPPORT.md` (historique) | Les références restantes sont historiques | — |
-| `git status --short --branch` | idem | 3 lignes `??`, aucun fichier suivi modifié | Aucun staging, aucune branche changée | La synchro distante (aucun `fetch`) |
-| `git diff --cached --stat` | idem | Vide | Rien d'indexé | — |
-
-Aucune compilation, aucun lancement de jeu, aucun test serveur : hors périmètre.
-
-## F. Problèmes et limites
-
-- **Sauvegarde hors dépôt non versionnée** : elle dépend de la présence du dossier `MOD MIYABI - archives` ; Git ne la protège pas.
-- **Suppression définitive côté dépôt** : `GEMINI.md` étant non suivi, aucun `git checkout` ne peut le restaurer ; seule la copie externe le peut.
-- **Mentions historiques restantes** : `RAPPORT.md` conserve « Gemini » dans ses entrées, ses titres de section H et ses descriptions d'interventions passées. C'est volontaire et justifié.
-- **Consignes de Cline non créées** : les modes de revue, la classification et le format de verdict sont mentionnés dans `AGENTS.md` §3 comme devant être définis ailleurs, mais aucun fichier ne les contient encore.
-- **Horodatage approximatif** : les heures de début et de suppression sont estimées à partir des relevés `date` encadrant l'intervention.
-- Aucune revue Cline ni CodeRabbit n'a porté sur ces modifications.
-
-## G. Git
-
-### Fichiers de pilotage (non stagés)
-
-| Fichier | État | Rôle |
-|---|---|---|
-| `AGENTS.md` | non suivi, modifié | Consignes de Freebuff ; rôles Cline/CodeRabbit/ChatGPT |
-| `RAPPORT.md` | non suivi, modifié | Historique des interventions |
-| `.coderabbit.yaml` | non suivi, **inchangé** | Reviewer complémentaire |
-| `GEMINI.md` | **supprimé** (non suivi) | Sauvegarde : `C:\Users\Ulrich\Documents\Projet par défaut\MOD MIYABI - archives\GEMINI-2026-11-28.md` |
-
-- Commits : **aucun**. Staging : **aucun**. Push / fetch / merge / rebase / changement de branche : **aucun**.
-- Branche : `chore/review-tooling`, sur `bdfc589`.
-- Synchronisation distante : **[INCONNU]** — aucun `fetch` autorisé.
-
-## H. Revue externe (Cline)
-
-**Statut : en attente.** Points à vérifier :
-
-1. `AGENTS.md` §1 et §10 définissent-ils correctement Cline comme reviewer indépendant non développeur ?
-2. La règle « aucune recommandation ne constitue une autorisation » est-elle sans ambiguïté ?
-3. Les contraintes techniques transférées de `GEMINI.md` (§6) sont-elles exactes et non contradictoires avec `ARCHITECTURE.md` ?
-4. Les mentions historiques de Gemini dans `RAPPORT.md` sont-elles acceptables telles quelles ?
-5. Le futur fichier de consignes Cline doit-il reprendre les modes de revue et la classification décrits dans la sauvegarde ?
