@@ -252,6 +252,19 @@ Aucun lancement de client ou de serveur pour cette étape : la résolution des c
 
 **Limites** : `/miyabi despawn` n'a pas été exécutée en jeu ; la console (expéditeur sans position) agit à l'origine du monde ; l'objet reste non testé ; les observations 1 à 3 ne sont pas instrumentées (aucun log analysé pour ces manipulations).
 
+### Addendum A2 — 2026-11-29 — Commit, push et fusion de la branche
+
+**Périmètre** : publication du travail de la Phase 1, puis nettoyage de l'index de travail.
+
+- Commit `2dd9a45` « Phase 1 : entité, rendu, objet de création et commandes /miyabi » : 25 fichiers, +2 619 / −23 lignes.
+- Push de `chore/review-tooling` vers `origin`, upstream créé ; `master` locale inchangée à ce moment (`bdfc589`).
+- Pull request **#1** fusionnée dans `master`, branche par défaut du dépôt (il n'existe **pas** de branche `main`) : merge commit `abc1b4f`. La protection de `master` a donc bien imposé le passage par une PR.
+- Fichiers volontairement exclus du commit : `runserver.err`, `runserver.out` (journaux d'exécution). Ils sont désormais inscrits dans `.gitignore` et supprimés du disque.
+
+**Vérifications** : `git branch -r --contains 2dd9a45` → `origin/master` ; `origin/master` pointe sur `abc1b4f` ; `git status --porcelain` vide après ce nettoyage.
+
+**Limites** : aucun test en jeu supplémentaire ; l'objet, le serveur dédié et le jar GTNH restent non vérifiés. La branche locale `chore/review-tooling` ne contient pas le merge commit `abc1b4f` ; elle doit être rebasée ou abandonnée au profit de `master` avant la suite.
+
 ---
 
 # INT-20261129-03 — Test A : premier spawn réel du compagnon en client de développement

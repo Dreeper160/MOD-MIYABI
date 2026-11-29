@@ -84,3 +84,7 @@ addon.late.local.gradle.kts
 *.ipr
 *.iws
 layout.json
+
+# Journaux de runServer locaux #
+runserver.err
+runserver.out
