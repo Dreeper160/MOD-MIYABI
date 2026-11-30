@@ -392,6 +392,17 @@
 
 **Périmètre de revue** : vérifier l'exactitude des hashes, du périmètre du commit, de l'absence de fichiers de serveur et de secrets, la correspondance entre `da25eff`, la branche pré-alpha et le merge `cfd66be`. Aucun code n'est à relire dans cet addendum.
 
+## Addendum A25 — 2026-11-30 — Push GitHub de la pré-alpha et de master
+
+- **[DÉCISION]** L'utilisateur autorise explicitement le push vers GitHub, constatant qu'il n'avait pas encore été fait. Aucun force push, aucun tag, aucune modification de code.
+- **[FAIT]** Commande exécutée : `git push origin master feat/phase1-entity-lang pre-alpha/phase2-2026-11-30` → code de sortie **0**.
+- **[FAIT]** Refs distantes mises à jour : `master` `f78ad5d` → **`a58869a`** ; `feat/phase1-entity-lang` `76c9301` → **`da25eff`** ; nouvelle branche **`pre-alpha/phase2-2026-11-30`** → **`da25eff`**.
+- **[FAIT]** Contrôle `git ls-remote --heads origin` : `refs/heads/master` = `a58869a`, `refs/heads/feat/phase1-entity-lang` = `da25eff`, `refs/heads/pre-alpha/phase2-2026-11-30` = `da25eff`. `git status` indique `master...origin/master` synchronisé, arbre propre.
+- **[FAIT]** Aucun serveur, aucun monde, aucun test en jeu, aucune modification de dépendance. Les tests unitaires et `spotlessCheck` restent ceux d'A24 (88 tests, 0 échec).
+- **[PROPOSITION]** `master` est désormais la ligne principale distante ; `pre-alpha/phase2-2026-11-30` reste la sauvegarde jouable figée sur `da25eff`. Les décisions D-P3-1 à D-P3-5 restent à valider avant l'implémentation de la Phase 3.
+
+**Périmètre de revue** : vérifier les trois refs distantes, l'absence de force push et la correspondance entre `da25eff` (branche pré-alpha) et `a58869a` (master). Aucun code n'est à relire dans cet addendum.
+
 ---
 
 # INT-20261130-03 — Corrections B1 et B3 après la campagne T4

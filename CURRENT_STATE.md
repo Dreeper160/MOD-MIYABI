@@ -1,8 +1,11 @@
 # Miyabi Companions — État actuel
 
+> **[FAIT] Mise à jour du 30 novembre 2026, `INT-20261130-04` addendum A25 :** push GitHub effectué : `master` **`a58869a`**, `feat/phase1-entity-lang` **`da25eff`**, nouvelle branche **`pre-alpha/phase2-2026-11-30`** **`da25eff`**. `git ls-remote` confirme les trois refs ; `master` est synchronisé avec `origin/master`, arbre propre. Aucun force push, aucun serveur, aucun test en jeu.
+>
+> **Statut courant : A25.** Les bandeaux suivants sont chronologiques et peuvent contenir des statuts depuis remplacés ; §1 et §1.1 priment.
+
 > **[FAIT] Mise à jour du 30 novembre 2026, `INT-20261130-04` addendum A24 :** commit **`da25eff`** (58 fichiers) sur `feat/phase1-entity-lang`, **88 tests** et `spotlessCheck` verts avant commit ; branche de sauvegarde **`pre-alpha/phase2-2026-11-30`** créée sur ce commit ; merge `--no-ff` dans `master` en **`cfd66be`**, sans conflit. Aucun push, aucun serveur, aucun monde ; `origin/master` reste à `f78ad5d`. La branche pré-alpha est la sauvegarde jouable ; `master` est la ligne principale.
 >
-> **Statut courant : A24.** Les bandeaux suivants sont chronologiques et peuvent contenir des statuts depuis remplacés ; §1 et §1.1 priment.
 
 > **[DÉCISION] Mise à jour du 30 novembre 2026, `INT-20261130-04` addendum A23 :** correction du plan Phase 3 : la restauration des besoins est désormais définie (`FED` → satiété/confort, `SLEPT` → énergie/confort, `INTERACTED` → attention/confort, `RETURNED_HOME`, proximité du propriétaire, sécurité passive) et les critères de validation intègrent la remontée effective. **Aucun code, aucune dépendance, aucun test en jeu, aucun serveur** ; les tests unitaires existants ont été réexécutés (88/88) avant le commit.
 >
