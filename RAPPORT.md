@@ -379,6 +379,19 @@
 
 **Périmètre de revue** : vérifier que la table §5.2.1 couvre bien satiété, énergie, confort et attention, que les producteurs Phase 3/Phase 4 sont distingués, que le calendrier de 3 jours est cohérent avec les taux de décroissance, et qu'aucun code n'a été introduit. Aucun code n'est à relire dans cet addendum.
 
+## Addendum A24 — 2026-11-30 — Commit, sauvegarde pré-alpha et merge master
+
+- **[DÉCISION]** L'utilisateur autorise le commit de la version courante, son merge dans `master` et sa conservation comme sauvegarde jouable pré-alpha dans une branche dédiée, sans push.
+- **[FAIT]** Commit principal `da25eff` sur `feat/phase1-entity-lang` : **58 fichiers**, 10 759 insertions, 591 suppressions. Il contient la Phase 2 (profil NBT, repository, cycle de vie, commandes de diagnostic, 10 suites de tests), les runbooks, le protocole, l'historique des rapports, le plan Phase 3 corrigé et les documents de clôture. Aucun fichier ignoré (`server-t4-t6/`, `build/`) n'a été ajouté.
+- **[FAIT]** Branche de sauvegarde **`pre-alpha/phase2-2026-11-30`** créée sur `da25eff`, avant le merge. Elle conserve exactement la version jouable pré-alpha.
+- **[FAIT]** Merge `--no-ff` de `feat/phase1-entity-lang` dans `master` : commit de merge **`cfd66be`**, sans conflit. `master` contenait alors les 58 fichiers du commit principal et l'historique Phase 1.
+- **[FAIT]** Tests avant commit : `./gradlew test --rerun-tasks --offline` → `BUILD SUCCESSFUL` en 2 min 28 s ; 10 suites, **88 tests**, 0 échec, 0 erreur, 0 test ignoré (XML `build/test-results/test`). `spotlessCheck --rerun-tasks --offline` → `BUILD SUCCESSFUL` en 13 s. Ces vérifications prouvent les tests unitaires et le formatage, pas le gameplay.
+- **[FAIT]** Aucun serveur, aucun monde, aucune acceptation d'EULA, aucun test en jeu, aucun push. `origin/master` reste à `f78ad5d` et `origin/feat/phase1-entity-lang` à `76c9301` ; sans `fetch`, l'état distant exact est **[INCONNU]**. `master` est en avance locale de 4 commits avant le présent addendum, puis de 5 après son commit documentaire.
+- **[FAIT]** Le présent addendum ne modifie que `RAPPORT.md` et `CURRENT_STATE.md` ; aucun code, aucune dépendance, aucun build n'est changé.
+- **[PROPOSITION]** La branche `pre-alpha/phase2-2026-11-30` est la sauvegarde à utiliser pour rejouer la Phase 2 ; `master` reste la ligne principale. Les décisions D-P3-1 à D-P3-5 restent à valider avant l'implémentation de la Phase 3.
+
+**Périmètre de revue** : vérifier l'exactitude des hashes, du périmètre du commit, de l'absence de fichiers de serveur et de secrets, la correspondance entre `da25eff`, la branche pré-alpha et le merge `cfd66be`. Aucun code n'est à relire dans cet addendum.
+
 ---
 
 # INT-20261130-03 — Corrections B1 et B3 après la campagne T4

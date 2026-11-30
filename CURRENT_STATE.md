@@ -1,8 +1,11 @@
 # Miyabi Companions — État actuel
 
+> **[FAIT] Mise à jour du 30 novembre 2026, `INT-20261130-04` addendum A24 :** commit **`da25eff`** (58 fichiers) sur `feat/phase1-entity-lang`, **88 tests** et `spotlessCheck` verts avant commit ; branche de sauvegarde **`pre-alpha/phase2-2026-11-30`** créée sur ce commit ; merge `--no-ff` dans `master` en **`cfd66be`**, sans conflit. Aucun push, aucun serveur, aucun monde ; `origin/master` reste à `f78ad5d`. La branche pré-alpha est la sauvegarde jouable ; `master` est la ligne principale.
+>
+> **Statut courant : A24.** Les bandeaux suivants sont chronologiques et peuvent contenir des statuts depuis remplacés ; §1 et §1.1 priment.
+
 > **[DÉCISION] Mise à jour du 30 novembre 2026, `INT-20261130-04` addendum A23 :** correction du plan Phase 3 : la restauration des besoins est désormais définie (`FED` → satiété/confort, `SLEPT` → énergie/confort, `INTERACTED` → attention/confort, `RETURNED_HOME`, proximité du propriétaire, sécurité passive) et les critères de validation intègrent la remontée effective. **Aucun code, aucune dépendance, aucun test en jeu, aucun serveur** ; les tests unitaires existants ont été réexécutés (88/88) avant le commit.
 >
-> **Statut courant : A23.** Les bandeaux suivants sont chronologiques et peuvent contenir des statuts depuis remplacés ; §1 et §1.1 priment.
 
 > **[DÉCISION] Mise à jour du 30 novembre 2026, `INT-20261130-04` addendum A22 :** l'utilisateur choisit l'**option A** : préparer la Phase 3 **sans coder**, puis passer au modèle. Le plan `PHASE3_PREPARATION.md` est créé : périmètre, schéma 2, systèmes, ordre, critères, risques, tickets P3-01 à P3-11 et point de décision **P3-DEC-01 GeckoLib/Blockbench avant la Phase 4**. La Phase 3 reste **non démarrée** ; aucun code, aucune dépendance, aucun test, aucun serveur, aucun commit.
 >
