@@ -4,17 +4,85 @@ import java.io.File;
 
 import net.minecraftforge.common.config.Configuration;
 
+import com.miyabi.companions.lifecycle.OwnerOfflinePolicy;
+
 public class Config {
 
+    /** Valeur par défaut : le compagnon rentre au foyer après un délai borné. */
+    public static final String DEFAULT_OWNER_OFFLINE_POLICY = "GO_HOME";
+
+    /** Délai par défaut avant le rangement au foyer : 200 ticks, soit 10 secondes. */
+    public static final int DEFAULT_OWNER_OFFLINE_GO_HOME_DELAY_TICKS = 200;
+
+    /** Borne minimale du délai : 0 tick range immédiatement. */
+    public static final int MIN_OWNER_OFFLINE_GO_HOME_DELAY_TICKS = 0;
+
+    /** Borne maximale du délai : 24 000 ticks, soit 20 minutes. */
+    public static final int MAX_OWNER_OFFLINE_GO_HOME_DELAY_TICKS = 24000;
+
+    /** Migration automatique des entités de la Phase 1 activée par défaut. */
+    public static final boolean DEFAULT_LEGACY_MIGRATION_ENABLED = true;
+
     public static String greeting = "Hello World";
+
+    /**
+     * Politique appliquée quand le propriétaire se déconnecte : {@code STAY}, {@code GO_HOME} ou
+     * {@code STORE}. La valeur est normalisée avant l'écriture du fichier ; la valeur typée est
+     * obtenue par {@link #getOwnerOfflinePolicy()}.
+     */
+    public static String ownerOfflinePolicy = DEFAULT_OWNER_OFFLINE_POLICY;
+
+    /** Délai, en ticks serveur, avant de ranger un compagnon au foyer en mode {@code GO_HOME}. */
+    public static int ownerOfflineGoHomeDelayTicks = DEFAULT_OWNER_OFFLINE_GO_HOME_DELAY_TICKS;
+
+    /**
+     * Si vrai, une entité de la Phase 1 dont l'UUID de profil est présent en NBT mais absent des
+     * données du monde reçoit un profil au lieu d'être retirée après le délai de grâce.
+     */
+    public static boolean legacyMigrationEnabled = DEFAULT_LEGACY_MIGRATION_ENABLED;
 
     public static void synchronizeConfiguration(File configFile) {
         Configuration configuration = new Configuration(configFile);
 
         greeting = configuration.getString("greeting", Configuration.CATEGORY_GENERAL, greeting, "How shall I greet?");
 
+        ownerOfflinePolicy = configuration.getString(
+            "ownerOfflinePolicy",
+            Configuration.CATEGORY_GENERAL,
+            ownerOfflinePolicy,
+            "Politique hors-ligne du propriétaire : STAY (le compagnon reste), "
+                + "GO_HOME (rangement au foyer après le délai) ou STORE (rangement immédiat).");
+        // Une valeur inconnue ne doit jamais empêcher le mod de démarrer : elle est normalisée
+        // tout de suite, de sorte que le fichier affiche la valeur réellement appliquée.
+        String rawOwnerOfflinePolicy = ownerOfflinePolicy;
+        ownerOfflinePolicy = getOwnerOfflinePolicy().name();
+        if (!ownerOfflinePolicy.equals(rawOwnerOfflinePolicy)) {
+            configuration.get(Configuration.CATEGORY_GENERAL, "ownerOfflinePolicy", DEFAULT_OWNER_OFFLINE_POLICY)
+                .set(ownerOfflinePolicy);
+        }
+
+        ownerOfflineGoHomeDelayTicks = configuration.getInt(
+            "ownerOfflineGoHomeDelayTicks",
+            Configuration.CATEGORY_GENERAL,
+            ownerOfflineGoHomeDelayTicks,
+            MIN_OWNER_OFFLINE_GO_HOME_DELAY_TICKS,
+            MAX_OWNER_OFFLINE_GO_HOME_DELAY_TICKS,
+            "Délai en ticks avant le rangement au foyer en mode GO_HOME (20 ticks = 1 seconde).");
+
+        legacyMigrationEnabled = configuration.getBoolean(
+            "legacyMigrationEnabled",
+            Configuration.CATEGORY_GENERAL,
+            legacyMigrationEnabled,
+            "Migre automatiquement les entités Phase 1 dont l'UUID de profil est présent en NBT "
+                + "mais absent des données du monde.");
+
         if (configuration.hasChanged()) {
             configuration.save();
         }
+    }
+
+    /** Traduit la valeur de configuration en politique typée, sans jamais lever d'exception. */
+    public static OwnerOfflinePolicy getOwnerOfflinePolicy() {
+        return OwnerOfflinePolicy.fromConfig(ownerOfflinePolicy);
     }
 }

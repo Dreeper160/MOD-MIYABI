@@ -70,6 +70,13 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
     /** Identifiant durable du profil, sauvegardé en NBT. */
     private UUID profileUuid;
 
+    /**
+     * Vrai si l'UUID de profil vient du NBT chargé, et non du constructeur. Seules ces entités
+     * peuvent être migrées automatiquement : un UUID aléatoire créé à la volée ne serait pas stable
+     * entre deux chargements.
+     */
+    private boolean storedProfileUuid;
+
     /** Variante visuelle du compagnon (palette, accessoire). */
     private byte variant;
 
@@ -186,7 +193,9 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
         UUID loadedProfile = readUuid(tag, "MiyabiProfileUuidMost", "MiyabiProfileUuidLeast");
         if (loadedProfile != null) {
             this.profileUuid = loadedProfile;
+            this.storedProfileUuid = true;
         } else {
+            this.storedProfileUuid = false;
             // On conserve l'UUID aléatoire du constructeur : unique et non nul, contrairement
             // à un UUID (0,0) qui serait partagé par toutes les entités dont le NBT est incomplet.
             // DEBUG et non WARN : c'est le cas nominal d'un premier spawn (/summon, œuf), où le NBT
@@ -316,6 +325,33 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
 
     public UUID getProfileUuid() {
         return this.profileUuid;
+    }
+
+    /**
+     * Vrai si l'UUID de profil a été lu depuis le NBT. Une entité fraîchement construite renvoie
+     * {@code false} : son UUID aléatoire ne doit pas servir de base à une migration persistante.
+     */
+    public boolean hasStoredProfileUuid() {
+        return this.storedProfileUuid;
+    }
+
+    /**
+     * Fixe l'identité durable avant l'ajout au monde.
+     *
+     * <p>
+     * Utilisé par la création d'un profil et par la réconciliation. Une valeur nulle ou l'UUID
+     * nul (0,0) est refusée : ces valeurs servent de sentinelle dans le codec NBT et ne peuvent
+     * pas désigner un profil réel.
+     * </p>
+     */
+    public void setProfileUuid(UUID profileUuid) {
+        if (profileUuid == null) {
+            throw new IllegalArgumentException("profileUuid must not be null");
+        }
+        if (profileUuid.getMostSignificantBits() == 0L && profileUuid.getLeastSignificantBits() == 0L) {
+            throw new IllegalArgumentException("profileUuid must not be nil");
+        }
+        this.profileUuid = profileUuid;
     }
 
     public UUID getOwnerUuid() {
