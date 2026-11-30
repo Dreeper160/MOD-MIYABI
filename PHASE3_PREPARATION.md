@@ -182,6 +182,23 @@ résolues par l'ordre fixe ci-dessus (jamais par l'ordre d'une `HashMap`).
 Chaque trait est un entier **0–100**. Un profil neuf reçoit une personnalité **déterministe**
 dérivée de son UUID (pas de `Random` global, pas de valeur différente après rechargement).
 
+#### Événements — `CompanionEventType` (9)
+
+Les événements de domaine ont aussi des identifiants stables, indépendants de Minecraft. Ils sont
+utilisés par le bus, les émotions et la table de restauration ; ils ne doivent jamais être réordonnés.
+
+| Id | Nom technique |
+|---|---|
+| 0 | `INTERACTED` |
+| 1 | `FED` |
+| 2 | `SLEPT` |
+| 3 | `TASK_DONE` |
+| 4 | `TASK_FAILED` |
+| 5 | `DANGER` |
+| 6 | `SOCIALIZED` |
+| 7 | `IGNORED_LONG_TIME` |
+| 8 | `RETURNED_HOME` |
+
 ### 4.2 Champs persistants ajoutés
 
 | Champ NBT | Type | Contenu | Contrainte |
@@ -322,6 +339,11 @@ needs[needType] = clamp(needs[needType] + amount, 0, 1000)
 | `RETURNED_HOME` | 0 | 0 | **+150** | **+100** | **+200** | injection debug | retour au foyer |
 | `DANGER` | 0 | 0 | 0 | 0 | **−100 à −400** | dégâts réels | danger |
 | `IGNORED_LONG_TIME` | 0 | 0 | 0 | 0 | 0 | seuil dérivé | seuil dérivé |
+
+**Hystérésis d'alerte** : `IGNORED_LONG_TIME` est publié quand l'attention franchit **200** à la
+baisse, puis n'est plus publié tant qu'elle n'est pas remontée au-dessus de **350**. C'est un
+déclenchement sur front, pas une notification par tick ; il évite les rafales et rend le test
+« un seul événement » vérifiable.
 
 **Restauration passive** (une fois par passe de 20 ticks, sans charger de chunk) :
 
@@ -679,13 +701,13 @@ Les tickets sont des **unités de travail futures**. Aucun n'est implémenté à
 | ID | Ticket | Dépend de | Livrable | Critère d'acceptation | Statut |
 |---|---|---|---|---|---|
 | **P3-00** | Revue et validation de ce plan | — | Décisions D-P3-1 à D-P3-5 | Plan accepté, périmètre confirmé | **En attente** |
-| **P3-01** | Types de domaine et personnalité | P3-00 | `NeedType`, `EmotionType`, `PersonalityTrait`, `Personality` | 5/8/9 ids stables, bornes, déterminisme | À faire |
+| **P3-01** | Types de domaine et personnalité | P3-00 | `NeedType`, `EmotionType`, `PersonalityTrait`, `CompanionEventType`, `Personality` | 5/8/9/9 ids stables, bornes, déterminisme | À faire |
 | **P3-02** | Schéma 2 et migration 1 → 2 | P3-01 | `CURRENT_SCHEMA_VERSION = 2`, codec, étape de migration | V3-13 à V3-15, V3-J9 | À faire — active STAB-02 |
 | **P3-03** | API de profil bornée et valeurs par défaut | P3-02 | Getters/setters bornés, signal de modification au repository, valeurs initiales | Aller-retour, valeurs par défaut | À faire |
 | **P3-04** | `NeedsSystem` | P3-01, P3-03 | Décroissance, `restore`, effets d'événements, restauration passive, clamp, offline catch-up | V3-01 à V3-05, V3-17 à V3-19 | À faire |
 | **P3-05** | `CompanionEventBus` | P3-01 | Bus serveur, événements, abonnés | V3-11, V3-12 | À faire |
 | **P3-06** | `EmotionSystem` | P3-04, P3-05 | Humeur, inertie, dominance, pondérations | V3-07 à V3-10 | À faire |
-| **P3-07** | Pilote de simulation minimal | P3-04, P3-06 | Handler serveur 20 ticks, round-robin, flush des profils modifiés | Aucun chunk chargé, valeurs à jour | À faire |
+| **P3-07** | Pilote de simulation minimal | P3-04, P3-05, P3-06 | Handler serveur 20 ticks, abonnement au bus, round-robin, flush des profils modifiés | Aucun chunk chargé, valeurs à jour | À faire |
 | **P3-08** | Fiche de debug et injection OP | P3-07 | `ProfileDump` enrichi, `debug needs`, `debug needs restore`, `debug event`, `debug simulate` | Fiche lisible, commandes bornées | À faire |
 | **P3-09** | Notification chat (option D-P3-3) | P3-07 | Message propriétaire, anti-rafale | 1 notification / besoin / 5 min | À faire si confirmé |
 | **P3-10** | Tests et validation | P3-01 à P3-08 (+ P3-09 si confirmé) | Tests JUnit, headless, copie `.dat`, serveur | §7.1–§7.4 | À faire |
