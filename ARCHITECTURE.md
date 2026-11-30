@@ -48,12 +48,14 @@ Le mod suit trois idées structurantes :
 |---|---|---|
 | `miyabicompanions` (racine) | `@Mod`, cycle de vie FML, proxies, config, commandes | client concret, GT |
 | `...data` | Profil, identité, personnalité, besoins, humeur, compétences, souvenirs, relations, sérialisation NBT | monde, réseau, rendu |
+| `...persistence` | `CompanionWorldData` (`WorldSavedData`), chargement/sauvegarde de l'Overworld | entités, client, réseau |
+| `...lifecycle` | Spawn, réconciliation, adoption, événements Forge, application des décisions de cycle de vie | client, rendu, GT concret |
 | `...sim` | Scheduler, LOD, systèmes de besoins/émotions, arbitre d'intentions | client, réseau concret |
 | `...ai` | Tâches d'exécution `EntityAIBase`, navigation, capteurs | rendu, GT |
 | `...social` | Directeur social (paires, cooldowns), deltas de relations | rendu |
 | `...dialogue` | Contexte, banque de répliques, sélecteur, composeur local, présentation | rendu, GT |
 | `...profession` | Définitions de métiers, ordres de travail, progression | GT concret |
-| `...entity` | `EntityCompanion`, spawn data, NBT d'entité, cycle de vie | client, GT |
+| `...entity` | `EntityCompanion`, spawn data, NBT d'entité, projection du profil | client, GT, `persistence` |
 | `...network` | Canal, paquets, codecs, validation | rendu |
 | `...integration` | Interfaces neutres (`IMachineProbe`, `IItemMover`, `IIntegration`) + factory | `gregtech.*` dans les signatures publiques |
 | `...integration.gregtech` | Adaptateur GT5U, **seul** endroit qui importe `gregtech.*` | — |
@@ -62,8 +64,10 @@ Le mod suit trois idées structurantes :
 
 Règles de dépendance (vérifiables par revue, plus tard par un test d'architecture) :
 - `data` ne connaît **ni** `world` **ni** `net.minecraft.entity`.
+- `persistence` connaît `data` et le monde ; il ne connaît **ni** `entity` **ni** `client`.
+- `lifecycle` coordonne `data`, `persistence` et `entity` ; il ne connaît **ni** `client` **ni** le rendu.
 - `sim` connaît `data` + une abstraction `CompanionWorldView` (implémentée côté serveur).
-- `entity` dépend de `data`, `sim`, `ai`, `network`.
+- `entity` dépend de `data`, `sim`, `ai`, `network` ; il ne dépend pas de `persistence`.
 - `client` peut dépendre de tout, personne ne dépend de `client`.
 - Aucun paquet hors `integration.gregtech` ne contient `import gregtech.` ou `import com.gtnewhorizon.gtnhlib.`.
 
@@ -73,8 +77,8 @@ Règles de dépendance (vérifiables par revue, plus tard par un test d'architec
 | Champ | Type | Bornes / remarque |
 |---|---|---|
 | `uuid` | UUID | identité immuable, clé primaire |
-| `ownerUuid` | UUID | propriétaire ; `null` = compagnon sauvage/abandonné |
-| `name` | String | ≤ 32 caractères, filtré |
+| `ownerUuid` | UUID | **obligatoire** (décision du 30 nov. 2026) ; `null` interdit pour tout nouveau profil, voir I9 et §10.1 |
+| `name` | String | ≤ 64 caractères, filtré sans couper une paire de surrogats (décision Phase 2) |
 | `variant` | byte | variante visuelle (palette/accessoire) |
 | `personality` | 9 × byte | curiosité, discipline, courage, intelligence, sociabilité, affection, patience, motivation, indépendance (0-100) |
 | `needs` | 5 × short | satiété, énergie, confort, attention, sécurité (0-1000 pour la précision interne) |
@@ -83,11 +87,11 @@ Règles de dépendance (vérifiables par revue, plus tard par un test d'architec
 | `profession` | short | id de métier, 0 = aucun |
 | `relationships` | map | ≤ 32 entrées `uuid → {score:short, flags:byte, lastSeen:long}` (LRU) |
 | `memories` | ring | ≤ 48 entrées (voir §3.3) |
-| `home` | dim + BlockPos | point de retour |
-| `lastKnown` | dim + BlockPos + yaw | réapparition |
+| `home` | dim + x/y/z (entiers) | point de retour ; pas de `BlockPos` en 1.7.10 |
+| `lastKnown` | dim + x/y/z (entiers) + yaw | réapparition |
 | `flags` | int | downed, following, resting, dirty |
 | `lastSimTick` | long | dernière intégration besoins/émotions (base du `dt`) |
-| `despawnReason` | byte | `UNLOAD`, `OWNER_OFFLINE`, `DEATH`, `ADMIN` — seul `UNLOAD` autorise un respawn (§4.1) |
+| `despawnReason` | byte | `NONE`, `UNLOAD`, `OWNER_OFFLINE`, `DEATH`, `ADMIN` — seul `UNLOAD` autorise un respawn (§4.1) |
 | `timers` | int[] | cooldowns, dernier repas, dernier sommeil |
 | `schemaVersion` | byte | migrations |
 
@@ -139,6 +143,7 @@ Invariants à respecter dans tout le code :
 - **I6** — Aucune référence Java à une entité n'est conservée au-delà de son cycle de vie (les références sont re-résolues).
 - **I7** — Aucune donnée de niveau « propriétaire » ou « interne » (`NETWORK_DESIGN.md` §3.3) n'est envoyée à un joueur non propriétaire, quel que soit le paquet.
 - **I8** — Un profil n'est relié qu'à **une** entité vivante par dimension, via une revendication unique dans `CompanionRuntimeRegistry` (§4.1). Toute autre instance se détruit à la revendication.
+- **I9** — Tout compagnon appartient à **exactement un joueur** : `ownerUuid` n'est jamais `null`, aucune entité ne peut vivre sans profil ni propriétaire, et il n'existe ni apparition naturelle ni œuf de spawn. Seuls `/miyabi spawn <joueur>` et l'objet Miyabi Keepsake créent un compagnon, en liant le joueur qui l'utilise. **[DÉCISION]** de l'utilisateur le 30 nov. 2026 ; l'obtention du keepsake en survie reste à étudier.
 
 ### 4.1 Protocole anti-doublon : entité restaurée vs entité recréée
 
@@ -153,18 +158,31 @@ Invariants à respecter dans tout le code :
 3. **Revendication au premier tick** de l'entité :
    - `ACCEPTED` : l'entité devient la projection officielle ; les champs critiques (propriétaire, nom, variante) sont relus **depuis le profil**, qui écrase un NBT divergent.
    - `DUPLICATE` : une autre instance vivante porte déjà ce `uuid` dans cette dimension → l'entité se détruit immédiatement (`setDead()`), **sans** fusionner son NBT, avec un `WARN` citant les deux `entityId`. La revendication reste à l'instance déjà établie.
+   - **Propriété vérifiée** : une revendication n'est valide que si l'entité retrouvée porte le **même UUID de profil** ; un `entityId` réutilisé par une autre entité ne suffit pas. Une revendication périmée est libérée avant de décider qu'un candidat est un doublon.
    - Départage déterministe si deux instances revendiquent dans le même tick : **le plus petit `entityId`** l'emporte (identifiants attribués de façon monotone par `EntityList`).
 4. **Libération explicite**, sinon une revendication périmée bloque toute réapparition :
    - `ChunkEvent.Unload` → libération, profil `DORMANT`, `lastKnown` conservé, `despawnReason = UNLOAD` ;
    - `onDeath` / suppression par commande → libération, `despawnReason = DEATH | ADMIN` ;
    - changement de dimension → libération dans l'ancienne dimension **avant** la revendication dans la nouvelle.
-5. **Balayage de sûreté** (1×/s, thread serveur) : toute revendication dont l'entité est `isDead`, absente de `loadedEntityList`, ou dans une autre dimension est supprimée. C'est le filet pour les destructions que vanilla effectue sans passer par nos hooks.
-6. **Respawn conditionnel** : la réconciliation ne recrée une entité que si `despawnReason == UNLOAD`. Un compagnon rangé (`STORE`), mort (`DEATH`) ou supprimé (`ADMIN`) ne réapparaît pas parce qu'un chunk se recharge.
+   - **États terminaux** : `DEATH` et `ADMIN` ne sont jamais écrasés par un déchargement de chunk ou une libération de dimension ; une entité restaurée dans ces états est retirée.
+   - **Déconnexion du propriétaire** : la politique `ownerOfflinePolicy` décide du sort des profils non terminaux. `STAY` ne touche à rien ; `STORE` range immédiatement le profil au foyer (`lastKnown` = foyer, `despawnReason = OWNER_OFFLINE`, entité vivante retirée) ; `GO_HOME` applique ce rangement après `ownerOfflineGoHomeDelayTicks` ticks, ou immédiatement si le compagnon est déjà au foyer ou n'a plus d'entité. À la reconnexion, `OWNER_OFFLINE` repasse à `UNLOAD` et le profil est remis en file ; aucun respawn n'a lieu tant que le profil reste `OWNER_OFFLINE`.
+5. **Balayage de sûreté** (1×/s, thread serveur) : toute revendication dont l'entité est `isDead`, introuvable par `getEntityByID`, dans une autre dimension, ou dont l'UUID de profil diffère est supprimée. C'est le filet pour les destructions que vanilla effectue sans passer par nos hooks.
+6. **Respawn conditionnel** : la réconciliation ne recrée une entité que si `despawnReason == UNLOAD` et qu'aucune revendication valide n'existe, **même dans une autre dimension**. Un compagnon rangé (`STORE`), mort (`DEATH`) ou supprimé (`ADMIN`) ne réapparaît pas parce qu'un chunk se recharge.
 7. **I2 avec délai de grâce** : une entité dont le profil est introuvable ne se supprime pas au premier tick (les données du monde peuvent être encore en chargement) ; elle réessaie pendant 100 ticks, puis se retire avec un `WARN`.
 
 **Conséquences de conception** : le registre n'est manipulé que sur le thread serveur (aucun verrou) ; `spawnFromProfile` est idempotent par construction (`findLive` avant spawn) ; aucune entité ne conserve de référence vers son profil (§3.2), seulement le `uuid`.
 
 **Tests associés** (Phase 2) : monde de test contenant deux entités au même `uuid` → une seule survit, l'autre est détruite avec un log ; 100 cycles chargement/déchargement → jamais deux entités ; redémarrage pendant une tâche → une entité et tâche reprise ; `STORE` puis rechargement → aucune réapparition.
+
+**Migration Phase 1** : une entité sans profil dont l'UUID de profil est lu depuis le NBT, et dont le profil est absent des données, reçoit un profil `NONE` marqué `FLAG_LEGACY_ADOPTED` (`LegacyProfileFactory`). Le propriétaire, le nom, la variante et la position courante sont repris tels quels ; **un propriétaire est obligatoire** (I9) et une entité dont le NBT n'en contient pas n'est pas adoptée. L'entité est ensuite revendiquée et adoptée normalement. Un UUID non persisté interdit aussi la migration : l'entité reste retirée après le délai de grâce. `legacyMigrationEnabled` (défaut vrai) permet de désactiver ce comportement.
+
+**Migration Phase 1 sans propriétaire — décision appliquée.** L'invariant I9 rend incompatibles les entités Phase 1 dont le NBT ne contient aucun propriétaire ; avant I9, le code les adoptait avec `ownerUuid = null` (`LegacyProfileFactory` acceptait `null`, `ProfileRepository` entretenait un index `unowned`).
+
+**[DÉCISION] du 30 novembre 2026 — option (a) + schéma strict.** Refuser la migration quand le propriétaire manque, et exiger `ownerMost`/`ownerLeast` dans le schéma NBT strict, à la lecture comme à l'écriture. Le propriétaire est écrit au spawn depuis le premier commit Phase 1 (`2dd9a45`), donc les compagnons Phase 1 légitimes ne sont pas concernés ; un profil sans propriétaire ne peut venir que d'une anomalie (`/summon`, NBT édité, corruption). Contrôle en lecture seule du 30 nov. 2026 : 12 profils (8 dans `world-t4`, 1 dans `test phase 2`, 3 dans `test phase 2(2)`), **0 sans propriétaire** — aucun `.dat` connu ne serait invalidé.
+
+Alternatives documentées, **écartées pour l'instant** : (b) commande administrative d'attribution du propriétaire avant adoption, à réserver à la réparation d'un monde anomal ; (c) exception `FLAG_LEGACY_ADOPTED` avec `null`, qui contredit I9 et laisse des compagnons hors politique hors-ligne. La décision est implémentée le 30 novembre 2026 : `canMigrateLegacy` exige un propriétaire, `LegacyProfileFactory` le refuse nul, et le schéma NBT l'exige en lecture comme en écriture. En complément, `CompanionWorldData` refuse de réinscrire une instance vide quand le fichier `.dat` existe mais n'a pas pu être lu (quarantaine `MapStorage`, observée en T6-08).
+
+**Diagnostic** : `/miyabi debug` propose `profile <uuid>`, `profiles [limite]`, `owner <joueur>`, `nearby [rayon]`, `stats`, `scan [rayon]`, `lifecycle <uuid>` et `despawn <uuid>`. Les sept premières sont en lecture seule ; `despawn` retire une entité et marque le profil `ADMIN`. `ProfileDump` reste pur et testé sans monde ; les commandes sont réservées aux OP.
 
 ## 5. Simulation
 
@@ -250,6 +268,7 @@ Il n'existe **aucune clé de chargement de chunk** : la fonctionnalité est reti
 3. **Périmètre de la v1** : compagnons, besoins, émotions, personnalité, IA autonome, ordres, dialogue local, persistance et multijoueur.
 4. **Hors v1, reporté à des phases ultérieures** : métiers Minecraft (Phase 7) et intégration GregTech avancée (Phase 8).
 5. **Licence** : **volontairement non tranchée**. Aucune licence n'est choisie sans accord explicite de l'utilisateur ; conséquences pratiques tant que la décision n'est pas prise : pas de fichier `LICENSE`, en-têtes de fichiers neutres, pas de publication Maven/Modrinth (`ROADMAP.md` Phase 1 et 10, `TOOLS.md` §7).
+6. **Propriété obligatoire** (30 nov. 2026) : tout compagnon appartient à un joueur ; aucun compagnon sauvage, aucune apparition naturelle, aucun œuf de spawn. La création passe uniquement par une commande ou par l'objet Miyabi Keepsake, qui lient le joueur utilisateur. L'obtention du keepsake en survie est reportée à une étude ultérieure. Voir I9 (§4) et les points à trancher (§4.1 et §10.2).
 
 ### 10.2 Restant à trancher
 
@@ -258,3 +277,5 @@ Il n'existe **aucune clé de chargement de chunk** : la fonctionnalité est reti
 | **Licence et publication** | avant la Phase 10 (release) — pas bloquant avant | `LICENSE`, en-têtes, publication |
 | **Dépendance runtime supplémentaire** (LLibrary, GeckoLib, ModularUI…) | seulement si un besoin réel apparaît | [`RISKS.md`](RISKS.md) R-9, R-11 ; hors v1 par défaut |
 | **Dialogue IA externe (Phase 11)** | après la Phase 5, décision explicite | optionnelle, désactivée par défaut |
+| **Migration Phase 1 sans propriétaire** (I9) | implémentée le 30 nov. 2026 | **[DÉCISION]** refus si le propriétaire manque ; l'option (b) d'attribution administrative reste un outil de réparation (§4.1) |
+| **Validation au chargement d'un profil sans propriétaire** (I9) | implémentée le 30 nov. 2026 | **[DÉCISION]** propriétaire exigé par le schéma NBT strict et refus d'écriture d'une instance vide quand le `.dat` existe (§4.1) |

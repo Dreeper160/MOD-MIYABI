@@ -29,7 +29,7 @@
 | Disc. | Nom | Charge utile | Fréquence max | Validation serveur |
 |---|---|---|---|---|
 | `0x01` | `CompanionCommand` | `uuid` (16), `commandId` (1), `flags` (1), `x,y,z` optionnels (12) | 10/s/joueur, 20 ticks/compagnon | propriétaire, dimension, distance ≤ 48, entité vivante, énumération bornée, chunk chargé pour une cible |
-| `0x02` | `CompanionEdit` | `uuid`, `op` (1 : rename/setHome/setProfession/clearHome), `stringValue` (≤ 32), `pos` optionnel | 2/s/joueur | propriétaire, permissions, nom filtré, home dans un chunk **existant** |
+| `0x02` | `CompanionEdit` | `uuid`, `op` (1 : rename/setHome/setProfession/clearHome), `stringValue` (≤ 64 pour un nom), `pos` optionnel | 2/s/joueur | propriétaire, permissions, nom filtré à 64 caractères, home dans un chunk **existant** |
 | `0x03` | `ProfileRequest` | `uuid` | 1/s/joueur | **propriétaire uniquement** ; un non-propriétaire reçoit `Ack DENIED` sans contenu (voir §3.3) |
 | `0x04` | `DialogueChoice` | `uuid`, `lineId` (4), `choiceIndex` (1) | 1/s/compagnon | la ligne doit être celle proposée, non expirée (≤ 10 s) |
 | `0x05` | `RosterRequest` | — | 1/10 s | connexion valide |

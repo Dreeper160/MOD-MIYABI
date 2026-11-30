@@ -5,6 +5,7 @@ import net.minecraft.item.Item;
 import com.miyabi.companions.command.CommandMiyabi;
 import com.miyabi.companions.entity.EntityCompanion;
 import com.miyabi.companions.item.ItemKeepsake;
+import com.miyabi.companions.lifecycle.CompanionLifecycleHandler;
 
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.ModContainer;
@@ -67,7 +68,11 @@ public class CommonProxy {
     }
 
     // load "Do your mod setup. Build whatever data structures you care about. Register recipes." (Remove if not needed)
-    public void init(FMLInitializationEvent event) {}
+    public void init(FMLInitializationEvent event) {
+        // Enregistrement commun : l'événement lui-même décide du côté et ne touche qu'aux mondes
+        // serveur. Aucun import client n'est nécessaire dans le code commun.
+        CompanionLifecycleHandler.register();
+    }
 
     // postInit "Handle interaction with other mods, complete your setup based on this." (Remove if not needed)
     public void postInit(FMLPostInitializationEvent event) {}

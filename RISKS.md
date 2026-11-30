@@ -72,6 +72,16 @@
 | R-31 | **Perte d'attachement** : les compagnons sont interchangeables. | 2 | 3 | 6 | Identité persistante, personnalité visible, mémoire des événements, réactions au retour | Revue qualitative avec l'utilisateur |
 | R-32 | **Attentes visuelles** : « chibi Miyabi » est un standard artistique élevé. | 3 | 2 | 6 | Itérations avec l'utilisateur ; variantes ; direction artistique validée avant la modélisation finale | Revue visuelle à chaque itération |
 
+## G. Risques de la préparation Phase 3
+
+| ID | Risque | P | I | Score | Parade | Vérification |
+|---|---|---|---|---|---|---|
+| R-39 | **Migration `schemaVersion 1 → 2` incomplète** : constante changée sans étape réelle, defaults qui écrasent les profils, ou fichier réécrit sans sauvegarde. | 2 | 3 | 6 | Étape unique branchée dans `ProfileMigrations`, sentinelle `lastNeedsTick = 0`, migration sur copie de `world-t4`, sauvegarde avant. | 11 profils conservés, aucun champ perdu, aller-retour NBT, refus d'une version future (P3-02, V3-J9). |
+| R-40 | **Décision GeckoLib/Blockbench repoussée après le début de la Phase 4** : les hooks d'animation sont écrits pour un pipeline finalement rejeté. | 3 | 2 | 6 | Gate `P3-DEC-01` obligatoire avant `P4-01` ; spike jetable ; aucune dépendance avant verdict. | Décision écrite, version épinglée, test serveur/client GTNH, fallback documenté. |
+| R-41 | **Validation Phase 3 sans action de nourrissage naturelle** : le critère « compagnon nourri » n'est pas testable comme gameplay avant la Phase 4. | 3 | 2 | 6 | Restauration définie par événements ; validation headless + injection debug en Phase 3 ; test de gameplay naturel en Phase 4 ; limite documentée. | Simulation 3 jours, commandes `debug needs restore/event/simulate`, rapport de phase. |
+| R-43 | **Restauration absente ou déséquilibrée** : `FED`/`SLEPT` ne remontent pas les besoins, ou les remontent trop, rendant le test « suivi » impossible ou trivial. | 3 | 3 | 9 | Table d'effets unique (`PHASE3_PREPARATION.md` §5.2.1), API `restore`, restauration passive plafonnée, tests V3-17 à V3-19 et simulation de 3 jours. | Vérifier la remontée de satiété/énergie/confort/attention et l'absence de dépassement. |
+| R-42 | **HUD Phase 3 hors périmètre réseau** : le HUD exige un paquet `StateOwner` qui n'arrive qu'en Phase 4. | 2 | 2 | 4 | HUD reporté en Phase 4 ; fiche de debug serveur en Phase 3 ; décision D-P3-1. | Revue de périmètre, aucun paquet ajouté en Phase 3. |
+
 ## Top 5 des risques à traiter en priorité
 
 1. **R-15 (coût CPU)** — un mod de compagnons qui fait tomber un serveur GTNH est un échec, quelle que soit sa qualité.

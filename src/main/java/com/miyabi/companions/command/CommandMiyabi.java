@@ -1,6 +1,8 @@
 package com.miyabi.companions.command;
 
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
@@ -12,7 +14,14 @@ import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.world.World;
 
+import com.miyabi.companions.Config;
+import com.miyabi.companions.data.CompanionProfile;
+import com.miyabi.companions.data.DespawnReason;
 import com.miyabi.companions.entity.EntityCompanion;
+import com.miyabi.companions.lifecycle.CompanionClaim;
+import com.miyabi.companions.lifecycle.CompanionLifecycle;
+import com.miyabi.companions.lifecycle.CompanionLifecycleHandler;
+import com.miyabi.companions.persistence.CompanionWorldData;
 import com.miyabi.companions.util.CompanionSpawn;
 
 /**
@@ -26,6 +35,8 @@ import com.miyabi.companions.util.CompanionSpawn;
  * <li>{@code despawn [rayon]} : retire les compagnons autour de l'expéditeur (16 blocs par défaut,
  * 128 au maximum). Nécessaire car, en 1.7.10, {@code /kill} ignore ses arguments et ne tue que
  * l'expéditeur : les sélecteurs {@code @e} n'existent qu'à partir de 1.8.</li>
+ * <li>{@code debug ...} : diagnostics en lecture seule et un despawn ciblé, détaillés dans
+ * {@link #debug(ICommandSender, String[])}.</li>
  * </ul>
  *
  * <p>
@@ -41,11 +52,44 @@ public class CommandMiyabi extends CommandBase {
     /** Sous-commande de retrait. */
     private static final String SUB_DESPAWN = "despawn";
 
+    /** Sous-commande de diagnostic. */
+    private static final String SUB_DEBUG = "debug";
+
+    /** Diagnostic d'un profil précis. */
+    private static final String SUB_PROFILE = "profile";
+
+    /** Liste des profils. */
+    private static final String SUB_PROFILES = "profiles";
+
+    /** Profils d'un propriétaire. */
+    private static final String SUB_OWNER = "owner";
+
+    /** Compagnons chargés autour de l'expéditeur. */
+    private static final String SUB_NEARBY = "nearby";
+
+    /** Compteurs du cycle de vie. */
+    private static final String SUB_STATS = "stats";
+
+    /** Entités chargées sans profil et éligibilité à la migration. */
+    private static final String SUB_SCAN = "scan";
+
+    /** État détaillé du cycle de vie d'un profil. */
+    private static final String SUB_LIFECYCLE = "lifecycle";
+
+    /** Retrait administratif ciblé d'un profil. */
+    private static final String SUB_DESPAWN_PROFILE = "despawn";
+
     /** Rayon appliqué quand l'argument est omis. */
     private static final int DEFAULT_RADIUS = 16;
 
     /** Plafond du rayon, pour éviter un balayage déraisonnable. */
     private static final int MAX_RADIUS = 128;
+
+    /** Nombre de profils affichés par défaut. */
+    private static final int DEFAULT_LIST_LIMIT = 20;
+
+    /** Plafond du nombre de profils affichés. */
+    private static final int MAX_LIST_LIMIT = 100;
 
     @Override
     public String getCommandName() {
@@ -60,7 +104,8 @@ public class CommandMiyabi extends CommandBase {
 
     @Override
     public String getCommandUsage(ICommandSender sender) {
-        return "/miyabi <" + SUB_SPAWN + " [joueur] | " + SUB_DESPAWN + " [rayon]>";
+        return "/miyabi <spawn [joueur] | despawn [rayon] | debug "
+            + "<profile|profiles|owner|nearby|stats|scan|lifecycle|despawn> ...>";
     }
 
     @Override
@@ -74,6 +119,8 @@ public class CommandMiyabi extends CommandBase {
         } else if (SUB_DESPAWN.equalsIgnoreCase(args[0])) {
             int radius = args.length >= 2 ? parseIntBounded(sender, args[1], 1, MAX_RADIUS) : DEFAULT_RADIUS;
             despawn(sender, radius);
+        } else if (SUB_DEBUG.equalsIgnoreCase(args[0])) {
+            debug(sender, args);
         } else {
             throw new WrongUsageException(getCommandUsage(sender));
         }
@@ -92,9 +139,408 @@ public class CommandMiyabi extends CommandBase {
             throw new WrongUsageException(getCommandUsage(sender));
         }
 
-        CompanionSpawn.spawnFor(target);
-        sender.addChatMessage(
-            new ChatComponentText("Miyabi Companions : compagnon invoqué pour " + target.getCommandSenderName()));
+        EntityCompanion spawned = CompanionSpawn.spawnFor(target);
+        if (spawned == null) {
+            send(sender, "Miyabi Companions : création refusée ; vérifier les données du monde et les logs.");
+            return;
+        }
+        send(sender, "Miyabi Companions : compagnon invoqué pour " + target.getCommandSenderName());
+    }
+
+    /**
+     * {@code /miyabi debug ...}
+     *
+     * <p>
+     * Toutes les vues sont en lecture seule, sauf {@code debug despawn <uuid>} qui retire une
+     * entité et marque son profil {@link DespawnReason#ADMIN}. Les commandes de liste sont bornées
+     * pour ne pas noyer le chat.
+     * </p>
+     */
+    private void debug(ICommandSender sender, String[] args) {
+        if (args.length < 2) {
+            throw new WrongUsageException(getCommandUsage(sender));
+        }
+
+        if (SUB_PROFILE.equalsIgnoreCase(args[1])) {
+            debugProfile(sender, args);
+        } else if (SUB_PROFILES.equalsIgnoreCase(args[1])) {
+            debugProfiles(sender, args);
+        } else if (SUB_OWNER.equalsIgnoreCase(args[1])) {
+            debugOwner(sender, args);
+        } else if (SUB_NEARBY.equalsIgnoreCase(args[1])) {
+            debugNearby(sender, args);
+        } else if (SUB_STATS.equalsIgnoreCase(args[1])) {
+            debugStats(sender);
+        } else if (SUB_SCAN.equalsIgnoreCase(args[1])) {
+            debugScan(sender, args);
+        } else if (SUB_LIFECYCLE.equalsIgnoreCase(args[1])) {
+            debugLifecycle(sender, args);
+        } else if (SUB_DESPAWN_PROFILE.equalsIgnoreCase(args[1])) {
+            debugDespawn(sender, args);
+        } else {
+            throw new WrongUsageException(getCommandUsage(sender));
+        }
+    }
+
+    /** {@code /miyabi debug profile <uuid>} */
+    private void debugProfile(ICommandSender sender, String[] args) {
+        if (args.length < 3) {
+            throw new WrongUsageException(getCommandUsage(sender));
+        }
+        UUID profileUuid = parseUuid(sender, args[2]);
+        CompanionWorldData data = resolveData(sender);
+        if (data == null) {
+            return;
+        }
+        warnIfUnreadable(sender, data);
+
+        CompanionProfile profile = data.get(profileUuid);
+        if (profile == null) {
+            send(sender, "Miyabi Companions : profil inconnu " + profileUuid);
+            return;
+        }
+
+        CompanionClaim claim = CompanionLifecycleHandler.INSTANCE.getClaim(profileUuid);
+        for (String line : ProfileDump.format(profile, claim)) {
+            send(sender, line);
+        }
+    }
+
+    /** {@code /miyabi debug profiles [limite]} */
+    private void debugProfiles(ICommandSender sender, String[] args) {
+        int limit = args.length >= 3 ? parseIntBounded(sender, args[2], 1, MAX_LIST_LIMIT) : DEFAULT_LIST_LIMIT;
+        CompanionWorldData data = resolveData(sender);
+        if (data == null) {
+            return;
+        }
+        warnIfUnreadable(sender, data);
+
+        send(sender, "Miyabi Companions : " + data.size() + " profil(s), affichage limité à " + limit);
+        int shown = 0;
+        for (CompanionProfile profile : data.all()) {
+            if (shown >= limit) {
+                break;
+            }
+            send(
+                sender,
+                ProfileDump.formatSummary(profile, CompanionLifecycleHandler.INSTANCE.getClaim(profile.getUuid())));
+            shown++;
+        }
+        if (data.size() > shown) {
+            send(sender, "Miyabi Companions : " + (data.size() - shown) + " profil(s) non affiché(s).");
+        }
+    }
+
+    /** {@code /miyabi debug owner <joueur>} */
+    private void debugOwner(ICommandSender sender, String[] args) {
+        if (args.length < 3) {
+            throw new WrongUsageException(getCommandUsage(sender));
+        }
+        EntityPlayer target = getPlayer(sender, args[2]);
+        CompanionWorldData data = resolveData(sender);
+        if (data == null) {
+            return;
+        }
+        warnIfUnreadable(sender, data);
+
+        UUID ownerUuid = target.getUniqueID();
+        Set<UUID> profiles = data.getByOwner(ownerUuid);
+        send(sender, "Miyabi Companions : " + profiles.size() + " profil(s) pour " + target.getCommandSenderName());
+        for (UUID profileUuid : profiles) {
+            CompanionProfile profile = data.get(profileUuid);
+            if (profile != null) {
+                send(
+                    sender,
+                    ProfileDump.formatSummary(profile, CompanionLifecycleHandler.INSTANCE.getClaim(profileUuid)));
+            }
+        }
+    }
+
+    /** {@code /miyabi debug nearby [rayon]} */
+    private void debugNearby(ICommandSender sender, String[] args) {
+        if (!(sender instanceof EntityPlayer)) {
+            send(sender, "Miyabi Companions : commande réservée à un joueur.");
+            return;
+        }
+        int radius = args.length >= 3 ? parseIntBounded(sender, args[2], 1, MAX_RADIUS) : DEFAULT_RADIUS;
+        EntityPlayer player = (EntityPlayer) sender;
+        World world = player.worldObj;
+
+        @SuppressWarnings("unchecked")
+        List<EntityCompanion> companions = world.getEntitiesWithinAABB(EntityCompanion.class, box(player, radius));
+        send(sender, "Miyabi Companions : " + companions.size() + " compagnon(s) à proximité (rayon " + radius + ")");
+        for (EntityCompanion companion : companions) {
+            if (companion.isDead) {
+                continue;
+            }
+            CompanionClaim claim = CompanionLifecycleHandler.INSTANCE.getClaim(companion.getProfileUuid());
+            boolean claimed = claim != null && claim.getEntityId() == companion.getEntityId()
+                && claim.getDimension() == companion.dimension;
+            send(
+                sender,
+                ProfileDump.formatEntity(
+                    companion.getEntityId(),
+                    companion.getProfileUuid(),
+                    companion.getOwnerUuid(),
+                    companion.getName(),
+                    companion.dimension,
+                    companion.posX,
+                    companion.posY,
+                    companion.posZ,
+                    claimed));
+        }
+    }
+
+    /** {@code /miyabi debug stats} */
+    private void debugStats(ICommandSender sender) {
+        CompanionWorldData data = resolveData(sender);
+        if (data == null) {
+            return;
+        }
+
+        int[] reasons = new int[DespawnReason.values().length];
+        int legacy = 0;
+        for (CompanionProfile profile : data.all()) {
+            reasons[profile.getDespawnReason()
+                .ordinal()]++;
+            if (profile.hasFlag(CompanionProfile.FLAG_LEGACY_ADOPTED)) {
+                legacy++;
+            }
+        }
+
+        CompanionLifecycleHandler handler = CompanionLifecycleHandler.INSTANCE;
+        send(
+            sender,
+            "Miyabi Companions : cycle de vie " + (handler.isActive() ? "actif" : "inactif")
+                + " | données écrivables "
+                + (data.isSafeToWrite() ? "oui" : "non")
+                + " | migration legacy "
+                + (Config.legacyMigrationEnabled ? "activée" : "désactivée"));
+        send(
+            sender,
+            "Miyabi Companions : profils " + data.size()
+                + " | legacy "
+                + legacy
+                + " | revendications "
+                + handler.getClaimCount()
+                + " | file "
+                + handler.getQueuedProfileCount());
+        send(
+            sender,
+            "Miyabi Companions : propriétaires en ligne " + handler.getOnlineOwnerCount()
+                + " | rangements GO_HOME en attente "
+                + handler.getPendingStoreCount());
+
+        StringBuilder states = new StringBuilder();
+        for (DespawnReason reason : DespawnReason.values()) {
+            if (states.length() > 0) {
+                states.append(" | ");
+            }
+            states.append(reason.name())
+                .append('=')
+                .append(reasons[reason.ordinal()]);
+        }
+        send(sender, "Miyabi Companions : états " + states);
+    }
+
+    /** {@code /miyabi debug scan [rayon]} : entités chargées sans profil et migration possible. */
+    private void debugScan(ICommandSender sender, String[] args) {
+        if (!(sender instanceof EntityPlayer)) {
+            send(sender, "Miyabi Companions : commande réservée à un joueur.");
+            return;
+        }
+        int radius = args.length >= 3 ? parseIntBounded(sender, args[2], 1, MAX_RADIUS) : DEFAULT_RADIUS;
+        CompanionWorldData data = resolveData(sender);
+        if (data == null) {
+            return;
+        }
+        EntityPlayer player = (EntityPlayer) sender;
+        if (!CompanionLifecycleHandler.INSTANCE.isActive()) {
+            send(sender, "Miyabi Companions : cycle de vie inactif ; la migration ne sera pas appliquée.");
+        }
+
+        @SuppressWarnings("unchecked")
+        List<EntityCompanion> companions = player.worldObj
+            .getEntitiesWithinAABB(EntityCompanion.class, box(player, radius));
+        int known = 0;
+        int migratable = 0;
+        int noUuid = 0;
+        int noOwner = 0;
+
+        send(sender, "Miyabi Companions : scan de " + companions.size() + " entité(s) (rayon " + radius + ")");
+        for (EntityCompanion companion : companions) {
+            if (companion.isDead) {
+                continue;
+            }
+            UUID profileUuid = companion.getProfileUuid();
+            CompanionProfile profile = profileUuid == null ? null : data.get(profileUuid);
+            String state;
+            if (profile != null) {
+                state = "profil connu (" + profile.getDespawnReason() + ")";
+                known++;
+            } else if (!companion.hasStoredProfileUuid()) {
+                state = "UUID non persisté : migration impossible";
+                noUuid++;
+            } else if (!Config.legacyMigrationEnabled) {
+                state = "migration désactivée";
+            } else if (companion.getOwnerUuid() == null) {
+                state = "sans propriétaire : migration impossible";
+                noOwner++;
+            } else if (CompanionLifecycle.canMigrateLegacy(
+                Config.legacyMigrationEnabled,
+                companion.hasStoredProfileUuid(),
+                profileUuid,
+                profile != null,
+                companion.getOwnerUuid())) {
+                    state = "migration possible au prochain tick";
+                    migratable++;
+                } else {
+                    state = "migration impossible (UUID invalide)";
+                    noUuid++;
+                }
+            send(
+                sender,
+                "Miyabi Companions : entité " + companion.getEntityId() + " | profil " + profileUuid + " | " + state);
+        }
+        send(
+            sender,
+            "Miyabi Companions : bilan " + known
+                + " connu(s), "
+                + migratable
+                + " migrable(s), "
+                + noUuid
+                + " sans UUID persisté, "
+                + noOwner
+                + " sans propriétaire.");
+    }
+
+    /** {@code /miyabi debug lifecycle <uuid>} */
+    private void debugLifecycle(ICommandSender sender, String[] args) {
+        if (args.length < 3) {
+            throw new WrongUsageException(getCommandUsage(sender));
+        }
+        UUID profileUuid = parseUuid(sender, args[2]);
+        CompanionWorldData data = resolveData(sender);
+        if (data == null) {
+            return;
+        }
+        CompanionProfile profile = data.get(profileUuid);
+        if (profile == null) {
+            send(sender, "Miyabi Companions : profil inconnu " + profileUuid);
+            return;
+        }
+
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null) {
+            send(sender, "Miyabi Companions : serveur indisponible.");
+            return;
+        }
+
+        CompanionLifecycleHandler handler = CompanionLifecycleHandler.INSTANCE;
+        CompanionClaim claim = handler.getClaim(profileUuid);
+        EntityCompanion live = handler.findLoadedEntity(server, profileUuid);
+        UUID ownerUuid = profile.getOwnerUuid();
+
+        send(sender, "Miyabi Companions : cycle de vie de " + profileUuid);
+        send(sender, "  coordinateur        : " + (handler.isActive() ? "actif" : "inactif"));
+        for (String line : ProfileDump.format(profile, claim)) {
+            send(sender, line);
+        }
+        send(
+            sender,
+            "  propriétaire en ligne : "
+                + (ownerUuid == null ? "sans propriétaire" : (handler.isOwnerOnline(ownerUuid) ? "oui" : "non")));
+        send(
+            sender,
+            "  entité vivante      : "
+                + (live == null ? "aucune" : "entité " + live.getEntityId() + " dim " + live.dimension));
+        World world = server.worldServerForDimension(profile.getLastKnownDimension());
+        boolean chunkLoaded = world != null && world.getChunkProvider()
+            .chunkExists(profile.getLastKnownX() >> 4, profile.getLastKnownZ() >> 4);
+        send(sender, "  chunk lastKnown     : " + (chunkLoaded ? "chargé" : "non chargé"));
+        int countdown = handler.getStoreCountdown(ownerUuid);
+        send(sender, "  rangement GO_HOME   : " + (countdown < 0 ? "aucun" : "dans " + countdown + " tick(s)"));
+    }
+
+    /** {@code /miyabi debug despawn <uuid>} : retire l'entité vivante et marque le profil ADMIN. */
+    private void debugDespawn(ICommandSender sender, String[] args) {
+        if (args.length < 3) {
+            throw new WrongUsageException(getCommandUsage(sender));
+        }
+        if (!CompanionLifecycleHandler.INSTANCE.isActive()) {
+            send(
+                sender,
+                "Miyabi Companions : cycle de vie inactif ; despawn refusé pour ne pas laisser un profil orphelin.");
+            return;
+        }
+        UUID profileUuid = parseUuid(sender, args[2]);
+        CompanionWorldData data = resolveData(sender);
+        if (data == null) {
+            return;
+        }
+        CompanionProfile profile = data.get(profileUuid);
+        if (profile == null) {
+            send(sender, "Miyabi Companions : profil inconnu " + profileUuid);
+            return;
+        }
+
+        MinecraftServer server = MinecraftServer.getServer();
+        EntityCompanion live = server == null ? null
+            : CompanionLifecycleHandler.INSTANCE.findLoadedEntity(server, profileUuid);
+        if (live == null) {
+            send(sender, "Miyabi Companions : aucune entité vivante chargée pour " + profileUuid);
+            return;
+        }
+
+        CompanionLifecycleHandler.INSTANCE.markAdminDespawn(live);
+        live.setDead();
+        send(
+            sender,
+            "Miyabi Companions : entité " + live
+                .getEntityId() + " retirée ; profil " + profileUuid + " en état " + profile.getDespawnReason());
+    }
+
+    /** Charge les données de l'Overworld, ou signale l'échec. */
+    private CompanionWorldData resolveData(ICommandSender sender) {
+        MinecraftServer server = MinecraftServer.getServer();
+        World overworld = server == null ? null : server.worldServerForDimension(0);
+        if (overworld == null) {
+            send(sender, "Miyabi Companions : monde principal indisponible.");
+            return null;
+        }
+        try {
+            return CompanionWorldData.get(overworld);
+        } catch (RuntimeException e) {
+            send(sender, "Miyabi Companions : données du monde illisibles ; voir les logs.");
+            return null;
+        }
+    }
+
+    private void warnIfUnreadable(ICommandSender sender, CompanionWorldData data) {
+        if (!data.isSafeToWrite()) {
+            send(
+                sender,
+                "Miyabi Companions : fichier de profils illisible ; diagnostic en lecture seule, écriture interdite.");
+        }
+    }
+
+    private UUID parseUuid(ICommandSender sender, String raw) {
+        try {
+            return UUID.fromString(raw);
+        } catch (IllegalArgumentException e) {
+            throw new WrongUsageException(getCommandUsage(sender));
+        }
+    }
+
+    private static AxisAlignedBB box(EntityPlayer player, int radius) {
+        ChunkCoordinates origin = player.getPlayerCoordinates();
+        return AxisAlignedBB.getBoundingBox(
+            origin.posX - radius,
+            origin.posY - radius,
+            origin.posZ - radius,
+            origin.posX + radius,
+            origin.posY + radius,
+            origin.posZ + radius);
     }
 
     /**
@@ -107,6 +553,12 @@ public class CommandMiyabi extends CommandBase {
      * </p>
      */
     private void despawn(ICommandSender sender, int radius) {
+        if (!CompanionLifecycleHandler.INSTANCE.isActive()) {
+            send(
+                sender,
+                "Miyabi Companions : cycle de vie inactif ; despawn refusé pour ne pas laisser un profil orphelin.");
+            return;
+        }
         ChunkCoordinates origin = sender.getPlayerCoordinates();
         World world = sender.getEntityWorld();
 
@@ -124,40 +576,71 @@ public class CommandMiyabi extends CommandBase {
         int removed = 0;
         for (EntityCompanion companion : companions) {
             if (!companion.isDead) {
+                // Libère la revendication et marque le profil ADMIN avant la destruction : le
+                // compagnon ne doit pas réapparaître au prochain chargement de chunk.
+                CompanionLifecycleHandler.INSTANCE.markAdminDespawn(companion);
                 companion.setDead();
                 removed++;
             }
         }
 
-        sender.addChatMessage(
-            new ChatComponentText(
-                "Miyabi Companions : " + removed + " compagnon(s) retiré(s) dans un rayon de " + radius + " blocs."));
+        send(
+            sender,
+            "Miyabi Companions : " + removed + " compagnon(s) retiré(s) dans un rayon de " + radius + " blocs.");
     }
 
     /**
-     * Complétion à la tabulation : sous-commande au premier argument, joueurs ou rayons ensuite.
-     *
-     * <p>
-     * {@code getListOfStringsMatchingLastWord} compare le dernier mot saisi au début de chaque
-     * candidat, sans tenir compte de la casse.
-     * </p>
+     * Complétion à la tabulation : sous-commande au premier argument, joueurs, rayons ou
+     * sous-commandes de diagnostic ensuite.
      */
     @Override
     public List<String> addTabCompletionOptions(ICommandSender sender, String[] args) {
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, SUB_SPAWN, SUB_DESPAWN);
+            return getListOfStringsMatchingLastWord(args, SUB_SPAWN, SUB_DESPAWN, SUB_DEBUG);
         }
         if (args.length == 2) {
             if (SUB_SPAWN.equalsIgnoreCase(args[0])) {
-                return getListOfStringsMatchingLastWord(
-                    args,
-                    MinecraftServer.getServer()
-                        .getAllUsernames());
+                return usernames(args);
             }
             if (SUB_DESPAWN.equalsIgnoreCase(args[0])) {
                 return getListOfStringsMatchingLastWord(args, "8", "16", "32", "64");
             }
+            if (SUB_DEBUG.equalsIgnoreCase(args[0])) {
+                return getListOfStringsMatchingLastWord(
+                    args,
+                    SUB_PROFILE,
+                    SUB_PROFILES,
+                    SUB_OWNER,
+                    SUB_NEARBY,
+                    SUB_STATS,
+                    SUB_SCAN,
+                    SUB_LIFECYCLE,
+                    SUB_DESPAWN_PROFILE);
+            }
+        }
+        if (args.length == 3 && SUB_DEBUG.equalsIgnoreCase(args[0])) {
+            if (SUB_OWNER.equalsIgnoreCase(args[1])) {
+                return usernames(args);
+            }
+            if (SUB_PROFILES.equalsIgnoreCase(args[1])) {
+                return getListOfStringsMatchingLastWord(args, "20", "50", "100");
+            }
+            if (SUB_NEARBY.equalsIgnoreCase(args[1]) || SUB_SCAN.equalsIgnoreCase(args[1])) {
+                return getListOfStringsMatchingLastWord(args, "8", "16", "32", "64");
+            }
         }
         return null;
+    }
+
+    private List<String> usernames(String[] args) {
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null) {
+            return null;
+        }
+        return getListOfStringsMatchingLastWord(args, server.getAllUsernames());
+    }
+
+    private static void send(ICommandSender sender, String message) {
+        sender.addChatMessage(new ChatComponentText(message));
     }
 }

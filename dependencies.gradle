@@ -35,4 +35,7 @@
  */
 dependencies {
     //runtimeOnlyNonPublishable("com.github.GTNewHorizons:NotEnoughItems:2.7.69-GTNH:dev")
+
+    // Tests unitaires uniquement : JUnit n'est pas embarqué dans le jar du mod.
+    testImplementation "junit:junit:4.13.2"
 }

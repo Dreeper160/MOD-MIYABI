@@ -50,39 +50,81 @@
 
 ## Phase 2 — Persistance, cycle de vie, réconciliation
 
+**Statut : close avec dérogations datées le 30 novembre 2026 (A21).**
+
 **But** : le compagnon survit au déchargement de chunk, au redémarrage et à la déconnexion.
 **Dépendances** : Phase 1.
 **Livrables**
 - `CompanionProfile`, `CompanionWorldData extends WorldSavedData` (Overworld `mapStorage`), `ProfileRepository` (index uuid, index propriétaire, index spatial par chunk).
-- Sérialisation NBT versionnée (`schemaVersion`), budget de taille mesuré.
+- Sérialisation NBT versionnée (`schemaVersion`), budget de taille mesuré. **Budget de taille → STAB-01.**
 - Réconciliation au chargement (I1, I2, I8) : `CompanionRuntimeRegistry`, protocole de revendication complet (`ARCHITECTURE.md` §4.1), `ChunkEvent.Load/Unload`, `despawnReason`, balayage de sûreté.
 - Politique hors-ligne `STAY | GO_HOME | STORE`.
+- Invariant de propriété I9 (`ARCHITECTURE.md` §4) : `ownerUuid` obligatoire, refus de toute création sans joueur, contrôle au chargement.
 - Commande `/miyabi debug profile <uuid>` (dump lisible).
 **Critère d'acceptation**
 - Sortir de la zone, revenir : le compagnon est là, avec le même nom, la même variante, le même propriétaire.
 - Redémarrer le serveur : aucun doublon, aucun profil orphelin.
-- 100 cycles de chargement/déchargement : taille du `.dat` stable (± 5 %), aucun `uuid` dupliqué.
+- 100 cycles de chargement/déchargement : taille du `.dat` stable (± 5 %), aucun `uuid` dupliqué. **Dérogation A21 → ticket STAB-01.**
 - Monde de test contenant **deux entités au même `uuid`** : une seule survit au premier tick, l'autre est détruite avec un `WARN`.
 - Compagnon rangé (`STORE`) puis rechargement de chunk : aucune réapparition.
-**Tests** : scénarios ci-dessus + test unitaire de migration `schemaVersion 1 → 2`.
+- Aucun profil sans propriétaire ; une création sans joueur est refusée sans crash.
+**Tests** : scénarios ci-dessus + test unitaire de migration `schemaVersion 1 → 2`. **Dérogation A21 → ticket STAB-02.**
 **Risque surveillé** : perte d'entité lors d'un déplacement brutal (voir `RISKS.md` R-3).
+
+**Décision implémentée le 30 novembre 2026**
+- **[DÉCISION]** Migration Phase 1 : refuser l'adoption quand le propriétaire manque (option a), et exiger `ownerMost`/`ownerLeast` dans le schéma NBT strict à la lecture comme à l'écriture. Contrôle en lecture seule du 30 nov. 2026 : 12 profils (8 `world-t4`, 1 `test phase 2`, 3 `test phase 2(2)`), **0 sans propriétaire** — aucun fichier existant ne serait invalidé.
+- Alternatives écartées pour l'instant : (b) commande d'attribution administrative, à réserver à la réparation d'un monde anomal ; (c) exception `FLAG_LEGACY_ADOPTED`, qui contredit I9.
+- Obtention du Miyabi Keepsake en survie (recette, don, progression) : hors périmètre immédiat, à étudier séparément.
+
+### Clôture de la Phase 2 — 30 novembre 2026
+
+- **[DÉCISION]** Option A retenue : **clôture avec dérogations datées**. Les Lots 3–6 sont déclarés **testés en jeu** ; la Phase 2 est **close** avec les trois dérogations ci-dessous, tracées comme tickets non bloquants.
+- **[FAIT]** Bilan : **20/20 cas P0 OK** (réserves de mesure T4-01/T4-05 documentées) ; sur 33 cas, **29 OK**, 1 N/A (T6-06), 1 couvert (T6-08), 1 limite connue (T4-08), 1 non testé (T5-08). Aucun KO, aucun crash Miyabi, aucun doublon involontaire.
+- **[DÉCISION]** Dérogations :
+  - **100 cycles + budget de taille du `.dat`** → **STAB-01**, à exécuter avant bêta ; ne bloque ni la Phase 3 ni la clôture.
+  - **Test `schemaVersion 1 → 2`** → **STAB-02**, schéma 2 spécifié par `PHASE3_PREPARATION.md` ; implémentation et test dans P3-02.
+  - **T4-08** (échéances `GO_HOME` non persistées) → **STAB-03**, limite v1 acceptée jusqu’à décision de persistance.
+- **[DÉCISION]** **T5-08** (permissions d’un second compte non OP) et les variantes à deux joueurs de T4-01/T4-03 restent **théoriques, non bloquantes**, faute de second compte.
+- **[FAIT]** Preuves : `RAPPORT.md` A14–A21, `TEST_PROTOCOL_LOTS_3_6.md` §9.3–§9.6.
+
+### Tickets de stabilisation — Phase 2
+
+| ID | Sujet | Origine | Critère de clôture | Statut |
+|---|---|---|---|---|
+| **STAB-01** | Soak test 100 cycles et budget de taille du `.dat` | ROADMAP Phase 2 ; dérogation A21 | 100 cycles sur copie, taille stable ± 5 %, aucun UUID dupliqué, aucun profil orphelin, preuves conservées | **Ouvert — reporté avant bêta** |
+| **STAB-02** | Migration `schemaVersion 1 → 2` | ROADMAP Phase 2 ; dérogation A21 | Schéma 2 spécifié ; test unitaire v1→v2 et rechargement d’une copie, sans perte ni doublon | **Activé — schéma 2 spécifié, migration à implémenter (P3-02)** |
+| **STAB-03** | Persistance des échéances `GO_HOME` (T4-08) | T4-08 ; dérogation A21 | Redémarrage pendant le compte à rebours : soit l’échéance reprend, soit la limite v1 est explicitement acceptée et documentée | **Ouvert — limite v1 acceptée** |
+
+- **STAB-01** ne remplace pas les tests de cycle de vie déjà validés ; il mesure la stabilité dans la durée. Il doit être exécuté avant une bêta publique, pas avant le développement de la Phase 3.
+- **STAB-02** est activé par l’évolution réelle du format en Phase 3 (P3-02) ; il ne doit pas être résolu en inventant un schéma 2 artificiel.
+- **STAB-03** peut se conclure par une décision produit « limite v1 acceptée » ; il ne bloque pas la clôture actuelle.
 
 ---
 
 ## Phase 3 — Besoins, émotions, personnalité
 
 **But** : un compagnon qui « vit » de façon lisible, sans être une corvée.
-**Dépendances** : Phase 2.
+**Dépendances** : Phase 2 (close avec dérogations le 30 nov. 2026, A21).
+**Préparation** : `PHASE3_PREPARATION.md` (30 nov. 2026, A22) — plan sans code, dépendances, ordre, critères, risques, tickets et point de décision GeckoLib/Blockbench.
 **Livrables**
 - `NeedsSystem`, `EmotionSystem`, `Personality` (9 traits), `CompanionEventBus`.
-- Décroissance par temps écoulé + rattrapage borné.
-- HUD/fiche de debug (client) : jauges, émotion dominante, traits.
+- Décroissance par temps écoulé + rattrapage borné + **restauration des besoins** : `FED` (satiété/confort), `SLEPT` (énergie/confort), `INTERACTED` (attention/confort), `RETURNED_HOME`, proximité du propriétaire (attention) et sécurité passive. Détail : `PHASE3_PREPARATION.md` §5.2.1.
+- Fiche de debug serveur : jauges, émotion dominante, traits. **[PROPOSITION A22]** : HUD client reporté à la Phase 4 par défaut, car il exige un paquet `StateOwner` (voir `PHASE3_PREPARATION.md`, D-P3-1).
 - Tests unitaires purs (sans Minecraft) : bornes, décroissance, saturation, déterminisme.
 **Critère d'acceptation**
-- Après 3 jours Minecraft en jeu, un compagnon nourri et suivi reste dans une plage saine ; un compagnon ignoré manifeste un besoin d'attention (message/bulle) **sans** bloquer le joueur.
+- Après 3 jours Minecraft en jeu, un compagnon nourri et suivi reste dans une plage saine ; un compagnon ignoré manifeste un besoin d'attention **sans** bloquer le joueur. **[PROPOSITION A22]** : la Phase 3 valide la simulation par injection debug et simulation headless ; le nourrissage naturel et la bulle sont respectivement Phase 4 et Phase 5 (D-P3-2, D-P3-3). Le test « suivi » émet `FED`/`SLEPT`/`INTERACTED` synthétiques et vérifie la remontée effective de la satiété, de l'énergie, du confort et de l'attention.
 - Deux compagnons aux traits opposés réagissent différemment au même événement (test scripté).
-**Tests** : unitaires + observation en jeu sur plusieurs cycles jour/nuit.
+**Tests** : unitaires, simulation headless de 3 jours avec événements `FED`/`SLEPT`/`INTERACTED`, observation en jeu sur plusieurs cycles jour/nuit et injection debug.
 **Limite** : pas encore de décisions d'action (Phase 4).
+
+### Point de décision avant la Phase 4 — GeckoLib / Blockbench
+
+**Statut : [PROPOSITION] obligatoire avant P4-01.** La Phase 3 ne doit introduire ni GeckoLib, ni Blockbench, ni dépendance Gradle. La décision se prend après la préparation Phase 3 et **avant** la première tâche de la Phase 4, avec un spike jetable et un verdict écrit.
+
+- **Entrées** : `PHASE3_PREPARATION.md` §10 ; `COMPATIBILITY.md` (GeckoLib officiel rejeté) ; `ARCHITECTURE.md` §7 (pipeline maison `ModelBase`) ; `ROADMAP.md` (aucune dépendance runtime sans accord).
+- **Sortie** : adopter, rejeter, ou conserver le pipeline maison ; version épinglée si adoption ; procédure d'installation client/serveur ; fallback.
+- **Interdit avant le verdict** : modifier `dependencies.gradle`, remplacer `RenderCompanion`, ou produire les animations finales.
+- **Ticket** : `P3-DEC-01` dans `PHASE3_PREPARATION.md`.
 
 ---
 
