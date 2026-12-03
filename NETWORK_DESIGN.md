@@ -24,6 +24,8 @@
 
 ## 3. Catalogue de paquets
 
+> **[DÉCISION] 3 décembre 2026 (A37) :** la **Phase 4a** n'implémente que `CompanionCommand` (0x01) et `Ack` (0x14). Les paquets `StatePublic`, `StateOwner`, `Rules` et `Roster` passent en **4b**, avec les niveaux de visibilité du §3.3. Les paquets `Bubble`, `DialogueChoice`, `ProfileRequest`, `ProfileDetail` et `Fx` restent aux phases ultérieures. La Phase 4a doit donc fonctionner **sans aucun état synchronisé** : la GUI n'affiche que ce que le serveur a acquitté.
+
 ### 3.1 Client → Serveur
 
 | Disc. | Nom | Charge utile | Fréquence max | Validation serveur |
@@ -171,6 +173,8 @@ Aucun cas ne supprime le profil. La limite de population reste comptée (un joue
 
 ## 8. Versionnement et compatibilité réseau
 
+> **[DÉCISION] 3 décembre 2026 (D-P4-8, A37) :** **aucun `protocolVersion` explicite en v1**. FML refuse déjà un mod absent (`Missing mods`) et une version différente entre client et serveur ; le paquet `Hello` reste une option si le mod accepte un jour des clients de versions différentes.
+
 - Champ `protocolVersion` (byte) dans le canal logique : un client d'une version antérieure est détecté à la connexion et reçoit un message clair (« ce serveur nécessite Miyabi Companions ≥ x.y »), plutôt qu'un comportement silencieusement faux. ⚠️ FML gère déjà le rejet des mods absents via `networkMod`/`@NetworkMod`? En 1.7.10 : déclarer `@Mod(dependencies = ...)` et un `FMLNetworkHandler` n'est pas trivial ; la voie simple est un paquet `Hello` C→S en `PlayerLoggedInEvent` côté client. ❓ à valider.
 - **Règle** : un champ ajouté en fin de paquet est toléré ; un champ retiré ou réordonné impose un changement de `protocolVersion`.
 - Les paquets inconnus (discriminateur non enregistré) sont ignorés par FML/SimpleImpl ; le mod ne doit pas supposer l'inverse.
@@ -196,7 +200,7 @@ Aucun cas ne supprime le profil. La limite de population reste comptée (un joue
 
 ## 10. Questions ouvertes
 
-1. Faut-il un `Hello`/`protocolVersion` explicite, ou s'appuyer sur le rejet FML des mods absents ? ❓
+1. ~~Faut-il un `Hello`/`protocolVersion` explicite ?~~ **Tranché le 3 décembre 2026 (D-P4-8, A37) : non** — FML refuse déjà un mod absent et une version différente ; voir §8.
 2. Les helpers VarInt de `PacketBuffer` sont-ils utilisables tels quels en 1.7.10 dans cet environnement ? ❓
 3. Compression : Forge compresse-t-il le canal (`NetworkRegistry` compression threshold) ? À vérifier avant d'optimiser. ❓
 4. ~~Faut-il envoyer un état aux joueurs **non** propriétaires ?~~ **Tranché** : oui, mais uniquement au niveau **public** (`StatePublic`, §3.3) — pose, émotion dominante, nom, variante, progression. Besoins, souvenirs et relations restent au propriétaire.

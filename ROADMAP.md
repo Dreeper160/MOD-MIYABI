@@ -134,20 +134,23 @@
 
 **But** : le compagnon agit seul et obéit, en multi, sans tricher.
 **Dépendances** : Phase 3.
+
+> **[DÉCISION] 3 décembre 2026 — plan de Phase 4 validé et phase scindée en 4a / 4b (A37, `PHASE4_PREPARATION.md`).** Les douze décisions D-P4-1 à D-P4-12 sont adoptées telles que recommandées. **4a « jouable » ≈ 7,5 j-h** : six ordres, arbitre et exécuteur, GUI en liste, `CompanionCommand` + `Ack`, `PathNavigate` vanilla, validation serveur complète, tests solo. **4b « durcie » ≈ 11 j-h** : `StatePublic`/`StateOwner`, HUD, scheduler budgété, LOD `NEAR`, service de pathfinding, `manger`/`fuir`, `Rules`/`Roster`, `delete` + purge R3-07, campagne 2 clients. 4b s'ouvre sur mesure ou sur besoin multi, et peut rétrécir. Convention : **`j-h`** = jour-homme de travail (≈ 6 h effectives) ; « jour Minecraft » = 24 000 ticks = 20 minutes réelles.
+
 **Livrables**
-- `CompanionScheduler` (budget, LOD, équité), `IntentDirector` (utilité + hystérésis), `BehaviorExecutor`.
-- Tâches : suivre, rester, venir, rentrer, se reposer, flâner, fuir, manger.
-- Paquets `CompanionCommand`, `Ack`, `StatePublic`, `StateOwner`, `Rules`, `Roster` (niveaux de visibilité appliqués dès le premier paquet : `NETWORK_DESIGN.md` §3.3 ; handlers exécutés sur le thread de jeu, aucun dispatcher : §5).
-- GUI d'ordres (roue ou liste), keybind configurable.
-- `/miyabi debug perf`.
+- **(4a)** `CompanionScheduler` **simplifié** (échéances étalées, plafond de décisions par tick, mesure), `IntentDirector` (utilité + hystérésis), `BehaviorExecutor`. **(4b)** scheduler complet (admission, EWMA, dette, quarantaine, équité).
+- **(4a)** Six ordres joueur : suivre, rester, venir, rentrer, se reposer, flâner — servis par quatre tâches (suivre, aller à un point, rester, flâner) [D-P4-4]. **(4b)** `manger` et `fuir`, **autonomes**, non ordonnables par le joueur.
+- **(4a)** Paquets `CompanionCommand` et `Ack` seulement [D-P4-8 : pas de `protocolVersion` explicite, FML refuse déjà un mod absent ou d'une autre version]. **(4b)** `StatePublic`, `StateOwner`, `Rules`, `Roster` (niveaux de visibilité : `NETWORK_DESIGN.md` §3.3 ; handlers exécutés sur le thread de jeu, aucun dispatcher : §5).
+- **(4a)** GUI d'ordres **en liste** [D-P4-3] et keybind configurable.
+- **(4b)** HUD minimal à cinq jauges [D-P4-1] ; `/miyabi debug perf` complet ; `delete` + purge R3-07 [D-P4-6].
 **Critère d'acceptation**
-- Les 8 ordres fonctionnent en solo, en LAN et sur serveur dédié avec 2 clients.
-- Un ordre refusé renvoie toujours une raison, jamais un silence.
-- Un log temporaire du nom de thread dans `onMessage` confirme le thread de jeu, côté serveur dédié et côté client.
-- 16 compagnons d'un joueur : budget respecté, `/miyabi debug perf` sous la cible de `PERFORMANCE.md`.
-- Aucun chunk n'est chargé par un ordre envoyé depuis le client **ni par une tâche en cours** (vérifié par compteur de `ChunkEvent.Load`).
-- Un compagnon `NEAR` (éloigné) a les mêmes besoins qu'un `FULL` à ± 2 % après 5 minutes, ses décisions sont ≤ 1 / 5 s et son corps n'est pas figé ; un dépassement de budget est borné et repayé au tick suivant.
-**Tests** : solo, 2 clients, serveur dédié, spam d'ordres, ordre sur compagnon d'autrui, ordre vers un chunk non chargé, redémarrage pendant une tâche.
+- **(4a)** Les six ordres fonctionnent en solo et en LAN ; **(4b)** les huit comportements (six ordres + `manger`/`fuir`) en serveur dédié avec 2 clients.
+- **(4a)** Un ordre refusé renvoie toujours une raison, jamais un silence.
+- **(4a)** Un log temporaire du nom de thread dans `onMessage` confirme le thread de jeu, côté client et côté serveur.
+- **(4b)** 16 compagnons d'un joueur : budget respecté, `/miyabi debug perf` sous la cible de `PERFORMANCE.md`.
+- **(4a)** Aucun chunk n'est chargé par un ordre envoyé depuis le client **ni par une tâche en cours** (vérifié par compteur de `ChunkEvent.Load`).
+- **(4b)** Un compagnon `NEAR` (éloigné) a les mêmes besoins qu'un `FULL` à ± 2 % après 5 minutes, ses décisions sont ≤ 1 / 5 s et son corps n'est pas figé ; un dépassement de budget est borné et repayé au tick suivant.
+**Tests** : **(4a)** solo, LAN, ordres refusés, spam léger, redémarrage pendant une tâche ; **(4b)** 2 clients, serveur dédié, spam de 500 ordres, ordre vers un chunk non chargé, budget sur 16 compagnons.
 
 ---
 

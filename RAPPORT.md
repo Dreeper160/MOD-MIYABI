@@ -407,6 +407,46 @@ Une méthode de dégâts peut refuser un dégât en renvoyant `false`. Ici, seul
 - **[HYPOTHÈSE] Limite** : le refus est porté par `76c9301`, **pas** par `f78ad5d` (11 classes, sans lecteur de profils — A12). Le protocole nommait `f78ad5d` ; la preuve existe, mais avec un autre jar que celui qu'il cite.
 - **[FAIT]** Aucun code de `src/main` modifié ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
 
+## Addendum A37 — 2026-12-03 — Décisions de Phase 4 adoptées et documents alignés sur le découpage 4a / 4b
+
+- **[DÉCISION]** Utilisateur : valide **les douze décisions D-P4-1 à D-P4-12 telles que recommandées**, et demande la mise à jour de `ROADMAP.md`, `PERFORMANCE.md` et `NETWORK_DESIGN.md` pour refléter ces choix et le découpage 4a / 4b, **sans écrire de code**.
+- **[FAIT] `PHASE4_PREPARATION.md` → version 3** : statut passé à **[DÉCISION]**, convention `j-h` ajoutée, §5 marqué « adoptées », **§6 bis** ajouté (P4a-00 à P4a-05 ≈ 6,25 j-h ; P4b-01 à P4b-07 ≈ 11 j-h, réductible à 6–8 selon mesures), §6 précisé comme inventaire de référence, §12 transformé en tableau des décisions prises et de leur phase d'application.
+- **[FAIT] `ROADMAP.md`** (section Phase 4) : bloc daté de décision ; livrables et critères d'acceptation annotés **(4a)** / **(4b)** ; « 8 ordres » devient **6 ordres joueur + `manger`/`fuir` autonomes** (D-P4-4) ; `NEAR`, budget 16 compagnons et multi 2 clients déplacés en **4b** ; tests scindés.
+- **[FAIT] `PERFORMANCE.md`** : §2 — budget explicité (**2 000 µs plafond dur / 500 µs moyenne visée**, D-P4-11) ; §3 — scheduler budgété livré en **4b**, 4a = ordonnanceur simplifié sans les garanties du §3.2 ; §4 — LOD `NEAR` en **4b**, 4a = `FULL` + `DORMANT`.
+- **[FAIT] `NETWORK_DESIGN.md`** : §3 — 4a n'implémente que `CompanionCommand` (0x01) et `Ack` (0x14), le reste en 4b ; §8 — **aucun `protocolVersion` explicite** (D-P4-8) ; §10 question 1 marquée tranchée.
+- **[FAIT]** Aucun fichier de `src/`, aucune dépendance, aucune configuration modifiés ; aucun test exécuté (documentation seule).
+- **[FAIT] Limite** : `ARCHITECTURE.md` §9 (`tickBudgetMicros = 2000`, §10.2 « dépendance runtime ») n'a **pas** été modifié : la valeur reste compatible avec D-P4-11 (plafond), mais la distinction plafond/cible n'y figure pas encore. À aligner lors d'une prochaine passe documentaire.
+- **[FAIT] Git** : branche `master`, HEAD `7dcc16a`, arbre **non propre** (`PHASE4_PREPARATION.md` non suivi ; `ROADMAP.md`, `PERFORMANCE.md`, `NETWORK_DESIGN.md`, `RAPPORT.md`, `CURRENT_STATE.md` modifiés). **Aucun commit ni push** — non demandés. État distant au dernier push connu : `7dcc16a` ; tout changement ultérieur reste **[INCONNU]**.
+
+## Addendum A36 — 2026-12-03 — Plan de Phase 4 détaillé (version 2)
+
+- **[DÉCISION]** Utilisateur : refaire le plan de Phase 4 en détaillant davantage, pour voir **tout** ce qu'il y a à faire. Toujours **sans écrire de code**.
+- **[FAIT] `PHASE4_PREPARATION.md` réécrit (version 2)** — même date, document de planification (non immuable, contrairement aux entrées du rapport) :
+  - **definition of done** en 7 affirmations vérifiables ;
+  - **inventaire de 106 items** répartis en 11 domaines : A environnement (3), B réseau (13), C état/synchronisation (8), D `CompanionScheduler` (11), E `IntentDirector` (10), F exécuteur et tâches (14), G pathfinding (8), H ordres/GUI/clavier (12), I administration et diagnostic (7), J tests (11), K documentation (6) ;
+  - **architecture détaillée** : arborescence de packages prévue (`network`, `runtime`, `ai.scheduler`, `ai.intent`, `ai.behavior`, `ai.path`, `client.gui`, `client.input`, `client.state`), cycle d'une décision en 8 étapes et cycle d'un ordre en 9 étapes ;
+  - **12 tickets détaillés** (P4-00 à P4-11) avec sous-tâches, dépendances, preuves et coût ; total **≈ 17 j**, majoré à **≈ 20 j** avec 20 % d'aléas **[HYPOTHÈSE]** ;
+  - **critères V4-01 à V4-11** avec procédure exacte et preuve attendue ;
+  - risques, questions techniques, ce que la phase ne prouvera pas, décisions demandées.
+- **[FAIT]** Les **12 décisions D-P4-1 à D-P4-12** sont inchangées dans leur fond ; la version 2 ajoute leur conséquence concrète (« si A, alors… »). Deux contradictions restent signalées et non tranchées : budget 2 000 µs vs 0,5 ms/tick (D-P4-11) et 8 ordres dont `fuir`/`manger` (D-P4-4).
+- **[FAIT]** Aucun fichier de `src/`, aucune dépendance, aucune configuration modifiés ; aucun test lancé (documentation seule).
+- **[FAIT] Git** : branche `master`, HEAD `7dcc16a`, arbre **non propre** (`PHASE4_PREPARATION.md` non suivi ; `RAPPORT.md`, `CURRENT_STATE.md` modifiés). **Aucun commit ni push** — non demandés. État distant au dernier push connu : `7dcc16a` ; tout changement ultérieur reste **[INCONNU]**.
+
+## Addendum A35 — 2026-12-03 — Dépendance GeckoLib vérifiée par FML ; plan de Phase 4 rédigé
+
+- **[DÉCISION]** Utilisateur : lancer `runClient` pour vérifier que FML charge le mod avec `required-after:geckolib3`, puis rédiger le plan de Phase 4 avec les décisions à trancher, **sans écrire de code**.
+- **[FAIT] `runClient`** (14:48, jar du commit `7dcc16a`) :
+  - `geckolib3` → `(GeckoLib 3.0.40)` listé dans les mods chargés ;
+  - journal du mod : `I am MiyabiCompanions at version 7dcc16a` ;
+  - **`Forge Mod Loader has successfully loaded 5 mods`** à 14:48:51 ;
+  - **aucune** ligne `Missing mods`, `Missing Mods` ou `Exception` dans `run/client/logs/latest.log` ni `fml-client-latest.log`.
+- **[FAIT] Portée de la preuve** : FML construit son graphe de dépendances avant `preInit` et **aurait refusé** le chargement avec `Missing Mods: geckolib3` si le modid n'avait pas été résolu ; le chargement complet prouve donc la résolution. Cela ne prouve **pas** l'ordre effectif d'initialisation (non journalisé en clair) ni le comportement en multijoueur.
+- **[FAIT]** Le client a été **arrêté** par l'outil de processus après vérification : aucune session de jeu laissée ouverte.
+- **[FAIT] `PHASE4_PREPARATION.md` créé** — plan complet, **aucun code** : but, 8 livrables, hors périmètre, architecture cible, **12 décisions D-P4-1 à D-P4-12** (options, recommandation, ticket bloqué), **12 tickets P4-00 à P4-11** (contenu, dépendances, preuves, coût), jalons J1–J4, **critères V4-01 à V4-11**, risques et questions ouvertes. Total indicatif ≈ **16,5 jours** **[HYPOTHÈSE]**, hors attente de décisions.
+- **[FAIT] Contradictions signalées dans le plan** : (a) `PERFORMANCE.md` §2 vise ≤ 0,5 ms/tick alors que `ARCHITECTURE.md` §9 propose `tickBudgetMicros = 2000` (2 ms) → **D-P4-11** ; (b) `ROADMAP.md` annonce **8 ordres** joueur, dont `fuir` et `manger` qui ne sont pas des ordres crédibles → **D-P4-4**. Aucune n'a été tranchée.
+- **[FAIT]** Aucune dépendance, aucun fichier de `src/`, aucune configuration, aucun paquet réseau modifiés par cette intervention.
+- **[FAIT] Git** : branche `master`, HEAD `7dcc16a`, arbre **non propre** (`PHASE4_PREPARATION.md` non suivi ; `RAPPORT.md` et `CURRENT_STATE.md` modifiés). **Aucun commit ni push** : la demande ne les autorisait pas. État distant au dernier push connu : `7dcc16a` sur `origin/master` ; tout changement ultérieur reste **[INCONNU]**.
+
 ## Addendum A34 — 2026-12-03 — GeckoLib déclaré obligatoire, distribution `dist/` et procédure d'installation
 
 - **[DÉCISION]** Utilisateur : déclarer GeckoLib comme dépendance obligatoire dans `@Mod`, déposer le jar et son sha256 dans `dist/` avec la procédure d'installation client/serveur, puis commit, push et merge dans « main ».

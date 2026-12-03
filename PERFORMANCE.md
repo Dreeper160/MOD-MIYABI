@@ -19,11 +19,15 @@ GTNH est un pack lourd (plus de 300 mods, monde à grande échelle, machines nom
 | Taille disque par joueur (16 profils) | ≤ 120 Ko | inspection du `.dat` |
 | Impact sur le tick client | aucun coût de simulation ; **hypothèse** : rendu ≤ 1 ms ajoutée pour 16 compagnons visibles — à mesurer avec les modèles, animations et expressions finaux, dans le pack GTNH 2.9.2 Java 8 complet | profilage client, protocole §10.6 |
 
+> **[DÉCISION] 3 décembre 2026 (D-P4-11, A37) :** la cible **≤ 0,5 ms/tick pour 16 compagnons** est une **moyenne mesurée**, alors que le **plafond dur** appliqué par le scheduler est `tickBudgetMicros = 2000` (2 ms/tick). Les deux valeurs sont désormais explicites et ne sont pas contradictoires : 2 000 µs est le plafond qu'on ne franchit pas, 500 µs la moyenne qu'on vise. Les deux sont mesurées par `/miyabi debug perf`.
+
 Ces cibles sont des **hypothèses de travail**. Si la mesure les dépasse, on réduit la portée (LOD, intervalles) — on ne « compense » pas par du cache opaque.
 
 En particulier, **la cible de rendu de 1 ms ne peut pas être validée avec une entité de test** : une boîte texturée ne coûte pas ce que coûtent 16 modèles à ~48 `ModelRenderer`, deux clips mélangés et des expressions faciales. Elle sera mesurée en Phase 9 avec les ressources finales, et **dans le pack complet** : un run de développement ne reproduit pas le pack (« A development run contains your mod and its configured dependencies, so it doesn't reproduce the entire GTNH pack » — ✅ https://www.gtnewhorizons.com/GTNH-Dev-Doc/start-here/build-and-run).
 
 ## 3. Ordonnanceur (`CompanionScheduler`)
+
+> **[DÉCISION] 3 décembre 2026 (A37) :** le scheduler **budgété** décrit dans cette section est livré en **Phase 4b**. La **Phase 4a** utilise un ordonnanceur simplifié : échéances étalées par `hash(uuid) % N`, plafond de décisions par tick, compteur de temps par passe. Les garanties du §3.2 (admission par coût estimé, dette repayée, quarantaine) ne sont **pas** revendiquées en 4a — elles le seront en 4b, après mesure.
 
 ### 3.1 Principe
 Un seul tick de simulation par serveur, pas un tick par compagnon. L'ordonnanceur maintient pour chaque profil :
@@ -108,6 +112,8 @@ Avec 64 compagnons, « un recalcul par compagnon toutes les 20 ticks » ne signi
 **Mesures** : `pathRequests/s`, `pathComputes/s`, `pathComputeMaxMicros`, `pathQueueDepth`, `pathFailRate`. Hypothèses de travail : ≤ 1 recalcul/tick en moyenne, ≤ 2 sur le pire tick, ≤ 0,2 ms par calcul, file vide 95 % du temps.
 
 ## 4. Niveaux de simulation (LOD)
+
+> **[DÉCISION] 3 décembre 2026 (D-P4-10, A37) :** le niveau **`NEAR`** est livré en **Phase 4b** ; la **4a** ne distingue que `FULL` et `DORMANT` (chunk déchargé). Le critère de parité ± 2 % après 5 minutes est un critère de **4b**, pas de 4a. Le tableau ci-dessous reste la référence pour 4b.
 
 | Niveau | Condition | Ce qui tourne |
 |---|---|---|
