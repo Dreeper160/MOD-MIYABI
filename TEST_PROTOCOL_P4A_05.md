@@ -322,7 +322,7 @@ compagnon de A. **N/A** si le second compte est indisponible.
 | P4A-05-01 |  | client | touche `M`, puis `Échap` | GUI ouverte : oui/non ; monde actif derrière : oui/non |  |
 | P4A-05-02 |  | client | reculer de 10 blocs ; clic ligne ; clic marge ; clic hors liste | distance `… m` → `… m` ; sélection avant/après : … |  |
 | P4A-05-03 |  | client | molette haut/bas ; butée (`visibleRows + 1` compagnons) | `visibleRows` observé : … ; barre visible : oui/non ; dernière ligne sélectionnable : oui/non |  |
-| P4A-05-04 | 2026-12-03 20:40 | client, solo | clic « Suivre » depuis la GUI, sur deux compagnons différents | journaux : `ORDER_FOLLOW` + `Ack recu : OK` à 20:40:28 (profil `45417a55…`) et 20:40:37 (profil `3a748f34…`) ; texte exact du pied de page : **à relever par le testeur** (rapporté oralement : « server reply accepted ») ; attente d'un tick : non renseignée | **PARTIEL** (acquittement prouvé par les journaux ; observation à l'écran non consignée ; vitesse de déplacement : voir §9.3) |
+| P4A-05-04 | 2026-12-03 20:40 | client, solo | clic « Suivre » depuis la GUI, sur deux compagnons différents | journaux : `ORDER_FOLLOW` + `Ack recu : OK` à 20:40:28 (profil `45417a55…`) et 20:40:37 (profil `3a748f34…`) ; texte exact du pied de page : **non relevé** ; attente d'un tick : non renseignée | **PARTIEL** (acquittement prouvé par les journaux ; observation à l'écran non consignée ; vitesse de déplacement : voir §9.3) |
 | P4A-05-05 |  | client | « Suivre », puis « Se reposer » sur le même compagnon | ordre nommé : … (attendu : Se reposer) ; « Suivre » affiché après le second clic : oui/non |  |
 | P4A-05-06 |  | serveur dédié (facultatif) | clic puis suspension du serveur > 5 s | « Pas de réponse pour l'ordre : … » à +… s ; sinon **N/A** justifié |  |
 | P4A-05-07 |  | client | ordre à 49–60 blocs (`OUT_OF_RANGE`) ; deux ordres < 1 s (`COOLDOWN`) | ligne : « … » ; débordement : oui/non ; repli motif seul : oui/non (attendu : non exerçable) |  |
@@ -383,13 +383,13 @@ est le reflet, pas la référence.
 | 2 | Six ordres à deux clients | — | **N/A — dérogation §10.1** |
 | 3 | Thread de `onMessage` | §10.2.2 | **non vérifié** (volet serveur seulement) |
 | 4 | Aucun chunk chargé par un ordre ou une tâche | §10.2.3 | **non vérifié** (mesure indirecte) |
-| 5 | Spam léger | §10.2.4 | **non vérifié** |
+| 5 | Spam léger | §10.2.4 | **N/A à la main** : il faudrait plus de 10 ordres/s soutenus, hors de portée de clics humains |
 | 6 | Redémarrage pendant une tâche | §10.2.5 | **non vérifié** |
 | 7 | Matrice des refus | §10.3 | **non vérifié** |
 
 #### 10.2.1 Six ordres, en solo
 
-Un ordre par ligne, donné **depuis la GUI** (touche `M`, §2.5) et, pour au moins un d'entre eux, depuis `/miyabi order <ordre> [uuid]` (§5). Le pied de page doit afficher `… — OK` et le journal une ligne `[INTENT]` portant l'intention correspondante.
+Un ordre par ligne, donné **depuis la GUI** (touche `M`, §2.5) et, pour au moins un d'entre eux, depuis `/miyabi order <ordre> [uuid]` (§5). Le pied de page doit afficher `… — accepted` (`… — accepté` si la langue est `fr_FR`) et le journal une ligne `[INTENT]` portant l'intention correspondante.
 
 | Ordre | Préparation | Attendu |
 |---|---|---|
@@ -415,11 +415,9 @@ Un ordre par ligne, donné **depuis la GUI** (touche `M`, §2.5) et, pour au moi
 
 #### 10.2.4 Spam léger
 
-- 12 ordres en moins de 2 s. Le seau (`BURST = 10`, 10 jetons/s — `CommandRateLimiter`) est testé **avant** le reste et consomme un jeton à chaque appel : la séquence dépend donc du nombre de compagnons visés.
-  - **Sur un même compagnon** : 1ᵉʳ `accepted` ; 2ᵉ à 10ᵉ `wait a moment` (`COOLDOWN`, intervalle de 1 s non écoulé, même si le jeton était disponible) ; **11ᵉ et 12ᵉ** `too many orders` (`LIMIT_REACHED`).
-  - **Sur des compagnons différents** : les dix premiers sont `accepted`, le 11ᵉ reçoit `LIMIT_REACHED`.
-- Attendu : aucune déconnexion, aucun crash, et retour à `accepted` après une seconde d'accalmie.
-- Ne pas confondre les deux : `LIMIT_REACHED` prime sur `COOLDOWN` dans l'ordre de validation, mais ne concerne que les ordres au-delà du dixième.
+- Le seau (`BURST = 10`, 10 jetons/s — `CommandRateLimiter`) se remplit **aussi vite** qu'un joueur peut cliquer : à 5 clics par seconde, il consomme 5 jetons et en regagne 5. **Douze clics en deux secondes ne produisent donc aucun `LIMIT_REACHED`** ; il faudrait plus de dix ordres par seconde en moyenne, ce qu'aucun clic humain ne soutient, et que la GUI n'envoie pas automatiquement.
+- Conséquence : ce cas est **N/A à la main**. Il se prouve par le test unitaire du seau, ou avec un outil qui émet plus de dix paquets par seconde — aucun n'est disponible ici.
+- Ce qui reste observable à la main : en cliquant deux fois à moins d'une seconde sur le **même** compagnon, le second clic reçoit `wait a moment` (`COOLDOWN`) ; c'est le cas `07`, pas celui-ci.
 
 #### 10.2.5 Redémarrage pendant une tâche
 
@@ -440,11 +438,11 @@ La langue de la session est `en_US` (§9.1) : le pied de page suit `miyabi.gui.a
 | `OUT_OF_RANGE` | 49–60 blocs (limite 48) ou autre dimension (Nether) | oui | `too far away` (`trop loin`) |
 | `UNLOADED` | position cible dans un chunk non chargé | **non atteignable en 4a** : `hasPosition` est toujours faux, ni la GUI (`GuiCompanionOrders:224`) ni `/miyabi order` (`CommandMiyabi:688`) n'envoient de cible | — |
 | `COOLDOWN` | deux ordres sur le **même** compagnon à moins d'1 s | oui | `wait a moment` (`patientez un instant`) |
-| `LIMIT_REACHED` | 11ᵉ ordre en moins de 2 s (seau de 10, §10.2.4) | oui | `too many orders` (`trop d'ordres`) |
+| `LIMIT_REACHED` | plus de dix ordres par seconde soutenus (seau de 10, §10.2.4) | **non à la main** | `too many orders` (`trop d'ordres`) |
 | `INVALID` | paquet forgé, UUID nul, type inconnu | **non** (client non modifié) | `invalid request` (`requête invalide`) |
 | `BUSY` | réflexe en cours, donc ordre refusé | **non atteignable en 4a** : aucun réflexe n'est installé, `offerReflex` n'a aucun appelant avant 4b | — |
 | `DENIED` | refus administratif, après l'arbitre (`CompanionOrderService`) | **N/A** : produit seulement pour `REFUSED_INVALID`, que `submitOrder` ne reçoit jamais (l'intention vient de `toIntent()` et n'est pas nulle) | — |
 
 > Pour observer `COOLDOWN` sans déclencher `LIMIT_REACHED`, deux clics espacés d'environ une demi-seconde suffisent : le seau (10 par seconde) les autorise, l'intervalle par compagnon (1 s) non.
 >
-> **Trois codes sont structurellement inatteignables en 4a** — `UNLOADED` (aucun ordre ne transporte de position : `withTarget` n'a aucun appelant), `BUSY` (aucun réflexe installé : `offerReflex` n'a aucun appelant), `DENIED` (`REFUSED_INVALID` jamais produit). Les consigner comme **non atteignables**, jamais comme des échecs. Les quatre autres (`OK`, `OUT_OF_RANGE`, `COOLDOWN`, `LIMIT_REACHED`) sont exerçables à coup sûr ; `NOT_FOUND` ne l'est que par course, et `NOT_OWNER` / `INVALID` restent N/A (dérogation §10.1 ; client non modifié).
+> **Quatre codes sont hors de portée en 4a** — `UNLOADED` (aucun ordre ne transporte de position : `withTarget` n'a aucun appelant), `BUSY` (aucun réflexe installé : `offerReflex` n'a aucun appelant), `DENIED` (`REFUSED_INVALID` jamais produit), `LIMIT_REACHED` (seuil de plus de dix ordres par seconde, §10.2.4). Les consigner comme **non atteignables**, jamais comme des échecs. Les trois autres (`OK`, `OUT_OF_RANGE`, `COOLDOWN`) sont exerçables à coup sûr ; `NOT_FOUND` ne l'est que par course, et `NOT_OWNER` / `INVALID` restent N/A (dérogation §10.1 ; client non modifié).
