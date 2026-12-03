@@ -6,10 +6,6 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 
 import com.miyabi.companions.MiyabiCompanions;
-import com.miyabi.companions.entity.EntityCompanion;
-import com.miyabi.companions.lifecycle.CompanionLifecycleHandler;
-import com.miyabi.companions.sim.intent.ArbitrationResult;
-import com.miyabi.companions.sim.intent.IntentArbiter;
 
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
 import cpw.mods.fml.common.network.simpleimpl.IMessageHandler;
@@ -249,8 +245,6 @@ public class MessageCompanionCommand implements IMessage {
             }
 
             long nowMillis = System.currentTimeMillis();
-            long worldTick = player.worldObj.getTotalWorldTime();
-
             CommandChecks checks = new CommandChecks();
             checks.commandValid(message.isStructurallyValid());
             if (checks.isCommandValid()) {
@@ -259,75 +253,22 @@ public class MessageCompanionCommand implements IMessage {
                         .tryAcquire(player.getUniqueID(), nowMillis));
             }
 
+            AckCode code;
             if (checks.isCommandValid() && checks.isRateAllowed()) {
-                applyServerChecks(checks, message, player, server, worldTick);
-            }
-
-            AckCode code = CommandValidator.validate(checks);
-            if (code == AckCode.OK) {
-                code = installOrder(message, worldTick);
-            }
-            if (code == AckCode.OK) {
-                CompanionNetwork.cooldowns()
-                    .mark(message.getProfileUuid(), worldTick);
+                // Même service que /miyabi order : un seul chemin de validation et d'installation.
+                code = CompanionOrderService.submit(
+                    player,
+                    message.getProfileUuid(),
+                    message.getType(),
+                    message.hasPosition(),
+                    message.getX(),
+                    message.getY(),
+                    message.getZ());
             } else {
-                MiyabiCompanions.LOG
-                    .debug("[NET] Ordre refuse (" + code.name() + ") pour " + player.getCommandSenderName());
+                code = CommandValidator.validate(checks);
             }
 
             CompanionNetwork.sendAck(player, new MessageAck(message.getProfileUuid(), message.getCommandId(), code));
-        }
-
-        /**
-         * Traduit un ordre validé en intention.
-         *
-         * <p>
-         * L'arbitre peut encore le refuser : un réflexe en cours rend le compagnon indisponible
-         * ({@link AckCode#BUSY}). Un refus ici n'a modifié aucun état, et le gardien reçoit la raison.
-         * </p>
-         */
-        private static AckCode installOrder(MessageCompanionCommand message, long worldTick) {
-            ArbitrationResult result = IntentArbiter.INSTANCE.submitOrder(
-                message.getProfileUuid(),
-                message.getType()
-                    .toIntent(),
-                worldTick);
-            if (result != ArbitrationResult.ACCEPTED) {
-                return result == ArbitrationResult.REFUSED_BUSY ? AckCode.BUSY : AckCode.INVALID;
-            }
-            // Trace de décision (P4a-02) : une ligne par ordre accepté, sans coût mesurable.
-            MiyabiCompanions.LOG.info(
-                "[INTENT] " + message.getType()
-                    .toIntent()
-                    .name() + " installe a " + worldTick + " (profil " + message.getProfileUuid() + ")");
-            return AckCode.OK;
-        }
-
-        /**
-         * Vérifications qui ont besoin du monde : existence, propriété, dimension, distance, chunk,
-         * intervalle. L'ordre des affectations n'a pas d'importance : c'est
-         * {@link CommandValidator} qui décide quel refus prime.
-         */
-        private static void applyServerChecks(CommandChecks checks, MessageCompanionCommand message,
-            EntityPlayerMP player, MinecraftServer server, long worldTick) {
-            EntityCompanion companion = CompanionLifecycleHandler.INSTANCE
-                .findLoadedEntity(server, message.getProfileUuid());
-
-            boolean alive = companion != null && !companion.isDead && companion.isEntityAlive();
-            checks.entityFound(alive);
-            if (!alive) {
-                return;
-            }
-
-            UUID ownerUuid = companion.getOwnerUuid();
-            checks.ownerMatches(ownerUuid != null && ownerUuid.equals(player.getUniqueID()));
-            checks.sameDimension(companion.dimension == player.dimension);
-            checks.withinRange(companion.getDistanceSqToEntity(player) <= MAX_COMMAND_DISTANCE * MAX_COMMAND_DISTANCE);
-            checks.chunkLoaded(
-                !message.hasPosition() || player.worldObj.blockExists(message.getX(), message.getY(), message.getZ()));
-            checks.cooldownReady(
-                CompanionNetwork.cooldowns()
-                    .isReady(message.getProfileUuid(), worldTick));
         }
     }
 }

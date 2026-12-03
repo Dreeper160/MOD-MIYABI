@@ -1,3 +1,32 @@
 item.miyabi_keepsake.name=Souvenir de Miyabi
 item.miyabi_debugger.name=Débogueur Miyabi
 entity.miyabicompanions.MiyabiCompanion.name=Compagnon Miyabi
+
+key.categories.miyabi=Miyabi Companions
+key.miyabi.open_orders=Ouvrir les ordres du compagnon
+
+miyabi.gui.title=Ordres du compagnon
+miyabi.gui.empty=Aucun compagnon chargé à proximité
+miyabi.gui.distance=%s m
+miyabi.gui.pending=Ordre envoyé : %s (en attente du serveur)
+miyabi.gui.ack=Réponse du serveur : %s — %s
+miyabi.gui.ack_code=Réponse du serveur : %s
+miyabi.gui.no_ack=Aucune réponse du serveur
+
+miyabi.order.follow=Suivre
+miyabi.order.stay=Rester
+miyabi.order.come=Venir
+miyabi.order.go_home=Rentrer
+miyabi.order.rest=Se reposer
+miyabi.order.wander=Flâner
+
+miyabi.ack.OK=accepté
+miyabi.ack.NOT_OWNER=ce n'est pas votre compagnon
+miyabi.ack.NOT_FOUND=compagnon introuvable
+miyabi.ack.OUT_OF_RANGE=trop loin
+miyabi.ack.UNLOADED=chunk non chargé
+miyabi.ack.COOLDOWN=patientez un instant
+miyabi.ack.LIMIT_REACHED=trop d'ordres
+miyabi.ack.INVALID=requête invalide
+miyabi.ack.BUSY=compagnon occupé
+miyabi.ack.DENIED=refusé

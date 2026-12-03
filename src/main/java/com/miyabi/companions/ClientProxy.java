@@ -1,9 +1,11 @@
 package com.miyabi.companions;
 
+import com.miyabi.companions.client.input.CompanionKeyHandler;
 import com.miyabi.companions.client.render.RenderCompanion;
 import com.miyabi.companions.client.state.ClientCommandFeedback;
 import com.miyabi.companions.network.CompanionNetwork;
 
+import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 
 public class ClientProxy extends CommonProxy {
@@ -22,5 +24,11 @@ public class ClientProxy extends CommonProxy {
         CompanionNetwork.setAckSink(ClientCommandFeedback.INSTANCE);
 
         RenderCompanion.register();
+
+        // Touche d'ouverture de la liste d'ordres et son écouteur (bus FML des entrées).
+        CompanionKeyHandler.register();
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new CompanionKeyHandler());
     }
 }

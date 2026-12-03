@@ -9,6 +9,7 @@ import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.command.WrongUsageException;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ChatComponentText;
@@ -25,6 +26,10 @@ import com.miyabi.companions.lifecycle.CompanionClaim;
 import com.miyabi.companions.lifecycle.CompanionLifecycle;
 import com.miyabi.companions.lifecycle.CompanionLifecycleHandler;
 import com.miyabi.companions.lifecycle.SimulationHandler;
+import com.miyabi.companions.network.AckCode;
+import com.miyabi.companions.network.CompanionCommandType;
+import com.miyabi.companions.network.CompanionOrderService;
+import com.miyabi.companions.network.MessageCompanionCommand;
 import com.miyabi.companions.persistence.CompanionWorldData;
 import com.miyabi.companions.sim.CompanionEvent;
 import com.miyabi.companions.util.CompanionSpawn;
@@ -42,6 +47,7 @@ import com.miyabi.companions.util.CompanionSpawn;
  * l'expéditeur : les sélecteurs {@code @e} n'existent qu'à partir de 1.8.</li>
  * <li>{@code debug ...} : diagnostics en lecture seule et un despawn ciblé, détaillés dans
  * {@link #debug(ICommandSender, String[])}.</li>
+ * <li>{@code order <ordre> [uuid]} : outil de test des ordres, mêmes contrôles que le réseau.</li>
  * </ul>
  *
  * <p>
@@ -59,6 +65,9 @@ public class CommandMiyabi extends CommandBase {
 
     /** Sous-commande de diagnostic. */
     private static final String SUB_DEBUG = "debug";
+
+    /** Ordre de test, mêmes contrôles que le paquet réseau. */
+    private static final String SUB_ORDER = "order";
 
     /** Diagnostic d'un profil précis. */
     private static final String SUB_PROFILE = "profile";
@@ -121,7 +130,7 @@ public class CommandMiyabi extends CommandBase {
 
     @Override
     public String getCommandUsage(ICommandSender sender) {
-        return "/miyabi <spawn [joueur] | despawn [rayon] | debug "
+        return "/miyabi <spawn [joueur] | despawn [rayon] | order <ordre> [uuid] | debug "
             + "<profile|profiles|owner|nearby|stats|scan|lifecycle|despawn|needs|event|simulate> ...>";
     }
 
@@ -138,6 +147,8 @@ public class CommandMiyabi extends CommandBase {
             despawn(sender, radius);
         } else if (SUB_DEBUG.equalsIgnoreCase(args[0])) {
             debug(sender, args);
+        } else if (SUB_ORDER.equalsIgnoreCase(args[0])) {
+            order(sender, args);
         } else {
             throw new WrongUsageException(getCommandUsage(sender));
         }
@@ -638,6 +649,78 @@ public class CommandMiyabi extends CommandBase {
                 .getEntityId() + " retirée ; profil " + profileUuid + " en état " + profile.getDespawnReason());
     }
 
+    /**
+     * {@code /miyabi order <ordre> [uuid]} : outil de test.
+     *
+     * <p>
+     * Passe par {@link CompanionOrderService}, le même service que le paquet réseau : la commande
+     * ne peut donc pas accepter un ordre que le client se verrait refuser. Sans UUID, le compagnon
+     * le plus proche du joueur est pris, ce qui évite de copier un UUID pour chaque essai.
+     * </p>
+     */
+    private void order(ICommandSender sender, String[] args) {
+        if (!(sender instanceof EntityPlayerMP)) {
+            throw new WrongUsageException("Commande réservée à un joueur : un ordre vise une entité.");
+        }
+        if (args.length < 2) {
+            throw new WrongUsageException(getCommandUsage(sender));
+        }
+
+        EntityPlayerMP player = (EntityPlayerMP) sender;
+        CompanionCommandType type = parseOrderType(sender, args[1]);
+        EntityCompanion companion;
+        if (args.length >= 3) {
+            UUID profileUuid = parseUuid(sender, args[2]);
+            companion = CompanionLifecycleHandler.INSTANCE.findLoadedEntity(MinecraftServer.getServer(), profileUuid);
+            if (companion == null) {
+                send(sender, "Miyabi Companions : aucune entité chargée pour " + profileUuid);
+                return;
+            }
+        } else {
+            companion = nearestOwned(player);
+            if (companion == null) {
+                send(sender, "Miyabi Companions : aucun compagnon chargé à portée de commande.");
+                return;
+            }
+        }
+
+        AckCode code = CompanionOrderService.submit(player, companion.getProfileUuid(), type, false, 0, 0, 0);
+        String orderName = type.name()
+            .toLowerCase(Locale.ROOT);
+        if (code == AckCode.OK) {
+            send(sender, "Miyabi Companions : ordre « " + orderName + " » accepté pour " + companion.getProfileUuid());
+        } else {
+            send(sender, "Miyabi Companions : ordre « " + orderName + " » refusé (" + code.name() + ").");
+        }
+    }
+
+    /** Compagnon chargé, possédé par le joueur, le plus proche dans la limite de commande. */
+    private static EntityCompanion nearestOwned(EntityPlayerMP player) {
+        EntityCompanion best = null;
+        double bestDistanceSq = Double.MAX_VALUE;
+        double maxDistanceSq = MessageCompanionCommand.MAX_COMMAND_DISTANCE
+            * MessageCompanionCommand.MAX_COMMAND_DISTANCE;
+        for (Object element : player.worldObj.loadedEntityList) {
+            if (!(element instanceof EntityCompanion)) {
+                continue;
+            }
+            EntityCompanion companion = (EntityCompanion) element;
+            if (companion.isDead || !companion.isEntityAlive()) {
+                continue;
+            }
+            if (!player.getUniqueID()
+                .equals(companion.getOwnerUuid()) || companion.dimension != player.dimension) {
+                continue;
+            }
+            double distanceSq = companion.getDistanceSqToEntity(player);
+            if (distanceSq <= maxDistanceSq && distanceSq < bestDistanceSq) {
+                bestDistanceSq = distanceSq;
+                best = companion;
+            }
+        }
+        return best;
+    }
+
     /** Charge les données de l'Overworld, ou signale l'échec. */
     private CompanionWorldData resolveData(ICommandSender sender) {
         MinecraftServer server = MinecraftServer.getServer();
@@ -734,11 +817,14 @@ public class CommandMiyabi extends CommandBase {
     @Override
     public List<String> addTabCompletionOptions(ICommandSender sender, String[] args) {
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, SUB_SPAWN, SUB_DESPAWN, SUB_DEBUG);
+            return getListOfStringsMatchingLastWord(args, SUB_SPAWN, SUB_DESPAWN, SUB_ORDER, SUB_DEBUG);
         }
         if (args.length == 2) {
             if (SUB_SPAWN.equalsIgnoreCase(args[0])) {
                 return usernames(args);
+            }
+            if (SUB_ORDER.equalsIgnoreCase(args[0])) {
+                return getListOfStringsMatchingLastWord(args, orderNames());
             }
             if (SUB_DESPAWN.equalsIgnoreCase(args[0])) {
                 return getListOfStringsMatchingLastWord(args, "8", "16", "32", "64");
@@ -824,6 +910,24 @@ public class CommandMiyabi extends CommandBase {
         } catch (IllegalArgumentException e) {
             throw new WrongUsageException("Événement inconnu : " + raw);
         }
+    }
+
+    private static CompanionCommandType parseOrderType(ICommandSender sender, String raw) {
+        try {
+            return CompanionCommandType.valueOf(raw.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new WrongUsageException("Ordre inconnu : " + raw);
+        }
+    }
+
+    private static String[] orderNames() {
+        CompanionCommandType[] types = CompanionCommandType.values();
+        String[] names = new String[types.length];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = types[i].name()
+                .toLowerCase(Locale.ROOT);
+        }
+        return names;
     }
 
     private List<String> usernames(String[] args) {

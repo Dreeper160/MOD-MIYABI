@@ -20,6 +20,7 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
+| `INT-20261203-04` | 2026-12-03 | P4a-04 : GUI en liste, keybind, `/miyabi order`, textes ; 266 tests | en attente |
 | `INT-20261203-03` | 2026-12-03 | P4a-03 : exécuteur et quatre tâches (suivre, aller à, rester, flâner) ; 253 tests | en attente |
 | `INT-20261203-02` | 2026-12-03 | P4a-02 : arbitre d'intentions (utilité, hystérésis, priorités, trace) ; 246 tests | en attente |
 | `INT-20261203-01` | 2026-12-03 | P4a-01 : réseau minimal CompanionCommand/Ack, validation serveur, quotas ; purge sélective du limiteur | en attente |
@@ -31,6 +32,104 @@
 | `INT-20261201-01` | 2026-12-01 | Revue du Lot 1 et migration réelle du `.dat` de `world-t4` ; 11 profils conservés, deux trous de strictness identifiés | en attente |
 
 ---
+
+---
+
+# INT-20261203-04 — P4a-04 : GUI en liste, keybind, `/miyabi order` et textes
+
+## Périmètre de revue
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-03 : « Passe à P4a-04 : GUI en liste, keybind, commande /miyabi order et textes, sans toucher à Prism ni au serveur de test. »
+- **[FAIT]** Périmètre livré : service d'ordre partagé réseau/commande, `/miyabi order`, GUI cliente en liste, keybind, textes `en_US`/`fr_FR` de la GUI et de la touche.
+- **[FAIT]** Hors périmètre : clips `sit`/`sleep`, HUD et synchronisation d'état (`StatePublic`/`StateOwner`, 4b), pathfinding dédié (4b), Prism, serveur de test, dépendances, versions, commit/push/fetch.
+- **[FAIT]** Revue demandée : client passif (aucune décision), aucun type client chargé côté serveur, un seul chemin de validation, liste bornée aux entités connues, textes localisés.
+
+## A. Informations générales
+
+- **[FAIT]** Date : 2026-12-03 ; Windows ; cible Java 8 / GTNH 2.9.2 ; build hors ligne ; Gradle 9.7.1.
+- **[FAIT]** Branche `master`, HEAD `71091aa` avant intervention ; arbre modifié, rien d'indexé avant la rédaction.
+- **[FAIT]** Aucun serveur, monde, client, EULA, Prism, modpack ou serveur de test lancé ou modifié. Aucune opération Git.
+
+## B. Résumé des travaux
+
+- **[FAIT]** `CompanionOrderService.submit(...)` extrait de `MessageCompanionCommand.Handler` : vérifications monde, arbitrage, cooldown et trace `[INTENT]` en un seul endroit. Le handler réseau ne garde que la structure du paquet et le token bucket.
+- **[FAIT]** `/miyabi order <follow|stay|come|go_home|rest|wander> [uuid]` : outil de test OP qui passe par le même service ; sans UUID, prend le compagnon chargé possédé le plus proche dans la limite de 48 blocs.
+- **[FAIT]** GUI `GuiCompanionOrders` : liste des compagnons chargés possédés par le joueur, sélection à la souris, six boutons d'ordre, pied de page affichant le dernier acquittement, rafraîchissement toutes les 20 ticks, ne met pas le jeu en pause.
+- **[FAIT]** Keybind `M` (catégorie « Miyabi Companions »), enregistrée par `ClientProxy`, ouvre la GUI depuis le HUD uniquement.
+- **[FAIT]** Textes `en_US` et `fr_FR` : touche, catégorie, titres, ordres et états des dix codes `AckCode`.
+- **[FAIT]** `./gradlew build --offline` : `BUILD SUCCESSFUL`, **266 tests, 30 suites, 0 échec** ; jar `miyabicompanions-71091aa-master+71091aa409-dirty.jar`, **187373 octets**, SHA-256 `af5fbff9bf3571b5634f71f86d66644be1ca53bd70640107fefe2d11147adf04`, bytecode major **52**.
+- **[FAIT]** Aucun test unitaire ajouté : les classes client exigent Minecraft et `CompanionOrderService` exige un `EntityPlayerMP`. Les preuves en jeu relèvent de P4a-05 (session solo).
+
+## C. Modifications du code
+
+| Fichier | Nature |
+|---|---|
+| `network/CompanionOrderService.java` | nouveau ; validation, arbitrage et cooldown partagés |
+| `network/MessageCompanionCommand.java` | handler allégé ; appelle le service ; refus d'arbitre non `BUSY` → `DENIED` |
+| `command/CommandMiyabi.java` | sous-commande `order`, compagnon le plus proche, complétion |
+| `client/gui/GuiCompanionOrders.java` | nouveau ; liste, sélection, six boutons, pied de page |
+| `client/input/CompanionKeyHandler.java` | nouveau ; touche et ouverture de la GUI |
+| `ClientProxy.java` | enregistrement de la touche et de l'écouteur |
+| `lang/en_US.lang`, `lang/fr_FR.lang` | textes de la GUI, des ordres et des acquittements |
+
+## D. Architecture et sécurité
+
+- **[FAIT]** Le client reste passif : la GUI lit `loadedEntityList` et envoie `MessageCompanionCommand` ; elle n'installe aucune intention et n'écrit aucun état.
+- **[FAIT]** La liste ne contient que des entités déjà connues du client, dont le propriétaire et l'UUID de profil viennent des données de spawn (`writeSpawnData`, 32 octets). Aucune donnée serveur supplémentaire n'est demandée.
+- **[FAIT]** Le serveur reste seul juge : validation inchangée (`INVALID` → `LIMIT_REACHED` → `NOT_FOUND` → `NOT_OWNER` → `OUT_OF_RANGE` → `UNLOADED` → `COOLDOWN` → `OK`), cooldown marqué uniquement sur `OK`.
+- **[FAIT]** Un seul chemin de validation : réseau et commande passent par `CompanionOrderService`. La commande ne peut pas accepter ce que le paquet refuse.
+- **[FAIT]** Aucune classe cliente dans le code commun : `GuiCompanionOrders` et `CompanionKeyHandler` ne sont référencés que par `ClientProxy`. Un serveur dédié ne les charge pas.
+- **[FAIT]** Aucun chunk n'est chargé : la GUI et `nearestOwned` parcourent `loadedEntityList` ; la commande réutilise les contrôles existants (`chunkLoaded` seulement pour un ordre avec position).
+- **[FAIT]** La commande reste de niveau OP 2 : c'est un outil de test, pas le chemin joueur. Le chemin joueur est la GUI, dont l'ordre est validé côté serveur.
+- **[FAIT]** Portée de la liste : le suivi d'entité est de 80 blocs, la commande de 48 ; tout compagnon commandable est donc affichable s'il est chargé.
+
+## E. Tests et vérifications
+
+| Commande | Résultat | Ce que cela prouve | Ce que cela ne prouve pas |
+|---|---|---|---|
+| `./gradlew spotlessApply --offline` | exit 0 | formatage conforme | rien sur le comportement |
+| `./gradlew build --offline` | `BUILD SUCCESSFUL`, 25 s | compilation, checkstyle, tests, assemblage | rendu, touche, commande, réseau |
+| `:test` | **266 tests, 30 suites, 0 échec** | non-régression du domaine et du réseau | aucune classe cliente testée |
+| lecture du jar | `miyabicompanions-71091aa-master+71091aa409-dirty.jar`, 187373 octets, major 52 | artefact reconstruit, Java 8 | chargement en jeu |
+
+- **[FAIT]** Le build couvre `compileJava` (client compris), `spotlessCheck`, `checkstyleMain/Test`, `:test` et `:assemble`.
+- **[INCONNU]** Aucune GUI affichée, aucune touche pressée, aucun ordre envoyé depuis l'interface, aucune commande exécutée en jeu. Les textes ne sont pas rendus.
+- **[INCONNU]** Aucun test à deux joueurs, aucun test de permission non-OP, aucun test de conflit de touche.
+
+## F. Problèmes et limites
+
+- **[FAIT]** La GUI n'affiche que les compagnons chargés et connus du client ; un compagnon non suivi n'apparaît pas, même s'il existe côté serveur.
+- **[FAIT]** `/miyabi order` reste réservé aux OP (niveau 2) ; un joueur non-OP doit passer par la GUI.
+- **[FAIT]** Le cooldown de 20 ticks par compagnon s'applique aussi à la commande : six ordres sur le même compagnon en moins d'une seconde donnent `COOLDOWN`. Espacer les essais.
+- **[FAIT]** Les messages de chat existants de `/miyabi` restent en français codé en dur ; seuls la GUI, la touche et les acquittements sont localisés. Dette documentée, non corrigée ici.
+- **[HYPOTHÈSE]** La touche `M` peut entrer en conflit avec un autre mod ; elle est modifiable dans Options → Commandes.
+- **[PROPOSITION]** Ajouter en P4a-05 un test de la sélection (plus proche compagnon possédé) sous forme de fonction pure, et une session solo de bout en bout.
+
+## G. Git
+
+- **[FAIT]** Branche `master`, HEAD `71091aa` avant l'intervention ; arbre non propre.
+- **[FAIT]** Fichiers modifiés : `ClientProxy`, `CommandMiyabi`, `MessageCompanionCommand`, `en_US.lang`, `fr_FR.lang`. Nouveaux : `client/gui/`, `client/input/`, `CompanionOrderService`.
+- **[FAIT]** Aucun commit, push, fetch, merge, rebase ou staging. État distant **[INCONNU]** sans `fetch`.
+
+## H. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** L'utilisateur autorise P4a-04 sans Prism ni serveur de test.
+- **[INCONNU]** Aucune revue externe ni auto-revue demandée pour cette entrée.
+- **[PROPOSITION]** Commit de P4a-04 après validation ; aucune opération Git n'est faite sans ordre explicite.
+
+## Addendum A1 — 2026-12-03 — Pied de page sur l'acquittement réel et défilement de la liste
+
+- **[DÉCISION]** Demande utilisateur : « Corrige le pied de page de la GUI pour afficher la vraie réponse du serveur et ajoute un défilement au-delà de six compagnons, puis relance le build et commite P4a-04 avec son entrée RAPPORT. »
+- **[FAIT] Défaut corrigé** : après un clic, le pied de page affichait indéfiniment `miyabi.gui.sent` (« Ordre envoyé : %s ») — un texte composé par le client, qui présentait l'ordre comme parti et masquait l'acquittement. Le serveur répondait bien, mais sa réponse n'était jamais affichée.
+- **[FAIT]** `GuiCompanionOrders` mémorise désormais `sentType` et `sentAtMillis` à l'envoi. Tant qu'aucun acquittement postérieur à cet envoi n'est arrivé, la ligne affiche `miyabi.gui.pending` (« Ordre envoyé : X (en attente du serveur) ») ; dès qu'il arrive, elle affiche `miyabi.gui.ack` avec le type d'ordre lu dans `MessageAck.getCommandId()` et le code `AckCode` reçu, soit « Réponse du serveur : Suivre — trop loin ». Aucun texte d'acceptation n'est produit par le client.
+- **[FAIT]** Le type acquitté vient du paquet (`CompanionCommandType.fromId(byte)`), jamais de la sélection courante : changer de compagnon entre l'envoi et la réponse ne peut pas attribuer la réponse au mauvais ordre. Identifiant inconnu → `miyabi.gui.ack_code` (code seul).
+- **[FAIT] Défilement** : `visibleRows = (listBottom - listTop) / 22` est calculé à l'ouverture (`listBottom = height - 58`, au-dessus du pied de page et du bouton Fermer) ; `scrollIndex` décale l'affichage et `handleMouseInput` fait défiler d'une ligne par cran de molette (`Mouse.getDWheel()`), sans dépasser la dernière ligne. Une barre fine n'apparaît que si la liste déborde. La sélection au clic passe par le rang affiché (`scrollIndex + row`).
+- **[FAIT] Textes** : `miyabi.gui.sent` et `miyabi.gui.ack` (un argument) remplacés dans `en_US.lang` et `fr_FR.lang` par `miyabi.gui.pending`, `miyabi.gui.ack` (deux arguments) et `miyabi.gui.ack_code`.
+- **[FAIT]** `./gradlew spotlessApply --offline` → exit 0 ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (11 s), **266 tests, 30 suites, 0 échec** (inchangé : aucune classe cliente n'est testable sans Minecraft). Jar `miyabicompanions-71091aa-master+71091aa409-dirty.jar`, **188408 octets**, SHA-256 `299640b62fff4b4d321e06eb5cd155a18f000b49050f60a48dd513445e8acc4b`, bytecode 52.
+- **[FAIT] Commit** : P4a-04 commité avec cette entrée.
+- **[INCONNU]** Toujours aucun test en jeu : le pied de page, l'attente, l'affichage d'un refus et le défilement n'ont pas été vus à l'écran.
+- **[HYPOTHÈSE]** À six compagnons chargés la liste tient sans barre ; au septième, elle défile. Non observé.
+
 
 # INT-20261203-03 — P4a-03 : exécuteur et quatre tâches
 
@@ -1187,110 +1286,3 @@ Aucune modification de code Java, de ressource, de build ou de dépendance. Les 
 **Périmètre de revue**
 
 - Vérifier les deux piles Backhand et l'absence de dédoublonnage ; vérifier les lignes `DAMAGE type=drown`, la position et l'eau ; confirmer que la qualification « suffocation » du A3 doit être remplacée par `drown` pour le mécanisme reproduit, l'incident initial restant [HYPOTHÈSE] ; statuer sur le dedupe P3-10-06 et sur la flottabilité/immunité `drown` P3-10-07 avant toute application.
-
----
-
-# INT-20261201-04 — Lot 3 : pilote serveur, fiche de debug, injection et notification
-
-## Périmètre de revue
-
-- **[DÉCISION]** Demande utilisateur du 2026-12-01 : après la revue du Lot 2, autorisation du **Lot 3 complet**, tickets P3-07 (pilote, chargement, flush), P3-08 (fiche de debug et injection OP) et P3-09 (notification chat).
-- **[FAIT]** Fichiers créés : `src/main/java/com/miyabi/companions/sim/SimulationPilot.java`, `sim/NeedNotificationService.java`, `lifecycle/SimulationHandler.java`, `src/test/java/com/miyabi/companions/sim/SimulationPilotTest.java`, `sim/NeedNotificationServiceTest.java`.
-- **[FAIT]** Fichiers modifiés : `CompanionEventBus`, `NeedsSystem`, `NeedSource`, `ProfileDump`, `CommandMiyabi`, `Config`, `EntityCompanion`, `CommonProxy`, `ProfileDumpTest`, `CompanionEventBusTest`, `NeedsSystemTest`.
-- **[FAIT]** Hors périmètre : Lot 4 (validation en jeu et simulation de 3 jours), HUD, GeckoLib, paquets réseau, serveur, monde, client, EULA, commit/push/fetch/staging.
-- **[FAIT]** Aucun fichier de la Phase 2 n'est modifié hors des points d'intégration listés ; le schéma NBT et le format du `.dat` restent inchangés.
-
-## A. Informations générales
-
-- **[FAIT]** Date : 2026-12-01 ; Windows ; cible Java 8 / GTNH 2.9.2 ; Gradle 9.7.1 ; build hors ligne.
-- **[FAIT]** Branche `master`, HEAD `1b07957` ; arbre non propre avant et après ; aucun élément indexé.
-- **[FAIT]** Avant le Lot 3 : 146 tests, 15 suites. Après : **167 tests, 17 suites, 0 échec, 0 erreur, 0 ignoré**.
-- **[FAIT]** Aucun serveur, monde, client, EULA, commit, push, fetch, merge, rebase ou changement de branche.
-
-## B. Résumé des travaux
-
-- **[FAIT]** Les tests des nouveaux composants purs ont été écrits avant l'implémentation. `compileTestJava` a échoué sur les symboles manquants (`SimulationPilot`, `NeedNotificationService`, constructeur du bus, `unsubscribe`, `clearSubscribers`, `decayRateFor`), confirmant le rouge initial.
-- **[FAIT]** Le Lot 3 sépare un **pilote pur** (`SimulationPilot`), une **politique de notification pure** (`NeedNotificationService`) et un **adaptateur Forge** (`SimulationHandler`). Le pilote ne référence ni monde, ni entité, ni paquet.
-- **[FAIT]** Le pilote tamponne les événements par profil : une passe consomme chaque événement une seule fois, applique les besoins puis les émotions, et publie `IGNORED_LONG_TIME` au franchissement du seuil.
-- **[FAIT]** L'adaptateur s'exécute toutes les 20 ticks, ne traite que les profils dont l'entité est **revendiquée et chargée**, calcule la proximité du propriétaire à 16 blocs, et marque le profil modifié sans écrire le fichier lui-même.
-- **[FAIT]** Producteurs réels branchés en Phase 3 : clic droit sur un compagnon (`INTERACTED`) et dégâts réels (`DANGER`, intensité 1 à 100). `FED`, `SLEPT`, `SOCIALIZED` et `RETURNED_HOME` restent des injections de diagnostic.
-- **[FAIT]** La fiche `debug profile` affiche désormais besoins, humeur, personnalité et horodatages. Quatre commandes OP ont été ajoutées : `debug needs`, `debug needs restore`, `debug event`, `debug simulate`.
-- **[FAIT]** La notification chat est limitée au propriétaire, à une fois par propriétaire et par besoin pendant 6 000 ticks (5 minutes), et peut être désactivée par configuration. Tant que l'attention reste critique, le message est réémis à chaque fenêtre autorisée : un propriétaire hors ligne au franchissement reçoit donc l'alerte à son retour.
-- **[FAIT]** Les points F3-01, F3-04, F3-06, F3-07 (côté Forge), F3-08 et F3-11 de la revue du Lot 2 sont traités ; les autres restent des limites documentées.
-
-## C. Modifications du code
-
-- **[FAIT]** `SimulationPilot` : tampon `Map<UUID, List<CompanionEvent>>` alimenté par le bus, plafond de 256 événements par profil, drainage unique, `needs.pass` puis `emotions.advance`, alerte `IGNORED_LONG_TIME`, resynchronisation d'horloge **par horodatage** (un seul des deux peut être en avance), `simulate(profile, ticks, now)` et `restore(...)`.
-- **[FAIT]** `NeedNotificationService` : clé `(propriétaire, besoin)`, intervalle par défaut 6 000 ticks, réarmement si l'horloge recule, message chat avec repli « Votre compagnon » quand le nom est vide.
-- **[FAIT]** `SimulationHandler` : singleton enregistré sur `MinecraftForge.EVENT_BUS` et le bus FML ; `WorldEvent.Load/Unload`, `ServerTickEvent.END`, `LivingHurtEvent` ; passe toutes les 20 ticks, 64 profils maximum par passe, curseur rond-point ; `pass` vérifie la revendication, l'entité chargée et la dimension ; `markChanged` seulement si la passe a changé le profil. Chaque profil est traité dans un `try/catch` : une anomalie est journalisée sans interrompre les profils suivants, et une attention critique déclenche `notifyOwner` à chaque passe (le throttle évite le doublon au franchissement).
-- **[FAIT]** `SimulationHandler` crée son bus avec un gestionnaire d'erreur `log4j` (`MiyabiCompanions.LOG`) : les erreurs d'abonnés ne dépendent plus du `java.util.logging` par défaut. Le bus reste utilisable seul en JUL pour les tests headless.
-- **[FAIT]** `CompanionEventBus` : constructeur `(ErrorHandler, int maxEventsPerDrain)`, plafond par défaut 10 000, file vidée et incident journalisé au-delà ; `unsubscribe(Listener)` et `clearSubscribers()`.
-- **[FAIT]** `NeedsSystem` : garde statique d'alignement entre `DECAY_PER_10_000_TICKS` et `NeedType.values()`, accesseur package-private `decayRateFor(NeedType)` utilisé par la boucle et les tests.
-- **[FAIT]** `NeedSource` : ajout de `DEBUG`, utilisé par la restauration de diagnostic.
-- **[FAIT]** `ProfileDump` : quatre lignes ajoutées (`besoins`, `humeur`, `personnalité`, `simulation`), sans changer les lignes existantes ; la dominance est calculée par `EmotionSystem`.
-- **[FAIT]** `CommandMiyabi` : `debug needs <uuid> <besoin> <valeur>`, `debug needs restore <uuid> <besoin> <montant>`, `debug event <uuid> <type> [intensité]`, `debug simulate <uuid> <ticks>` ; bornes 0–1000 pour une valeur, ±1000 pour une restauration, 0–100 pour l'intensité, 1–24 000 ticks pour la simulation ; complétion des besoins et des types.
-- **[FAIT]** `Config` : `enableNeedWarnings` (défaut vrai) et `needWarningIntervalTicks` (défaut 6 000, bornes 0–72 000).
-- **[FAIT]** `EntityCompanion.interact(EntityPlayer)` : publie `INTERACTED` côté serveur et renvoie `false` pour ne pas consommer l'usage de l'objet tenu.
-- **[FAIT]** `CommonProxy.init` : enregistre `SimulationHandler` après `CompanionLifecycleHandler`.
-- **[FAIT]** Tests ajoutés : 9 pour `SimulationPilot`, 7 pour `NeedNotificationService`, 2 pour le bus, 1 pour l'alignement des taux, 2 pour le dump. Total 21 nouveaux tests.
-
-## D. Architecture et sécurité
-
-- **[FAIT]** Le pilote et le service de notification ne dépendent que de `java.*` et du paquet `data` ; aucune classe client, aucun paquet réseau, aucun chargement de chunk.
-- **[FAIT]** Le serveur reste seul décideur : la proximité, la revendication, l'horloge et la propriété viennent d'objets serveur ; aucune donnée client n'entre dans le calcul.
-- **[FAIT]** Un seul drainage par passe : les systèmes ne s'abonnent pas au bus et ne reçoivent pas simultanément une liste externe. Le producteur `debug event` publie sur le même bus que les producteurs réels.
-- **[FAIT]** La notification ne peut viser que le propriétaire du profil ; un joueur non propriétaire ne reçoit rien. Aucun message n'est envoyé si le propriétaire est hors ligne.
-- **[FAIT]** Une horloge qui recule resynchronise l'horodatage en avance sans appliquer de décroissance rétroactive ; l'incident est journalisé.
-- **[FAIT]** Un fichier de profils illisible désactive la simulation (`isActive` exige `isSafeToWrite`) : aucune écriture n'est tentée.
-- **[FAIT]** Le plafond de 10 000 événements par drainage empêche un abonné qui republie de figer le thread serveur ; le tampon par profil est plafonné à 256 avec journalisation.
-
-## E. Tests et vérifications
-
-| Commande | Résultat | Ce que cela prouve | Ce que cela ne prouve pas |
-|---|---|---|---|
-| `./gradlew compileTestJava --offline` avant implémentation | échec, symboles manquants | les tests décrivent bien des composants absents | le comportement |
-| `./gradlew test --rerun-tasks --offline` | `BUILD SUCCESSFUL`, 167 tests, 17 suites, 0 échec | les invariants purs et les tests existants passent | le comportement Forge en jeu |
-| `./gradlew spotlessCheck --rerun-tasks --offline` | succès | formatage conforme | la sémantique |
-| `./gradlew checkstyleMain checkstyleTest` (via `build`) | succès | règles de style du projet | la sémantique |
-| `./gradlew build --offline` | `BUILD SUCCESSFUL` | le jar se remappe et s'assemble | le chargement dans GTNH |
-| `javap -verbose` sur `SimulationPilot` | `major version: 52` | bytecode Java 8 | l'exécution sur la JVM du jeu |
-
-- **[FAIT]** Le jar produit est `build/libs/miyabicompanions-1b07957-master+1b079575e0-dirty.jar` (121 833 octets, 52 classes) ; il contient `SimulationHandler`, `SimulationPilot` et `NeedNotificationService`.
-- **[FAIT]** Les tests couvrent : application unique d'un événement tamponné, ignorance d'un autre profil, alerte unique, resynchronisation partielle d'horloge, simulation sans date future, restauration bornée, simulation près du début du monde, rejet des arguments nuls, throttling par propriétaire et besoin, réarmement après intervalle, recul d'horloge, remise à zéro, message de repli, plafond du bus, désinscription et purge.
-- **[FAIT]** Non exécuté : lancement du client ou du serveur, monde réel, commandes en jeu, notification réelle, compteur `ChunkEvent.Load`, mesure de tick à 16 compagnons, simulation de 3 jours. Ces points relèvent de P3-10 et restent **non vérifiés**.
-
-## F. Problèmes et limites
-
-- **Validation en jeu absente** : le pilote, les commandes et la notification ne sont prouvés que par compilation et tests purs. Leur comportement Forge réel reste **[INCONNU]** jusqu'à P3-10.
-- **`SimulationHandler` non testé unitairement** : il dépend de `MinecraftServer`, `WorldServer` et du bus Forge ; aucun test avec un vrai monde n'a été écrit dans ce lot.
-- **Notification par propriétaire et besoin** : deux compagnons du même propriétaire qui réclament attention dans la même fenêtre de 5 minutes ne produisent qu'un message ; le second est supprimé par le throttle. C'est volontaire pour éviter le spam, mais à trancher en revue.
-- **`debug simulate` réécrit les horodatages** : il applique l'effet de N ticks en partant de `now - N`, sans tenir compte du temps déjà écoulé, et reste borné par le plafond hors ligne de 24 000 ticks. C'est un outil de validation, pas une horloge parallèle.
-- **Événements de profils non chargés** : ils restent tamponnés jusqu'à la prochaine passe du profil, dans la limite de 256 ; au-delà, ils sont refusés avec un message. Aucun événement n'est persisté.
-- **F3-02 (émotions)** : au-delà de 80 ticks, l'inertie sature et les émotions rejoignent directement leurs cibles ; ce comportement du Lot 2 est conservé.
-- **F3-03 (restauration passive)** : +1 par passe de 20 ticks, non proportionnelle au temps ; la cadence du pilote est donc un contrat.
-- **F3-05 (dirty)** : chaque passe met à jour les horodatages et marque le profil modifié ; le fichier n'est écrit qu'à la sauvegarde vanilla, aucune sauvegarde explicite n'est déclenchée.
-- **F3-09 (intensité)** : la restauration des besoins ignore l'intensité sauf pour `DANGER` ; `debug event FED 0` rend quand même +400 satiété.
-- **F3-10 (dominance)** : `dominant` retourne `JOY` quand toutes les intensités sont à zéro.
-- **F3-12** : `NeedSource.PROXIMITY` et `SAFE_RECOVERY` restent inutilisés ; `DEBUG` est le seul ajout.
-- **F3-13** : `ignoredAlerted` reste transitoire et n'est pas purgé à la suppression d'un profil.
-- **F3-14** : seules les `RuntimeException` sont isolées par le bus ; une `Error` peut laisser des événements en file.
-- **Hors périmètre** : HUD client, GeckoLib, réseau, dialogue, actions de nourrissage/sommeil réelles.
-
-## G. Git
-
-- Branche `master`, HEAD `1b07957` ; arbre non propre avant et après, aucun élément indexé.
-- Fichiers nouveaux non suivis : `sim/SimulationPilot.java`, `sim/NeedNotificationService.java`, `lifecycle/SimulationHandler.java`, leurs tests, ainsi que les fichiers du Lot 1 et du Lot 2 déjà présents.
-- Fichiers suivis modifiés par ce lot : `CompanionEventBus`, `NeedsSystem`, `NeedSource`, `ProfileDump`, `CommandMiyabi`, `Config`, `EntityCompanion`, `CommonProxy`, `ProfileDumpTest`, `CompanionEventBusTest`, `NeedsSystemTest`, `RAPPORT.md`, `CURRENT_STATE.md`.
-- Archivage : `reports/INT-20261130-02.md`. Aucun staging, commit, push, fetch, merge, rebase ni changement de branche.
-
-## H. Revue externe (Cline)
-
-**Statut : en attente.** Questions prioritaires :
-
-1. Le throttle de notification par couple `(propriétaire, besoin)` est-il acceptable, ou faut-il une clé par compagnon pour ne pas masquer un second compagnon ?
-2. La sémantique de `debug simulate` (réécriture des horodatages, plafond 24 000) est-elle acceptable pour P3-10 ?
-3. `DANGER` doit-il être publié aussi pour les dégâts létaux, alors que le profil passera en `DEATH` et ne sera plus simulé ?
-4. Les événements destinés à un profil non chargé doivent-ils être conservés (plafond 256) ou refusés immédiatement ?
-5. La cadence de 20 ticks et le plafond de 64 profils par passe sont-ils adaptés au test à 16 compagnons de P3-10 ?
-
----
