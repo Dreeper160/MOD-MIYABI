@@ -27,7 +27,8 @@ Couvre :
 - l'ouverture de la GUI par la touche configurée (`M` par défaut) ;
 - la liste (contenu, distances, sélection, clic dans la marge, défilement, barre) ;
 - le pied de page : réponse au dernier ordre cliqué, largeur, et l'expiration (conditionnée à une perte d'acquittement) ;
-- `/miyabi order` sans UUID : sélection du compagnon le plus proche dans la limite de 48 blocs.
+- `/miyabi order` sans UUID : sélection du compagnon le plus proche dans la limite de 48 blocs ;
+- les **preuves de clôture 4a** (§10) : les six ordres en solo, le thread, les chunks, le spam, le redémarrage en cours de tâche et la matrice des refus ; la preuve à deux clients est **N/A par dérogation** (§10.1).
 
 Ne couvre pas : le HUD, les sons, l'animation, le réseau en conditions dégradées, la persistance,
 les clips `sit`/`sleep`, les autres sous-commandes `/miyabi`.
@@ -310,7 +311,7 @@ compagnon de A. **N/A** si le second compte est indisponible.
 | Bytecode (`javap -verbose … \| grep major`) | `52` (vérifié sur `EntityCompanion` extrait du jar installé) |
 | GTNH / Forge / JVM | GTNH 2.9.2 / Forge **10.13.4.1614** (`mmc-pack.json`) / **Temurin 8.0.512.9** (`instance.cfg`, `JavaPath`) / LWJGL 2.9.4 ; mémoire 2 048–6 144 Mo — lu sur disque, pas encore par `F3` en jeu |
 | Nombre de compagnons du joueur | 2 (les deux lignes de la liste, capture du 2026-12-03) |
-| Second compte disponible ? (oui/non) | **à remplir** |
+| Second compte disponible ? (oui/non) | **non** — dérogation du 2026-12-03 (pas de second poste ni de second compte, §10.1) |
 
 ### 9.2 Résultats par cas
 
@@ -355,3 +356,95 @@ est le reflet, pas la référence.
 > Le verdict proposé n'est pas une validation : seule une décision explicite de l'utilisateur clôt
 > le protocole. Aucun cas ne peut être marqué OK sur la seule foi d'un raisonnement ou d'un test
 > unitaire.
+
+## 10. Preuves de clôture 4a
+
+> **Objet.** `ROADMAP.md` (l. 147-156) énumère les critères d'acceptation de la Phase 4a. Les sections
+> §4 à §9 de ce document couvrent la GUI, la corrélation des acquittements et le choix du plus proche ;
+> elles ne couvrent **ni** les six ordres, **ni** le thread, **ni** les chunks, **ni** le spam, **ni** le
+> redémarrage en cours de tâche, **ni** la matrice complète des refus. Cette section les ajoute avec
+> leur mode d'observation.
+>
+> **Aucun cas de cette section n'a été exécuté au 2026-12-03** : tous sont **non vérifiés**. Un cas non
+> exécuté n'est jamais « OK ».
+
+### 10.1 Dérogation — pas de test à deux clients (2026-12-03)
+
+- **[DÉCISION]** L'utilisateur indique ne pas disposer des moyens de tester à deux clients (pas de second poste ni de second compte à sa disposition). Le critère 4a « les six ordres fonctionnent en solo **et en LAN** » (`ROADMAP.md` l. 147) ne sera donc pas exécuté.
+- **[FAIT]** Conséquence : la preuve n° 2 est **N/A par dérogation**, et le code `NOT_OWNER` de la matrice §10.3 reste **N/A**. Aucun cas de ce document ne peut être coché au motif qu'un second client l'aurait fait.
+- **[PROPOSITION]** La clôture de la 4a devra donc être prononcée **avec dérogation**, comme la Phase 2 (A21), et le mentionner dans `RAPPORT.md`. `ROADMAP.md` n'est pas modifiée par ce document.
+- **[FAIT]** Restent exigibles sans second client : preuves 1 et 3 à 7.
+
+### 10.2 Les sept preuves
+
+| # | Preuve exigée | Mode d'observation | Statut au 2026-12-03 |
+|---|---|---|---|
+| 1 | Six ordres en solo | §10.2.1 | **non vérifié** |
+| 2 | Six ordres à deux clients | — | **N/A — dérogation §10.1** |
+| 3 | Thread de `onMessage` | §10.2.2 | **non vérifié** (volet serveur seulement) |
+| 4 | Aucun chunk chargé par un ordre ou une tâche | §10.2.3 | **non vérifié** (mesure indirecte) |
+| 5 | Spam léger | §10.2.4 | **non vérifié** |
+| 6 | Redémarrage pendant une tâche | §10.2.5 | **non vérifié** |
+| 7 | Matrice des refus | §10.3 | **non vérifié** |
+
+#### 10.2.1 Six ordres, en solo
+
+Un ordre par ligne, donné **depuis la GUI** (touche `M`, §2.5) et, pour au moins un d'entre eux, depuis `/miyabi order <ordre> [uuid]` (§5). Le pied de page doit afficher `… — OK` et le journal une ligne `[INTENT]` portant l'intention correspondante.
+
+| Ordre | Préparation | Attendu |
+|---|---|---|
+| Suivre (`follow`) | se placer à 6–20 blocs | il s'approche et s'arrête à ~3 blocs, à vitesse de marche, sans saccade |
+| Rester (`stay`) | donner l'ordre, puis s'éloigner de 20 blocs | il ne bouge plus, même hors de vue |
+| Venir (`come`) | se placer à 10–30 blocs | il vient jusqu'à ~3 blocs |
+| Rentrer (`go_home`) | foyer enregistré | il rejoint le foyer et s'y arrête ; **sans foyer, l'ordre est acquitté `OK` mais aucune tâche n'est installée** (limite connue, à consigner) |
+| Se reposer (`rest`) | de jour ou de nuit | il s'assoit ou s'endort, position stable |
+| Flâner (`wander`) | terrain dégagé | il se déplace autour de son point d'ancrage sans s'en éloigner |
+
+> Les six identifiants réseau sont `FOLLOW`, `STAY`, `COME`, `GO_HOME`, `REST`, `WANDER` (`CompanionCommandType`). `manger` et `fuir` ne sont **pas** des ordres (D-P4-4) : ne pas les chercher dans la GUI.
+
+#### 10.2.2 Thread de `onMessage`
+
+- **Serveur** : `MessageCompanionCommand.Handler.onMessage` journalise `[NET-THREAD] CompanionCommand de <joueur> recu sur le thread "<nom>"` (`MessageCompanionCommand.java:222`). Attendu : `"Server thread"`, jamais `"Netty …"`. En solo, la ligne apparaît dans `logs/fml-client-latest.log`.
+- **Client** : il n'existe **aucun** journal équivalent, le client n'ayant pas de `onMessage` pour cet ordre — il l'émet, il ne le reçoit pas. Le volet client du critère n'est donc pas observable en l'état : le cas est **partiel**, et le compléter demanderait un journal temporaire au point d'envoi, c'est-à-dire une modification de code hors de ce protocole.
+
+#### 10.2.3 Aucun chunk chargé par un ordre ni par une tâche
+
+- Il n'existe **pas** de compteur de `ChunkEvent.Load` exposé, et `/miyabi debug perf` n'existe pas dans ce build. Mesure indirecte : relever le nombre de chunks affiché par `F3` avant l'ordre, pendant, et 30 s après ; il ne doit pas augmenter de façon imputable au compagnon.
+- Cas à faire : un `follow` ne doit jamais précéder le joueur dans un chunk non chargé, et un `GO_HOME` lointain ne doit pas faire apparaître de chunks autour du foyer. En revanche, `UNLOADED` n'est **pas atteignable** en 4a : aucun ordre ne transporte de position (§10.3).
+- **[PROPOSITION]** Un compteur temporaire serait plus probant ; il exige une autorisation de modification du code et n'est pas inclus ici.
+
+#### 10.2.4 Spam léger
+
+- 12 ordres en moins de 2 s. Le seau (`BURST = 10`, 10 jetons/s — `CommandRateLimiter`) est testé **avant** le reste et consomme un jeton à chaque appel : la séquence dépend donc du nombre de compagnons visés.
+  - **Sur un même compagnon** : 1ᵉʳ `accepted` ; 2ᵉ à 10ᵉ `wait a moment` (`COOLDOWN`, intervalle de 1 s non écoulé, même si le jeton était disponible) ; **11ᵉ et 12ᵉ** `too many orders` (`LIMIT_REACHED`).
+  - **Sur des compagnons différents** : les dix premiers sont `accepted`, le 11ᵉ reçoit `LIMIT_REACHED`.
+- Attendu : aucune déconnexion, aucun crash, et retour à `accepted` après une seconde d'accalmie.
+- Ne pas confondre les deux : `LIMIT_REACHED` prime sur `COOLDOWN` dans l'ordre de validation, mais ne concerne que les ordres au-delà du dixième.
+
+#### 10.2.5 Redémarrage pendant une tâche
+
+- Lancer un `GO_HOME` vers un foyer éloigné, puis quitter le monde (ou se déconnecter) pendant le trajet, et recharger.
+- Attendu : aucun doublon d'entité, aucun crash, profil intact (`/miyabi debug profile <uuid>`), et la tâche ne reprend pas de façon incohérente. Consigner ce qui est observé, pas ce qui est espéré.
+
+### 10.3 Matrice des refus
+
+Ordre de priorité du validateur (`CommandValidator.validate`) : `INVALID` → `LIMIT_REACHED` → `NOT_FOUND` → `NOT_OWNER` → `OUT_OF_RANGE` (dimension, puis distance) → `UNLOADED` → `COOLDOWN` → `OK`. Un ordre cumulant deux défauts renvoie donc **le premier de cette liste**, pas les deux.
+
+La langue de la session est `en_US` (§9.1) : le pied de page suit `miyabi.gui.ack` = `Server reply: %s — %s`. Les libellés sont donnés ci-dessous en anglais, avec leur équivalent `fr_FR` entre parenthèses (les deux fichiers de langue existent).
+
+| Code | Déclencheur | Exerçable en solo | Réponse attendue |
+|---|---|---|---|
+| `OK` | ordre valide | oui | `Server reply: Follow — accepted` (`Réponse du serveur : Suivre — accepté`) |
+| `NOT_FOUND` | course : compagnon déchargé entre l'affichage de la liste et le clic ; `/miyabi order follow <uuid inconnu>` n'émet **aucun** code, il écrit un message de chat et sort | **par course seulement** | `… — companion not found` (`compagnon introuvable`) |
+| `NOT_OWNER` | ordre sur le compagnon d'un autre joueur | **non — dérogation §10.1** | `not your companion` (`ce n'est pas votre compagnon`) |
+| `OUT_OF_RANGE` | 49–60 blocs (limite 48) ou autre dimension (Nether) | oui | `too far away` (`trop loin`) |
+| `UNLOADED` | position cible dans un chunk non chargé | **non atteignable en 4a** : `hasPosition` est toujours faux, ni la GUI (`GuiCompanionOrders:224`) ni `/miyabi order` (`CommandMiyabi:688`) n'envoient de cible | — |
+| `COOLDOWN` | deux ordres sur le **même** compagnon à moins d'1 s | oui | `wait a moment` (`patientez un instant`) |
+| `LIMIT_REACHED` | 11ᵉ ordre en moins de 2 s (seau de 10, §10.2.4) | oui | `too many orders` (`trop d'ordres`) |
+| `INVALID` | paquet forgé, UUID nul, type inconnu | **non** (client non modifié) | `invalid request` (`requête invalide`) |
+| `BUSY` | réflexe en cours, donc ordre refusé | **non atteignable en 4a** : aucun réflexe n'est installé, `offerReflex` n'a aucun appelant avant 4b | — |
+| `DENIED` | refus administratif, après l'arbitre (`CompanionOrderService`) | **N/A** : produit seulement pour `REFUSED_INVALID`, que `submitOrder` ne reçoit jamais (l'intention vient de `toIntent()` et n'est pas nulle) | — |
+
+> Pour observer `COOLDOWN` sans déclencher `LIMIT_REACHED`, deux clics espacés d'environ une demi-seconde suffisent : le seau (10 par seconde) les autorise, l'intervalle par compagnon (1 s) non.
+>
+> **Trois codes sont structurellement inatteignables en 4a** — `UNLOADED` (aucun ordre ne transporte de position : `withTarget` n'a aucun appelant), `BUSY` (aucun réflexe installé : `offerReflex` n'a aucun appelant), `DENIED` (`REFUSED_INVALID` jamais produit). Les consigner comme **non atteignables**, jamais comme des échecs. Les quatre autres (`OK`, `OUT_OF_RANGE`, `COOLDOWN`, `LIMIT_REACHED`) sont exerçables à coup sûr ; `NOT_FOUND` ne l'est que par course, et `NOT_OWNER` / `INVALID` restent N/A (dérogation §10.1 ; client non modifié).
