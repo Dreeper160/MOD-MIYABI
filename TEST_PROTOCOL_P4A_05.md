@@ -26,7 +26,7 @@ Couvre :
 
 - l'ouverture de la GUI par la touche configurée (`M` par défaut) ;
 - la liste (contenu, distances, sélection, clic dans la marge, défilement, barre) ;
-- le pied de page : attente, réponse corrélée, réponse non corrélée, expiration, largeur ;
+- le pied de page : réponse au dernier ordre cliqué, largeur, et l'expiration (conditionnée à une perte d'acquittement) ;
 - `/miyabi order` sans UUID : sélection du compagnon le plus proche dans la limite de 48 blocs.
 
 Ne couvre pas : le HUD, les sons, l'animation, le réseau en conditions dégradées, la persistance,
@@ -79,13 +79,16 @@ tout ce qui concerne la mise en page. Un cas non exécuté est **non vérifié**
 | P4A-05-01 | Ouverture par la touche, `Échap` referme | P0 |
 | P4A-05-02 | Liste : distances, sélection, clic dans la marge | P0 |
 | P4A-05-03 | Défilement molette et barre (une ligne de plus que visible) | P0 |
-| P4A-05-04 | Envoi → « en attente du serveur » puis réponse | P0 |
+| P4A-05-04 | Réponse au dernier ordre cliqué (l'attente d'un tick n'est pas exigée) | P0 |
 | P4A-05-05 | La réponse affichée correspond au dernier ordre cliqué | P0 |
 | P4A-05-06 | Expiration à 5 s — seulement sur perte d'acquittement | N/A par défaut |
 | P4A-05-07 | Refus réellement atteignable et largeur du pied de page | P1 |
 | P4A-05-08 | `/miyabi order` sans UUID : le plus proche choisi | P0 |
 | P4A-05-09 | Limite de 48 blocs et filtre de dimension | P0 |
 | P4A-05-10 | Compagnon d'un autre joueur ignoré | P1 / N/A |
+
+En cas d'écart entre cette matrice et les fiches §5, **les fiches §5 font foi** : la matrice en est le
+reflet, pas la référence.
 
 ## 5. Fiches
 
@@ -259,8 +262,8 @@ compagnon de A. **N/A** si le second compte est indisponible.
 | P4A-05-01 |  | client | touche `M`, puis `Échap` | GUI ouverte : oui/non ; monde actif derrière : oui/non |  |
 | P4A-05-02 |  | client | reculer de 10 blocs ; clic ligne ; clic marge ; clic hors liste | distance `… m` → `… m` ; sélection avant/après : … |  |
 | P4A-05-03 |  | client | molette haut/bas ; butée (`visibleRows + 1` compagnons) | `visibleRows` observé : … ; barre visible : oui/non ; dernière ligne sélectionnable : oui/non |  |
-| P4A-05-04 |  | client | clic « Suivre » | « Ordre envoyé : Suivre (en attente du serveur) » puis « … » en … ms |  |
-| P4A-05-05 |  | client | « Suivre », puis « Se reposer » sur le même compagnon | ordre nommé : … ; attente affichée avant réponse : oui/non |  |
+| P4A-05-04 |  | client | clic « Suivre » | réponse : « … » ; attente d'un tick vue : oui/non (**non vue ≠ échec**) |  |
+| P4A-05-05 |  | client | « Suivre », puis « Se reposer » sur le même compagnon | ordre nommé : … (attendu : Se reposer) ; « Suivre » affiché après le second clic : oui/non |  |
 | P4A-05-06 |  | serveur dédié (facultatif) | clic puis suspension du serveur > 5 s | « Pas de réponse pour l'ordre : … » à +… s ; sinon **N/A** justifié |  |
 | P4A-05-07 |  | client | ordre à 49–60 blocs (`OUT_OF_RANGE`) ; deux ordres < 1 s (`COOLDOWN`) | ligne : « … » ; débordement : oui/non ; repli motif seul : oui/non (attendu : non exerçable) |  |
 | P4A-05-08 |  | client + serveur | `/miyabi order stay` (5 et 30 blocs) | profil nommé : … ; plus proche : oui/non ; distances inversées → … |  |

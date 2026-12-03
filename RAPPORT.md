@@ -147,6 +147,15 @@
 - **[FAIT] Second audit, même tour** : deux cas portaient encore l'attente d'un état transitoire invisible (P4A-05-04 et -05) et le cas 07 affirmait une portée de suivi non vérifiée. Corrigés dans le même commit : l'attente d'un tick n'est plus exigée, le cas 07 demande de vérifier que le compagnon reste listé (sinon **N/A**), et la fiche §9.2 renvoie aux fiches §5 en cas d'écart.
 - **[PROPOSITION]** Extraire de `syncAck` le prédicat « même profil + même type + postérieur » en classe pure et le couvrir de tests (même découpe que `NearestCompanion`), puis, si une corrélation exacte devient nécessaire, ajouter un véritable numéro de séquence au message et à l'acquittement — décision d'architecture à prendre, hors de cette intervention.
 
+## Addendum A3 — 2026-12-03 — Troisième audit : deux affirmations fausses d'A2 corrigées
+
+- **[DÉCISION]** Troisième et dernier audit du tour ; application de ses constats, sans toucher au code.
+- **[FAIT] Erreur d'A2, 1/2** : la puce « Corrections appliquées » affirmait « §9.2 (trois lignes de fiche alignées) ». C'est faux : quatre lignes avaient changé dans `3132c6e`, et deux — `P4A-05-04` et `P4A-05-05` — restaient périmées, exigeant encore l'attente d'un tick que §5 venait de déclarer non exigée. Un audit ultérieur l'a relevé.
+- **[FAIT] Erreur d'A2, 2/2** : la puce « Second audit, même tour » situait les corrections 04/05/07 « dans le même commit ». C'est faux : elles sont dans `a068fe3`, alors que `3132c6e` porte A2. Les quatre constats vérifiés sur le code dans A2 ne sont pas concernés et restent exacts.
+- **[FAIT] Corrections de ce commit** : §1 (la « réponse non corrélée » n'est plus annoncée comme cas couvert), matrice §4 ligne 04 (attente d'un tick non exigée), §9.2 lignes 04 et 05 alignées sur les fiches, renvoi « les fiches §5 font foi » ajouté sous la matrice.
+- **[FAIT]** Aucun code de production ni test modifié ; 274 tests inchangés depuis `751d6a0` ; aucun test en jeu.
+- **[PROPOSITION]** La liste des cas vit en trois endroits (§4, §5, §9.2) et la duplication a causé deux désynchronisations successives. Réduire §4 et §9.2 à des renvois vers §5 supprimerait la cause — hors périmètre de ce tour.
+
 
 ---
 
