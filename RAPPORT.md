@@ -131,6 +131,47 @@
 - **[HYPOTHÈSE]** À six compagnons chargés la liste tient sans barre ; au septième, elle défile. Non observé.
 
 
+## Addendum A2 — 2026-12-03 — Relecture à froid de P4a-04 : corrélation envoi/acquittement, clic hors liste
+
+- **[DÉCISION]** Demande utilisateur : « Relis P4a-04 avec un œil neuf : le pied de page de GuiCompanionOrders, la corrélation envoi/acquittement et le défilement de la liste. Simplifie et corrige ce qui mérite de l'être, puis relance le build. » Aucun commit demandé ; l'arbre reste modifié.
+- **[FAIT] Défaut 1 — la réponse d'un autre ordre clôt l'attente.** A1 comparait seulement `ClientCommandFeedback.getLastUpdateMillis()` à `sentAtMillis`. Un acquittement venu d'un autre compagnon, ou d'un ordre envoyé par `/miyabi order`, satisfaisait ce test : l'attente s'arrêtait et le pied de page affichait une réponse qui ne correspondait pas à la demande en cours.
+- **[FAIT] Correction 1** : `syncAck()` ne clôt l'attente que si la réponse désigne **le même profil** (`getLastProfileUuid()`), **le même type** (`CompanionCommandType.fromId(getLastCommandId())`) et qu'elle est postérieure à l'envoi. Sinon elle est seulement conservée pour l'affichage. La réponse est désormais mémorisée dans la GUI (`replyType`, `replyCode`) au lieu d'être relue du singleton à chaque image.
+- **[FAIT] Défaut 2 — acquittements perdus à l'écran.** L'état exposé est un singleton écrasé à chaque réception : une lecture par image pouvait manquer une réponse suivie d'une autre. La GUI lit maintenant chaque acquittement une seule fois, repérée par le couple (horodatage, compteur), ce qui couvre aussi la remise à zéro du compteur à la déconnexion.
+- **[FAIT] Défaut 3 — attente sans fin.** Un acquittement perdu (déconnexion entre l'envoi et la réponse) laissait « en attente » indéfiniment. Après `ACK_TIMEOUT_MILLIS` (5 000 ms), la ligne affiche la nouvelle clé `miyabi.gui.timeout` (« Pas de réponse pour l'ordre : X ») au lieu de prétendre attendre encore.
+- **[FAIT] Défaut 4 — clic sous la dernière ligne.** `selectAt` acceptait toute la marge sous la dernière ligne visible ; quand la liste déborde, `scrollIndex + row` désignait alors une ligne **non affichée** et la sélectionnait. La ligne calculée est maintenant bornée à `visibleRows` et à la taille de la liste.
+- **[FAIT] Simplifications** : `maxScroll()` extrait et réutilisé par `clampScroll` et `drawScrollBar` ; `find(UUID)` et `firstProfile()` remplacent la double boucle de `refreshCompanions` ; `drawCompanions()` sorti de `drawScreen` ; `handleMouseInput` réduit à un `if` ; champs `sentType`/`sentAtMillis` remplacés par la demande explicite (`pendingType`, `pendingProfileUuid`, `pendingSinceMillis`).
+- **[FAIT] Inchangé volontairement** : envoi par paquet, `doesGuiPauseGame() == false`, rafraîchissement 20 ticks, molette d'une ligne par cran, barre dessinée seulement si la liste déborde, pas de Page↑/↓ ni de glisser de barre, type acquitté lu dans le paquet.
+- **[FAIT] Fichiers** : `client/gui/GuiCompanionOrders.java` (réécrit, +132/−74 au diff), `en_US.lang` et `fr_FR.lang` (`miyabi.gui.timeout`).
+- **[FAIT] Vérifications** : `./gradlew spotlessApply --offline` → exit 0 ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (14 s) ; **266 tests, 30 suites, 0 échec, 0 erreur, 0 ignoré** ; `git diff --check` → exit 0. Jar `miyabicompanions-bdb33ba-master+bdb33ba53f-dirty.jar`, **188868 octets**, SHA-256 `964e1dc64c98d982c6b537b15025e4f24c2352bf7e5fb79cc2780c8289f07959`, `GuiCompanionOrders.class` en `major version: 52`.
+- **[INCONNU]** Toujours aucun test en jeu : l'attente, la réponse corrélée, l'expiration et le défilement n'ont pas été observés à l'écran. Aucune classe cliente n'est couverte par les tests unitaires ; les 266 tests ne prouvent que l'absence de régression du domaine et du réseau.
+- **[INCONNU]** Le texte du pied de page peut dépasser la largeur du panneau avec un libellé de refus long en français ; non mesuré, non corrigé.
+- **[HYPOTHÈSE]** Le cooldown de 20 ticks par profil rend improbable la présence simultanée de deux demandes ; deux ordres sur deux compagnons différents restent corrélés séparément par (profil, type).
+- **[FAIT] Git** : branche `master`, HEAD `bdb33ba`, arbre modifié (3 fichiers), aucun staging ni commit. État distant **[INCONNU]** sans `fetch`.
+
+### Périmètre de revue (A2)
+
+- Corrélation : la réponse affichée correspond-elle toujours à la demande retenue ? Un acquittement d'un autre ordre peut-il clore l'attente ?
+- Affichage : les trois cas (`pending`, `timeout`, réponse) sont-ils mutuellement exclusifs et sans texte inventé ?
+- Défilement : le clic ne peut-il sélectionner qu'une ligne réellement dessinée ? Les bornes de `scrollIndex` tiennent-elles après un rafraîchissement qui réduit la liste ?
+- Architecture : aucune classe cliente référencée depuis `network/` ou le code commun ? Aucun état de jeu modifié côté client ?
+
+
+## Addendum A3 — 2026-12-03 — Pied de page borné à la largeur du panneau, commit de la relecture
+
+- **[DÉCISION]** Demande utilisateur : « Corrige le débordement possible du pied de page avec un libellé de refus long, puis commit la relecture de P4a-04 avec l'addendum A2 et indique l'état Git. »
+- **[FAIT] Défaut** : A2 signalait en limite que la ligne « Réponse du serveur : X — Y » était dessinée à `panelLeft + 6` sans borne de largeur. Un nom d'ordre long plus un motif de refus long (français) pouvaient dépasser le bord droit du panneau, sur un fond qui s'arrête là.
+- **[FAIT] Correction en trois niveaux** :
+  1. `footerWidth()` = `panelRight - panelLeft - 12` : largeur utile, marges intérieures comprises.
+  2. `statusLine()` ne renvoie la ligne complète (`miyabi.gui.ack`) que si `getStringWidth(full) <= footerWidth()` ; sinon elle retombe sur `miyabi.gui.ack_code`, qui donne le motif sans le nom de l'ordre — le motif est l'information utile, le nom vient d'être cliqué, et la clé existait déjà (aucun texte nouveau).
+  3. `drawStatusLine()` : dernier filet, si même cette variante dépasse (très petite fenêtre), `trimStringToWidth(text, footerWidth() - 6)` suivi de « … ». Une coupure visible vaut mieux qu'un débordement silencieux.
+- **[FAIT] Inchangé** : hauteur et position de la ligne (`height - 52`), `listBottom`, `visibleRows`, aucune clé de langue ajoutée, aucun changement de mise en page.
+- **[FAIT] Vérifications** : `./gradlew spotlessApply --offline` → exit 0 ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (11 s) ; **266 tests, 30 suites, 0 échec, 0 erreur, 0 ignoré**. Jar `miyabicompanions-bdb33ba-master+bdb33ba53f-dirty.jar`, **189105 octets**, SHA-256 `8146fd965d92ae2d843d29f67d2a1fc4e7f2dd12d09dc5f077e32b1bb6740293`.
+- **[FAIT]** La compilation prouve que `FontRenderer.getStringWidth(String)` et `trimStringToWidth(String, int)` existent dans la distribution 1.7.10 utilisée ; elle ne prouve pas le rendu.
+- **[HYPOTHÈSE]** En français, la ligne complète la plus longue (« Réponse du serveur : Se reposer — ce n'est pas votre compagnon ») dépasse la largeur utile du panneau et prend donc le repli sur le motif seul. Non mesuré à l'écran.
+- **[INCONNU]** Aucun test en jeu : le repli, la troncature et l'absence de débordement n'ont pas été observés.
+- **[FAIT] Git** : branche `master`, HEAD `bdb33ba` avant le commit ; commit de relecture créé avec cette entrée et les fichiers de A2/A3, sans `push` ni `fetch`. État distant **[INCONNU]**.
+
+
 # INT-20261203-03 — P4a-03 : exécuteur et quatre tâches
 
 ## Périmètre de revue

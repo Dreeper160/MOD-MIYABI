@@ -29,8 +29,9 @@ import com.miyabi.companions.network.MessageCompanionCommand;
  * </p>
  *
  * <p>
- * Aucun état n'est modifié ici : chaque clic envoie un paquet. C'est la règle du client passif
- * (architecture serveur autoritative).
+ * Aucun état du monde n'est modifié ici : chaque clic envoie un paquet. C'est la règle du client
+ * passif (architecture serveur autoritative). Seul l'affichage local est tenu à jour : la demande
+ * envoyée, puis la réponse du serveur.
  * </p>
  */
 public class GuiCompanionOrders extends GuiScreen {
@@ -42,6 +43,9 @@ public class GuiCompanionOrders extends GuiScreen {
     private static final int REFRESH_INTERVAL_TICKS = 20;
     private static final int SCROLLBAR_WIDTH = 4;
 
+    /** Au-delà, l'absence de réponse est affichée comme telle au lieu d'une attente sans fin. */
+    private static final long ACK_TIMEOUT_MILLIS = 5000L;
+
     private static final CompanionCommandType[] ORDERS = { CompanionCommandType.FOLLOW, CompanionCommandType.STAY,
         CompanionCommandType.COME, CompanionCommandType.GO_HOME, CompanionCommandType.REST,
         CompanionCommandType.WANDER };
@@ -49,8 +53,20 @@ public class GuiCompanionOrders extends GuiScreen {
     private final List<EntityCompanion> companions = new ArrayList<>();
 
     private UUID selectedProfile;
-    private CompanionCommandType sentType;
-    private long sentAtMillis;
+
+    /** Demande envoyée dont la réponse n'est pas encore arrivée. */
+    private CompanionCommandType pendingType;
+    private UUID pendingProfileUuid;
+    private long pendingSinceMillis;
+
+    /** Repère du dernier acquittement déjà examiné : chacun n'est lu qu'une fois. */
+    private int seenAckCount;
+    private long seenAckMillis;
+
+    /** Dernière réponse du serveur, telle quelle : type lu dans le paquet, code reçu. */
+    private CompanionCommandType replyType;
+    private AckCode replyCode;
+
     private int refreshTicks;
 
     /** Rang de la première ligne affichée ; la liste défile au-delà de la hauteur visible. */
@@ -120,6 +136,9 @@ public class GuiCompanionOrders extends GuiScreen {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+        // Avant tout dessin : le pied de page doit refléter l'acquittement déjà reçu.
+        this.syncAck();
+
         this.drawDefaultBackground();
         drawRect(this.panelLeft - 4, 20, this.panelRight + 4, this.height - 40, 0xB0000000);
         this.drawCenteredString(
@@ -133,19 +152,29 @@ public class GuiCompanionOrders extends GuiScreen {
             this.fontRendererObj
                 .drawString(StatCollector.translateToLocal("miyabi.gui.empty"), this.listLeft, this.listTop, 0xA0A0A0);
         } else {
-            EntityPlayer player = this.mc.thePlayer;
-            int last = Math.min(this.companions.size(), this.scrollIndex + this.visibleRows);
-            for (int i = this.scrollIndex; i < last; i++) {
-                EntityCompanion companion = this.companions.get(i);
-                int y = this.listTop + (i - this.scrollIndex) * ENTRY_HEIGHT;
-                boolean selected = companion.getProfileUuid()
-                    .equals(this.selectedProfile);
-                if (selected) {
-                    drawRect(this.listLeft - 2, y - 3, this.listLeft + LIST_WIDTH, y + 16, 0x60FFFFFF);
-                }
-                this.fontRendererObj
-                    .drawStringWithShadow(nickname(companion), this.listLeft, y, selected ? 0xFFFF80 : 0xE0E0E0);
-                this.fontRendererObj.drawString(
+            this.drawCompanions();
+            this.drawScrollBar();
+        }
+
+        this.drawStatusLine();
+        super.drawScreen(mouseX, mouseY, partialTicks);
+    }
+
+    private void drawCompanions() {
+        EntityPlayer player = this.mc.thePlayer;
+        int last = Math.min(this.companions.size(), this.scrollIndex + this.visibleRows);
+        for (int i = this.scrollIndex; i < last; i++) {
+            EntityCompanion companion = this.companions.get(i);
+            int y = this.listTop + (i - this.scrollIndex) * ENTRY_HEIGHT;
+            boolean selected = companion.getProfileUuid()
+                .equals(this.selectedProfile);
+            if (selected) {
+                drawRect(this.listLeft - 2, y - 3, this.listLeft + LIST_WIDTH, y + 16, 0x60FFFFFF);
+            }
+            this.fontRendererObj
+                .drawStringWithShadow(nickname(companion), this.listLeft, y, selected ? 0xFFFF80 : 0xE0E0E0);
+            this.fontRendererObj
+                .drawString(
                     StatCollector.translateToLocalFormatted(
                         "miyabi.gui.distance",
                         player == null ? "?"
@@ -153,23 +182,17 @@ public class GuiCompanionOrders extends GuiScreen {
                     this.listLeft,
                     y + 9,
                     0x909090);
-            }
-            this.drawScrollBar();
         }
-
-        this.fontRendererObj.drawString(this.statusLine(), this.panelLeft + 6, this.height - 52, 0xB0B0B0);
-        super.drawScreen(mouseX, mouseY, partialTicks);
     }
 
     @Override
     public void handleMouseInput() {
         super.handleMouseInput();
         int wheel = Mouse.getDWheel();
-        if (wheel == 0) {
-            return;
+        if (wheel != 0) {
+            // Molette vers le haut = on remonte la liste ; clampScroll borne le reste.
+            this.scrollBy(wheel > 0 ? -1 : 1);
         }
-        // Molette vers le haut = on remonte la liste.
-        this.scrollBy(wheel > 0 ? -1 : 1);
     }
 
     @Override
@@ -194,11 +217,13 @@ public class GuiCompanionOrders extends GuiScreen {
             return;
         }
         CompanionCommandType type = ORDERS[button.id];
-        CompanionNetwork.sendCommand(new MessageCompanionCommand(companion.getProfileUuid(), type));
-        // On ne prétend pas que l'ordre est accepté : on note l'instant de l'envoi et le pied de page
-        // attend l'acquittement. Seul le serveur sait ce qui s'est réellement passé.
-        this.sentType = type;
-        this.sentAtMillis = System.currentTimeMillis();
+        UUID profileUuid = companion.getProfileUuid();
+        CompanionNetwork.sendCommand(new MessageCompanionCommand(profileUuid, type));
+        // On ne prétend pas que l'ordre est accepté : on retient la demande envoyée, et le pied de
+        // page attend une réponse qui lui corresponde. Seul le serveur sait ce qui s'est passé.
+        this.pendingType = type;
+        this.pendingProfileUuid = profileUuid;
+        this.pendingSinceMillis = System.currentTimeMillis();
     }
 
     @Override
@@ -212,12 +237,16 @@ public class GuiCompanionOrders extends GuiScreen {
         if (mouseX < this.listLeft - 2 || mouseX > this.listLeft + LIST_WIDTH) {
             return false;
         }
-        if (mouseY < this.listTop - 3 || mouseY > this.listBottom) {
+        if (mouseY < this.listTop - 3 || mouseY >= this.listBottom) {
             return false;
         }
         int row = (mouseY - (this.listTop - 3)) / ENTRY_HEIGHT;
+        // La marge sous la dernière ligne ne doit pas sélectionner une ligne non affichée.
+        if (row >= this.visibleRows) {
+            return false;
+        }
         int index = this.scrollIndex + row;
-        if (index < 0 || index >= this.companions.size()) {
+        if (index >= this.companions.size()) {
             return false;
         }
         this.selectedProfile = this.companions.get(index)
@@ -228,10 +257,11 @@ public class GuiCompanionOrders extends GuiScreen {
 
     /** Recharge la liste depuis les entités connues du client, en conservant la sélection. */
     private void refreshCompanions() {
-        UUID keep = this.selectedProfile;
+        UUID previous = this.selectedProfile;
         this.companions.clear();
         EntityPlayer player = this.mc == null ? null : this.mc.thePlayer;
         if (player != null && this.mc.theWorld != null) {
+            UUID ownerUuid = player.getUniqueID();
             for (Object element : this.mc.theWorld.loadedEntityList) {
                 if (!(element instanceof EntityCompanion)) {
                     continue;
@@ -240,39 +270,37 @@ public class GuiCompanionOrders extends GuiScreen {
                 if (companion.isDead || !companion.isEntityAlive()) {
                     continue;
                 }
-                if (!player.getUniqueID()
-                    .equals(companion.getOwnerUuid())) {
+                if (!ownerUuid.equals(companion.getOwnerUuid())) {
                     continue;
                 }
                 this.companions.add(companion);
             }
         }
-        this.selectedProfile = null;
-        if (keep != null) {
-            for (EntityCompanion companion : this.companions) {
-                if (keep.equals(companion.getProfileUuid())) {
-                    this.selectedProfile = keep;
-                    break;
-                }
-            }
-        }
-        if (this.selectedProfile == null && !this.companions.isEmpty()) {
-            this.selectedProfile = this.companions.get(0)
-                .getProfileUuid();
-        }
+        // La sélection survit au rafraîchissement ; sinon on retombe sur la première ligne.
+        this.selectedProfile = this.find(previous) != null ? previous : this.firstProfile();
         this.clampScroll();
     }
 
-    private EntityCompanion selected() {
-        if (this.selectedProfile == null) {
+    private EntityCompanion find(UUID profileUuid) {
+        if (profileUuid == null) {
             return null;
         }
         for (EntityCompanion companion : this.companions) {
-            if (this.selectedProfile.equals(companion.getProfileUuid())) {
+            if (profileUuid.equals(companion.getProfileUuid())) {
                 return companion;
             }
         }
         return null;
+    }
+
+    private UUID firstProfile() {
+        return this.companions.isEmpty() ? null
+            : this.companions.get(0)
+                .getProfileUuid();
+    }
+
+    private EntityCompanion selected() {
+        return this.find(this.selectedProfile);
     }
 
     private void updateButtons() {
@@ -287,20 +315,18 @@ public class GuiCompanionOrders extends GuiScreen {
         this.clampScroll();
     }
 
-    /** Borne le défilement à la liste réelle : une ligne sélectionnée doit rester atteignable. */
+    /** Nombre de lignes au-delà desquelles on ne peut plus descendre. */
+    private int maxScroll() {
+        return Math.max(0, this.companions.size() - this.visibleRows);
+    }
+
     private void clampScroll() {
-        int max = Math.max(0, this.companions.size() - this.visibleRows);
-        if (this.scrollIndex > max) {
-            this.scrollIndex = max;
-        }
-        if (this.scrollIndex < 0) {
-            this.scrollIndex = 0;
-        }
+        this.scrollIndex = Math.max(0, Math.min(this.scrollIndex, this.maxScroll()));
     }
 
     /** Barre de défilement discrète, affichée seulement si la liste déborde. */
     private void drawScrollBar() {
-        int max = Math.max(0, this.companions.size() - this.visibleRows);
+        int max = this.maxScroll();
         if (max <= 0) {
             return;
         }
@@ -314,29 +340,94 @@ public class GuiCompanionOrders extends GuiScreen {
     }
 
     /**
-     * Pied de page : l'acquittement du serveur, jamais une supposition.
+     * Lit l'acquittement le plus récent, une seule fois.
      *
      * <p>
-     * Après un envoi, la ligne annonce l'attente tant qu'aucun acquittement postérieur à cet envoi
-     * n'est arrivé. Dès qu'il arrive, c'est son code — et le type d'ordre acquitté — qui s'affichent.
+     * Une réponse ne clôt l'attente que si elle désigne <b>le même compagnon et le même ordre</b>
+     * que la demande retenue, et qu'elle est postérieure à celle-ci. Sinon elle est seulement
+     * conservée pour l'affichage : la réponse d'un autre ordre ne doit pas être présentée comme
+     * celle de la demande en cours.
+     * </p>
+     */
+    private void syncAck() {
+        ClientCommandFeedback feedback = ClientCommandFeedback.INSTANCE;
+        long receivedAt = feedback.getLastUpdateMillis();
+        int receivedCount = feedback.getReceivedCount();
+        if (receivedAt == 0L) {
+            return;
+        }
+        // Le compteur repart à zéro à la déconnexion : l'horodatage seul, ou le compteur seul,
+        // ignorerait donc soit deux acquittements de la même milliseconde, soit la reconnexion.
+        if (receivedAt <= this.seenAckMillis && receivedCount <= this.seenAckCount) {
+            return;
+        }
+        this.seenAckMillis = receivedAt;
+        this.seenAckCount = receivedCount;
+        this.replyType = CompanionCommandType.fromId(feedback.getLastCommandId());
+        this.replyCode = feedback.getLastCode();
+
+        if (this.pendingType != null && this.pendingSinceMillis <= receivedAt
+            && this.pendingType == this.replyType
+            && this.pendingProfileUuid != null
+            && this.pendingProfileUuid.equals(feedback.getLastProfileUuid())) {
+            this.pendingType = null;
+            this.pendingProfileUuid = null;
+        }
+    }
+
+    /** Largeur utile du pied de page, à l'intérieur du panneau. */
+    private int footerWidth() {
+        return this.panelRight - this.panelLeft - 12;
+    }
+
+    /**
+     * Dessine le pied de page sans jamais sortir du panneau.
+     *
+     * <p>
+     * Dernier filet de sécurité : si même la variante la plus courte dépasse (très petite fenêtre,
+     * langue verbeuse), le texte est coupé et suivi de points de suspension. Un débordement
+     * silencieux serait pire : le lecteur croirait à un texte tronqué par le serveur.
+     * </p>
+     */
+    private void drawStatusLine() {
+        int maxWidth = this.footerWidth();
+        String text = this.statusLine();
+        if (this.fontRendererObj.getStringWidth(text) > maxWidth) {
+            text = this.fontRendererObj.trimStringToWidth(text, maxWidth - 6) + "…";
+        }
+        this.fontRendererObj.drawString(text, this.panelLeft + 6, this.height - 52, 0xB0B0B0);
+    }
+
+    /**
+     * Pied de page : la demande en attente, ou la réponse du serveur, jamais une supposition.
+     *
+     * <p>
+     * Trois cas seulement : demande sans réponse correspondante (« en attente »), demande sans
+     * réponse après {@link #ACK_TIMEOUT_MILLIS} (le dire clairement), sinon la dernière réponse
+     * reçue — son type venant du paquet, jamais de la sélection courante.
      * </p>
      */
     private String statusLine() {
-        ClientCommandFeedback feedback = ClientCommandFeedback.INSTANCE;
-        long ackMillis = feedback.getLastUpdateMillis();
-        if (this.sentAtMillis > 0L && ackMillis < this.sentAtMillis) {
-            return StatCollector.translateToLocalFormatted("miyabi.gui.pending", orderName(this.sentType));
+        if (this.pendingType != null) {
+            if (System.currentTimeMillis() - this.pendingSinceMillis <= ACK_TIMEOUT_MILLIS) {
+                return StatCollector.translateToLocalFormatted("miyabi.gui.pending", orderName(this.pendingType));
+            }
+            return StatCollector.translateToLocalFormatted("miyabi.gui.timeout", orderName(this.pendingType));
         }
-        if (ackMillis == 0L) {
+        if (this.replyCode == null) {
             return StatCollector.translateToLocal("miyabi.gui.no_ack");
         }
-        AckCode code = feedback.getLastCode();
-        String codeLabel = StatCollector.translateToLocal("miyabi.ack." + code.name());
-        CompanionCommandType replied = CompanionCommandType.fromId(feedback.getLastCommandId());
-        if (replied == null) {
+        String codeLabel = StatCollector.translateToLocal("miyabi.ack." + this.replyCode.name());
+        if (this.replyType == null) {
+            // Identifiant d'ordre inconnu du client : le code seul reste honnête.
             return StatCollector.translateToLocalFormatted("miyabi.gui.ack_code", codeLabel);
         }
-        return StatCollector.translateToLocalFormatted("miyabi.gui.ack", orderName(replied), codeLabel);
+        String full = StatCollector.translateToLocalFormatted("miyabi.gui.ack", orderName(this.replyType), codeLabel);
+        if (this.fontRendererObj.getStringWidth(full) <= this.footerWidth()) {
+            return full;
+        }
+        // Un refus verbeux ne doit pas déborder : le motif (fin de ligne) prime sur le nom de l'ordre.
+        return StatCollector.translateToLocalFormatted("miyabi.gui.ack_code", codeLabel);
     }
 
     private String nickname(EntityCompanion companion) {

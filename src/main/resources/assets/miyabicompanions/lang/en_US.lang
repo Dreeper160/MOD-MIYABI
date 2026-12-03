@@ -11,6 +11,7 @@ miyabi.gui.distance=%s m
 miyabi.gui.pending=Order sent: %s (waiting for the server)
 miyabi.gui.ack=Server reply: %s — %s
 miyabi.gui.ack_code=Server reply: %s
+miyabi.gui.timeout=No reply for order: %s
 miyabi.gui.no_ack=No reply yet
 
 miyabi.order.follow=Follow
