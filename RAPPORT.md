@@ -407,6 +407,15 @@ Une méthode de dégâts peut refuser un dégât en renvoyant `false`. Ici, seul
 - **[HYPOTHÈSE] Limite** : le refus est porté par `76c9301`, **pas** par `f78ad5d` (11 classes, sans lecteur de profils — A12). Le protocole nommait `f78ad5d` ; la preuve existe, mais avec un autre jar que celui qu'il cite.
 - **[FAIT]** Aucun code de `src/main` modifié ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
 
+## Addendum A38 — 2026-12-03 — Mise à jour documentaire poussée ; `ARCHITECTURE.md` §9 aligné
+
+- **[DÉCISION]** Utilisateur : committer et pousser la mise à jour documentaire, puis aligner `ARCHITECTURE.md` §9 sur la distinction **plafond 2 000 µs / cible 500 µs**.
+- **[FAIT] Commit `ff1fa7f`** (« Documente la Phase 4 validée et son découpage 4a / 4b ») : **6 fichiers**, +538 / −13, dont `PHASE4_PREPARATION.md` créé. Poussé : `7dcc16a..ff1fa7f master -> master`, code de sortie **0**.
+- **[FAIT] `ARCHITECTURE.md` §9** : encadré daté ajouté sous le tableau de configuration — `tickBudgetMicros = 2000` est le **plafond dur** (pire tick), la cible **≤ 0,5 ms/tick** est la **moyenne** sur 1 200 ticks (`PERFORMANCE.md` §2) ; les deux se mesurent séparément dans `/miyabi debug perf`. Précision de portée : le plafond n'entre en vigueur qu'avec le scheduler budgété de **4b** ; en **4a**, seul `maxDecisionsPerTick` s'applique, et `enableLod` / `pathBudgetMicros` sont inactifs.
+- **[FAIT]** Aucun code, aucune valeur de configuration, aucune dépendance modifiés : le document ne contredit plus `PERFORMANCE.md` §2 ni `PHASE4_PREPARATION.md` §6 bis.
+- **[FAIT] Commit et push de cet alignement** : même intervention, sur `origin/master` (hash visible par `git log -1` ; non cité ici pour ne pas créer un troisième commit de consignation). Arbre propre après le push.
+- **[FAIT] Git** : branche `master`, aucun `reset`, `rebase` ou `force` ; état distant au dernier push connu : à jour ; tout changement ultérieur reste **[INCONNU]**.
+
 ## Addendum A37 — 2026-12-03 — Décisions de Phase 4 adoptées et documents alignés sur le découpage 4a / 4b
 
 - **[DÉCISION]** Utilisateur : valide **les douze décisions D-P4-1 à D-P4-12 telles que recommandées**, et demande la mise à jour de `ROADMAP.md`, `PERFORMANCE.md` et `NETWORK_DESIGN.md` pour refléter ces choix et le découpage 4a / 4b, **sans écrire de code**.

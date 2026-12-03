@@ -255,6 +255,8 @@ Fichier `config/miyabicompanions.cfg` (Forge `Configuration`), catégories :
 | `integration` | `enableGregTech`, `maxMonitoredMachines`, `machinePollIntervalTicks` | true / 8 / 40 | — |
 | `limits` | `maxMemories`, `maxRelationships` | 48 / 32 | 8-128 / 4-64 |
 
+> **[DÉCISION] 3 décembre 2026 (D-P4-11, A37/A38) — plafond et cible sont deux choses différentes.** `tickBudgetMicros = 2000` est le **plafond dur** par tick (2 ms) : on ne l'entame pas s'il ne reste pas assez de temps, et un dépassement est borné puis repayé au tick suivant. La **cible** de performance reste **≤ 0,5 ms/tick en moyenne** pour 16 compagnons (`PERFORMANCE.md` §2) : c'est le régime stable attendu, mesuré sur 1 200 ticks. Le plafond borne le **pire** tick, la cible décrit le tick **moyen** ; les deux se mesurent séparément (`/miyabi debug perf` : `maxOvershootMicros` d'un côté, moyenne de l'autre). Ce plafond n'entre en vigueur qu'avec le **scheduler budgété de la Phase 4b** ; la **Phase 4a** n'applique qu'un plafond de décisions par tick (`maxDecisionsPerTick`), et les clés `enableLod` et `pathBudgetMicros` ne prennent effet qu'en 4b (`PHASE4_PREPARATION.md` §6 bis).
+
 Règles : toute valeur hors bornes est **bornée** avec un avertissement dans le log (jamais de crash) ; la config serveur est autoritative ; un sous-ensemble (limites, intervalles, activation des bulles) est envoyé au client à la connexion (`Rules` packet) pour que l'UI reste cohérente.
 
 Il n'existe **aucune clé de chargement de chunk** : la fonctionnalité est retirée de la v1 (`PERFORMANCE.md` §5).
