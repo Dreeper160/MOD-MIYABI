@@ -119,6 +119,20 @@
 - **[DÉCISION]** L'utilisateur a demandé le push et la relecture ; le protocole est préparé, **son exécution n'est pas autorisée** par cette demande (elle exige un lancement de client/monde).
 - **[PROPOSITION]** Commiter `RAPPORT.md`, `TEST_PROTOCOL_P4A_05.md` et l'archivage après relecture utilisateur ; exécuter le protocole en session solo quand l'utilisateur l'autorise.
 
+## Addendum A1 — 2026-12-03 — Commit `dbc19d6` de l'entrée et du protocole
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-03 : « Commit RAPPORT.md, TEST_PROTOCOL_P4A_05.md et reports/INT-20261201-06.md, puis indique l'état Git et prépare une fiche de preuve à remplir pour le protocole P4A-05. »
+- **[FAIT] Commit `dbc19d6`** — « P4a-05 : relecture à froid du plus proche et protocole de test en jeu », parent `751d6a0`, sur `master`. Contenu exact (`git show --numstat`) :
+  - `RAPPORT.md` : **+86 / −656** (entrée `INT-20261203-06`, index, retrait de l'entrée archivée) ;
+  - `TEST_PROTOCOL_P4A_05.md` : **+193 / −0** (création) ;
+  - `reports/INT-20261201-06.md` : **+655 / −0** (création, contenu repris tel quel) ;
+  - total : **3 fichiers, +934 / −656**.
+- **[FAIT]** Aucun fichier de `src/` dans ce commit : ni code de production, ni test. Aucun build relancé, ce qui est cohérent — les 274 tests restent ceux de `751d6a0`, état inchangé depuis.
+- **[FAIT]** `git diff --check` avant commit : exit 0. Aucun staging hors périmètre.
+- **[FAIT]** Au moment de la rédaction de cet addendum, `dbc19d6` **n'est pas poussé** : `origin/master` vaut `751d6a0`, `git status -sb` affiche `[ahead 1]`. Le push est demandé dans la même intervention utilisateur.
+- **[FAIT]** La fiche de preuve (§9 du protocole, ajoutée après ce commit) est commitée avec cet addendum ; son hash est indiqué dans le compte rendu de l'intervention, pas ici — un addendum ne peut pas citer le commit qui le contient.
+- **[PROPOSITION]** Reste à exécuter le protocole en session de jeu ; la fiche §9 est prête et vide, aucune cellule n'est préremplie.
+
 
 ---
 

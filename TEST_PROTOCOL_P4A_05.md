@@ -191,3 +191,71 @@ compagnon de A. **N/A** si le second compte est indisponible.
   réellement perdu.
 - La largeur du pied de page dépend de la langue et du GUI scale : une seule configuration testée ne
   vaut pas preuve pour les autres.
+
+## 9. Fiche de preuve (à remplir pendant l'exécution)
+
+> À recopier ou compléter telle quelle. **Une case vide n'est pas un succès** : elle vaut
+> « non vérifié ». Toute ligne renseignée porte un horodatage et le texte exact observé, entre
+> guillemets ; une capture d'écran est jointe pour tout ce qui concerne la mise en page.
+
+### 9.1 Identité de la session
+
+| Champ | Valeur |
+|---|---|
+| Date et heure de début | |
+| Testeur | |
+| Mode (solo / serveur dédié) | |
+| Instance Prism utilisée | |
+| Monde (copie de quel monde ?) | |
+| Langue du client | |
+| GUI scale | |
+| Résolution de la fenêtre | |
+| Branche et HEAD (`git log -1 --oneline`) | |
+| Arbre propre ? (`git status --short`) | |
+| Jar installé (nom) | |
+| SHA-256 du jar (`sha256sum`) | |
+| Bytecode (`javap -verbose … \| grep major`) | |
+| GTNH / Forge / JVM | |
+| Nombre de compagnons du joueur | |
+| Second compte disponible ? (oui/non) | |
+
+### 9.2 Résultats par cas
+
+| Cas | Heure | Environnement | Action / commande | Sortie clé (texte exact) | Statut |
+|---|---|---|---|---|---|
+| P4A-05-00 |  | poste de build | `gradlew build --offline`, `sha256sum` | `BUILD SUCCESSFUL` ; jar … o ; SHA-256 … ; bytecode … |  |
+| P4A-05-01 |  | client | touche `M`, puis `Échap` | GUI ouverte : oui/non ; monde actif derrière : oui/non |  |
+| P4A-05-02 |  | client | reculer de 10 blocs ; clic ligne ; clic marge ; clic hors liste | distance `… m` → `… m` ; sélection avant/après : … |  |
+| P4A-05-03 |  | client | molette haut/bas ; butée | barre visible : oui/non ; lignes défilées : … ; dernière ligne sélectionnable : oui/non |  |
+| P4A-05-04 |  | client | clic « Suivre » | « Ordre envoyé : Suivre (en attente du serveur) » puis « … » en … ms |  |
+| P4A-05-05 |  | client | « Suivre » puis « Se reposer » aussitôt | pied de page : « … » ; ordre nommé : … ; attente close : oui/non |  |
+| P4A-05-06 |  | client | attendre 6 s après P4A-05-05 | « Pas de réponse pour l'ordre : … » à +… s |  |
+| P4A-05-07 |  | client | `/miyabi order rest <uuid autre joueur>` | ligne affichée : « … » ; débordement : oui/non ; repli motif seul : oui/non |  |
+| P4A-05-08 |  | client + serveur | `/miyabi order stay` (5 et 30 blocs) | profil nommé : … ; plus proche : oui/non ; distances inversées → … |  |
+| P4A-05-09 |  | client + serveur | `> 48` blocs ; à 47 blocs ; autre dimension | refus : « … » ; accepté à 47 : oui/non ; compagnon d'une autre dimension choisi : oui/non |  |
+| P4A-05-10 |  | client + serveur | second compte, `/miyabi order stay` | compagnon de A choisi : oui/non ; motif : … |  |
+
+Statuts autorisés : **OK**, **ÉCHEC**, **PARTIEL** (préciser), **N/A** (justifier), vide = non vérifié.
+
+### 9.3 Journal des anomalies
+
+| Heure | Cas | Symptôme observé | Extrait de log / capture | Statut |
+|---|---|---|---|---|
+|  |  |  |  |  |
+|  |  |  |  |  |
+
+### 9.4 Clôture de la session
+
+| Champ | Valeur |
+|---|---|
+| Cas exécutés / prévus | … / 11 |
+| Cas OK | |
+| Cas en échec ou partiels | |
+| Cas non vérifiés (motif) | |
+| Logs conservés (chemin) | |
+| Verdict proposé | |
+| Décision de l'utilisateur (date) | |
+
+> Le verdict proposé n'est pas une validation : seule une décision explicite de l'utilisateur clôt
+> le protocole. Aucun cas ne peut être marqué OK sur la seule foi d'un raisonnement ou d'un test
+> unitaire.
