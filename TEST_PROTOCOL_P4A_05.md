@@ -347,7 +347,7 @@ est le reflet, pas la référence.
 | Cas exécutés / prévus | **2 / 11** : P4A-05-00 (OK, 18:31) et P4A-05-04 (PARTIEL, 20:40) |
 | Cas OK | P4A-05-00 |
 | Cas en échec ou partiels | P4A-05-04 (**PARTIEL** : deux acquittements `OK` relevés dans les journaux, texte du pied de page non transcrit) |
-| Cas non vérifiés (motif) | P4A-05-01 à -03 et -05 à -10 : session interrompue après le test de « Suivre », la suite n'a pas été demandée ; -06 reste N/A par défaut ; -07 et -10 exigent un second compte |
+| Cas non vérifiés (motif) | P4A-05-01 à -03 et -05 à -10 : session interrompue après le test de « Suivre », la suite n'a pas été demandée ; -06 reste N/A par défaut ; -07 est exécutable en solo (49–60 blocs, cooldown) ; -10 exige un second compte |
 | Logs conservés (chemin) | `.minecraft\logs\latest.log`, `fml-client-latest.log`, `crash-reports\crash-2026-12-03_19.27.49-client.txt` |
 | Verdict proposé | vitesse de suivi corrigée et **confirmée visuellement** par le testeur ; **protocole non clos**, 9 cas non exécutés |
 | Décision de l'utilisateur (date) | — (aucune décision de clôture) |

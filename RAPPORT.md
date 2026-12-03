@@ -164,6 +164,24 @@
 - **[INCONNU]** Aucun test en serveur dédié ; l'identité *runtime* du build n'est pas démontrable autrement que par le SHA du fichier, l'unicité du jar et le chargement FML (nom de fichier et chaîne de version identiques entre les deux builds) ; sur les deux ordres acquittés, l'origine (compagnon existant ou `/miyabi spawn` neuf) n'est pas établie par les journaux.
 - **[FAIT] Git** : commit `00a239b` (2026-12-03) — 9 fichiers, 208 insertions, 32 suppressions : correctif (6 fichiers de `src/` et 1 test), protocole et cet addendum —, **sans push**. `origin/master` n'est pas revérifié (pas de `fetch`).
 
+## Addendum A6 — 2026-12-03 — Push des cinq commits sur `origin/master`
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-03 : « Pousse les cinq commits de master sur origin/master et indique l'état Git après le push. » Le reflog distant `origin/master` porte de nombreuses transitions le même jour (dont `a068fe3 → 90204cc`, `90204cc → 33fceec`, puis `33fceec → 32a3175` à 21:00:20, la dernière entrée) : c'est le seul push de ce tour.
+- **[FAIT] Push** : `git push origin master` → `33fceec..32a3175  master -> master`, code de sortie **0**, distant `https://github.com/Dreeper160/MOD-MIYABI.git`, à **21:00:20** (entrée `update by push` du reflog distant `origin/master`, horodatage `1796328020 +0100`).
+- **[FAIT] Contenu poussé**, cinq commits en **avance simple** (fast-forward, aucune réécriture) : `4d83388` §9.1 renseigné depuis l'instance ; `00a239b` correctif de vitesse et du crash, protocole et A5 ; `477be1e` code de référence et §9.1 alignés ; `f32f0a2` fiche §9 (testeur, clôture partielle) ; `32a3175` §9.3/§9.1 sans affirmation périmée.
+- **[FAIT] Vérification indépendante du distant** : `git ls-remote origin refs/heads/master` → `32a3175cbf26418d3b8ba74949b52b8bcba04480` ; `git status -sb` → `## master...origin/master` sans divergence, `git rev-list --left-right --count origin/master...HEAD` → `0  0`, arbre propre **à cet instant, avant la rédaction du présent addendum**.
+- **[FAIT] A5 corrigé par addendum** : sa puce Git dit le commit « sans push » ; c'était exact quand A5 a été rédigé (avant le commit `00a239b`, 20:52:11), plus depuis 21:00. A5 n'est **pas** réécrit (entrée immuable, `AGENTS.md` §9) : cet addendum fait foi sur ce point.
+- **[FAIT] Aucune autre opération Git** : ni tag, ni branche, ni `--force`, ni `fetch`, ni `pull`, ni `merge` ; le push n'écrit que `refs/heads/master` en avance simple.
+- **[FAIT] Cet addendum n'est pas commité** : l'autorisation du tour portait sur le push des cinq commits existants, pas sur un sixième. `RAPPORT.md` est donc modifié dans l'arbre **après** le push ; le committer puis le pousser demande un mot de l'utilisateur.
+- **[INCONNU]** Aucun `fetch` : l'état des autres branches distantes n'est pas revérifié ; seul `master` l'est, par `ls-remote`.
+
+## Addendum A7 — 2026-12-03 — `P4A-05-07` est exécutable en solo ; §9.4 corrigé
+
+- **[FAIT] Erreur corrigée** : le §9.4 (commit `f32f0a2`) classait `-07` avec les cas exigeant un second compte. Sa fiche (l. 218-235) n'en demande aucun : `OUT_OF_RANGE` à 49–60 blocs depuis la GUI, `COOLDOWN` sur deux ordres à moins d'une seconde, et deux tailles de fenêtre. Seul `-10` (compagnon d'un autre joueur) exige un second compte.
+- **[FAIT] Correction** : la cellule « Cas non vérifiés (motif) » du §9.4 dit désormais « -07 est exécutable en solo (49–60 blocs, cooldown) ; -10 exige un second compte ». Le protocole est un document de travail, pas une entrée immuable ; la correction est tracée ici. Nuance : `-07` prévoit un repli **N/A** si le compagnon sort de la liste (dépendance à `EntityTracker`, non vérifiée) — il est exécutable, pas garanti observable.
+- **[FAIT] Statuts inchangés** : `2 / 11` cas **distincts** (le cas `00` porte deux lignes, builds de 18:31 et 20:26), `P4A-05-00` OK, `P4A-05-04` PARTIEL.
+- **[FAIT]** Cet addendum n'est pas commité : l'arbre porte A6, A7 et la retouche du §9.4, en attente d'un mot de l'utilisateur.
+
 
 ---
 
