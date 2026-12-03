@@ -349,10 +349,11 @@ est le reflet, pas la référence.
 |---|---|
 | Verdict | **clôturée avec dérogations** — décision de l'utilisateur du 2026-12-03 |
 | Cas | **9 OK** (`00`–`05`, `07`–`09`), **dont 8 sur rapport utilisateur** (`01`–`05`, `07`–`09`) · **aucun partiel** · **2 N/A** (`06` par défaut, `10` dérogation) |
-| Preuves | 1 **partielle** (5 ordres sur 6 ; `STAY` non tracé, dérogation **proposée**) · 2 et 4 **dérogées** · 3 **OK** (serveur) · 5 **N/A à la main** · 6 **OK** · 7 **partielle** |
-| Instantané de référence | **2026-12-03 22:24:47** — **66** `[NET-THREAD]`, **58** `[INTENT]`, **58** `Ack recu : OK`, **6** `COOLDOWN`, **2** `OUT_OF_RANGE` ; ordres : `FOLLOW` **42**, `GO_HOME` **10**, `COME` **2**, `REST` **3**, `WANDER` **1** ; seul `STAY` n'est pas tracé. Les autres chiffres du dossier y renvoient. |
-| Logs conservés (chemin) | `.minecraft\logs\latest.log`, `fml-client-latest.log`, `crash-reports\crash-2026-12-03_19.27.49-client.txt` |
-| Limite de la clôture | **LAN non mesuré** : le critère de `ROADMAP.md` (six ordres en solo *et* en LAN) n'est couvert que pour le solo ; l'extension de la dérogation au LAN et à `STAY` est **proposée** dans A11, pas encore décidée. |
+| Preuves | 1 **OK sur rapport utilisateur** (six ordres tracés ; comportement rapporté) · 2 et 4 **dérogées** · 3 **OK** (serveur) · 5 **N/A à la main** · 6 **OK** · 7 **partielle** |
+| Instantané de référence | **2026-12-03 22:24:47** — **66** `[NET-THREAD]`, **58** `[INTENT]`, **58** `Ack recu : OK`, **6** `COOLDOWN`, **2** `OUT_OF_RANGE` ; ordres : `FOLLOW` **42**, `GO_HOME` **10**, `COME` **2**, `REST` **3**, `WANDER` **1**. Journal de la session précédente, `fml-client-3.log` (19:33–20:12) : **15** `[NET-THREAD]`, **14** `OK`, **1** `COOLDOWN`, `FOLLOW` 6, `STAY` **2** (20:00:47 et 20:00:48), `COME` 2, `GO_HOME` 2, `WANDER` 2. Les autres chiffres du dossier y renvoient. |
+| Sessions couvertes | **S1** 19:33–20:12 (`fml-client-3.log`) et **S2** 20:40–22:24 (`fml-client-latest.log`) : 72 ordres acquittés en tout (14 + 58) et 9 refus (1 + 6 `COOLDOWN` + 2 `OUT_OF_RANGE`) — les deux `ORDER_STAY` sont dans S1. |
+| Logs conservés (chemin) | `.minecraft\logs\latest.log`, `fml-client-latest.log`, `fml-client-3.log` (session S1), `crash-reports\crash-2026-12-03_19.27.49-client.txt` |
+| Limite de la clôture | **LAN non mesuré** : le critère de `ROADMAP.md` (six ordres en solo *et* en LAN) n'est couvert que pour le solo ; l'extension de la dérogation au LAN est **proposée** dans A11, pas encore décidée. |
 
 > Le verdict n'est prononcé qu'ici, par la décision du 2026-12-03, avec les dérogations de §10.1,
 > §10.2.3 et §10.2.4. Aucun cas ne peut être marqué OK sur la seule foi d'un raisonnement ou d'un
@@ -366,7 +367,7 @@ est le reflet, pas la référence.
 > redémarrage en cours de tâche, **ni** la matrice complète des refus. Cette section les ajoute avec
 > leur mode d'observation.
 >
-> **Quatre preuves sont renseignées** (1, 3, 6 et 7), dont deux partielles ; les autres restent **non vérifiées** ou dérogées
+> **Quatre preuves sont renseignées** (1, 3, 6 et 7), dont une partielle (7) ; les autres restent **non vérifiées** ou dérogées
 > (§10.2.3, §10.2.4). Un cas non exécuté n'est jamais « OK ».
 
 ### 10.1 Dérogation — pas de test à deux clients (2026-12-03)
@@ -380,7 +381,7 @@ est le reflet, pas la référence.
 
 | # | Preuve exigée | Mode d'observation | Statut au 2026-12-03 |
 |---|---|---|---|
-| 1 | Six ordres en solo | §10.2.1 | **PARTIEL** (5 sur 6) : voir l'instantané §9.4 — `FOLLOW`, `GO_HOME`, `COME`, `REST` et `WANDER` tracés ; seul `STAY` ne l'est pas |
+| 1 | Six ordres en solo | §10.2.1 | **OK sur rapport utilisateur** : six ordres tracés — `STAY` dans `fml-client-3.log` (20:00:47 et 20:00:48, build installé à 19:32 ; nom identique au jar final, taille et SHA en §9.3), les autres dans l'instantané §9.4 ; le journal prouve l'envoi, l'acquittement et l'installation, pas que le compagnon reste immobile |
 | 2 | Six ordres à deux clients | — | **N/A — dérogation §10.1** |
 | 3 | Thread de `onMessage` | §10.2.2 | **OK** côté serveur : voir l'instantané §9.4 (`[NET-THREAD] … "Server thread"`) ; volet client non observable |
 | 4 | Aucun chunk chargé par un ordre ou une tâche | §10.2.3 | **N/A faute d'instrumentation** : `F3` ne compte que les renderers du client, aucun compteur de `ChunkEvent.Load` n'est exposé |
