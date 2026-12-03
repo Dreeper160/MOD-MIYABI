@@ -5,8 +5,10 @@
 >
 > **Cible** : GTNH 2.9.2, Forge 10.13.4.1614, JVM Java 8, bytecode 52.
 >
-> **Code de référence** : `master` au HEAD `751d6a0` (`751d6a0` poussé), arbre propre au moment de la
-> rédaction. Jar de référence : `build/libs/miyabicompanions-7c702b4-master+7c702b4315-dirty.jar`,
+> **Code de référence** : `751d6a0` — aucun fichier de `src/` n'a changé depuis (vérifiable par
+> `git log --oneline -- src/`). Ce document a été révisé le 2026-12-03 après audit : le HEAD courant
+> peut lui être postérieur, seul le code de `src/` fait foi. Jar de référence :
+> `build/libs/miyabicompanions-7c702b4-master+7c702b4315-dirty.jar`,
 > **189 863 octets**, SHA-256
 > `2059c875a7ff21a1b5204d10f4017bddf7d08416971f5b5dcba09ac6ce9c4064`, bytecode 52.
 > Le nom du jar porte encore `7c702b4` (construit avant le commit P4a-05, sources identiques) :
@@ -76,11 +78,11 @@ tout ce qui concerne la mise en page. Un cas non exécuté est **non vérifié**
 | P4A-05-00 | Build et empreinte | P0 |
 | P4A-05-01 | Ouverture par la touche, `Échap` referme | P0 |
 | P4A-05-02 | Liste : distances, sélection, clic dans la marge | P0 |
-| P4A-05-03 | Défilement molette et barre (≥ 6 compagnons) | P0 |
+| P4A-05-03 | Défilement molette et barre (une ligne de plus que visible) | P0 |
 | P4A-05-04 | Envoi → « en attente du serveur » puis réponse | P0 |
-| P4A-05-05 | Réponse d'un autre ordre : l'attente n'est pas clôturée | P0 |
-| P4A-05-06 | Expiration à 5 s | P1 |
-| P4A-05-07 | Pied de page long sans débordement | P1 |
+| P4A-05-05 | La réponse affichée correspond au dernier ordre cliqué | P0 |
+| P4A-05-06 | Expiration à 5 s — seulement sur perte d'acquittement | N/A par défaut |
+| P4A-05-07 | Refus réellement atteignable et largeur du pied de page | P1 |
 | P4A-05-08 | `/miyabi order` sans UUID : le plus proche choisi | P0 |
 | P4A-05-09 | Limite de 48 blocs et filtre de dimension | P0 |
 | P4A-05-10 | Compagnon d'un autre joueur ignoré | P1 / N/A |
@@ -108,7 +110,9 @@ tourner derrière (un mob continue de se déplacer, le temps avance). `Échap` o
 
 ### P4A-05-03 — Défilement (P0)
 
-Avec au moins 6 compagnons (ou une fenêtre réduite) :
+La liste affiche `visibleRows = (height - 110) / 22` lignes : **5** en 427×240, **7** en 480×270,
+**11** en 640×360. Il faut donc **`visibleRows + 1` compagnons** (et non « 6 ») ou une fenêtre plus
+courte, sinon la liste ne débordera pas et le cas conclura à tort à un échec.
 
 1. molette vers le bas : une ligne à la fois, la barre apparaît à droite dès que la liste déborde ;
 2. la barre est absente quand tout tient ;
@@ -120,31 +124,49 @@ Sélectionner un compagnon, cliquer « Suivre ». **Attendu** : le pied de page 
 « Ordre envoyé : Suivre (en attente du serveur) », puis, à l'arrivée de l'acquittement (moins d'une
 seconde), « Réponse du serveur : Suivre — accepté ». Consigner les deux textes et la latence perçue.
 
-### P4A-05-05 — Réponse non corrélée (P0)
+### P4A-05-05 — La réponse affichée correspond au dernier ordre cliqué (P0)
 
-Cliquer « Suivre » puis, aussitôt (dans la même seconde), « Se reposer » sur le **même** compagnon.
-Le serveur applique un délai de 20 ticks : la seconde demande reçoit `COOLDOWN`.
+Cliquer « Suivre » sur un compagnon, attendre la réponse, puis cliquer « Se reposer » sur le même
+compagnon. **Attendu** : la ligne nomme « Se reposer », jamais « Suivre », et repasse par
+« Ordre envoyé : Se reposer (en attente du serveur) » avant la réponse.
 
-**Attendu** : la ligne passe à « Réponse du serveur : ce n'est pas… / patientez un instant » (motif
-`COOLDOWN`), mais l'attente de « Se reposer » n'est **pas** close par un acquittement qui concerne
-« Suivre ». Vérifier précisément quel ordre est nommé dans la ligne.
+> **Ce que ce cas ne teste pas** : la garde de corrélation elle-même (même profil + même type +
+> postérieur à l'envoi, dans `GuiCompanionOrders.syncAck`). Le serveur acquitte **chaque** ordre reçu
+> avec le type de ce message (`MessageCompanionCommand` : `sendAck` en fin de traitement), donc
+> l'acquittement correspond toujours au dernier clic, et le pied de page affiche l'attente tant
+> qu'elle dure : aucun état intermédiaire n'est observable. La garde protège d'un acquittement en
+> retard ou d'un autre ordre ; elle se prouve par revue, ou par un test unitaire à écrire.
 
-### P4A-05-06 — Expiration à 5 s (P1)
+### P4A-05-06 — Expiration à 5 s (N/A par défaut)
 
-Reproduire P4A-05-05, puis ne plus rien cliquer pendant 6 s. **Attendu** : après 5 000 ms, le pied
-de page cesse d'afficher « en attente » et affiche « Pas de réponse pour l'ordre : <ordre> ».
-Noter le délai observé (chronomètre, à ± 0,5 s).
+Ne se déclenche que si l'acquittement **n'arrive pas** : joueur déconnecté entre réception et envoi
+(`sendAck` n'envoie rien si `playerNetServerHandler` est nul), paquet perdu, serveur figé.
 
-> Limite : sans perte réelle d'acquittement, ce cas s'obtient par le désaccord d'ordre ci-dessus.
-> Un acquittement réellement perdu (serveur surchargé) est **non reproductible à volonté**.
+**Procédure facultative** : sur serveur dédié de test, cliquer un ordre puis empêcher le serveur de
+répondre pendant plus de 5 s (suspension de son processus), puis le laisser reprendre. **Attendu** :
+passé 5 000 ms, « Pas de réponse pour l'ordre : <ordre> ».
 
-### P4A-05-07 — Pied de page long (P1)
+> Sans cette manipulation, marquer **N/A** et le justifier. Attendre 6 s après un clic normal ne
+déclenche **jamais** l'expiration : l'acquittement est arrivé et a clos l'attente. C'est un faux
+positif classique.
 
-Provoquer un refus verbeux : ordre envoyé pour un compagnon qui n'appartient pas au joueur
-(`/miyabi order rest <uuid>` sur le compagnon d'un autre compte). **Attendu** : la ligne
-« Réponse du serveur : ce n'est pas votre compagnon » tient dans le panneau ; si elle ne tient pas,
-le repli affiche le motif seul, sans jamais dépasser le bord droit. Vérifier aussi en GUI scale 1 et
-en fenêtre réduite. **N/A** sans second compte.
+### P4A-05-07 — Refus atteignable et largeur du pied de page (P1)
+
+La GUI ne liste que les compagnons du joueur : `NOT_OWNER` y est **inatteignable**. Et
+`/miyabi order` n'émet **aucun** acquittement — il écrit un message de chat (`CommandMiyabi.order`).
+Les refus atteignables depuis la GUI sont `OUT_OF_RANGE`, `COOLDOWN`, `BUSY`, `DENIED`,
+`LIMIT_REACHED` et, plus rarement, `NOT_FOUND`.
+
+1. **`OUT_OF_RANGE`** : s'éloigner à 49–60 blocs d'un compagnon encore suivi par le client (il reste
+   listé au-delà de 48 blocs) et cliquer « Suivre ». **Attendu** : « Réponse du serveur : Suivre —
+   trop loin », entièrement dans le panneau.
+2. **`COOLDOWN`** : cliquer deux ordres différents à moins d'une seconde. **Attendu** : « … —
+   patientez un instant ».
+3. Refaire en GUI scale 1 et en fenêtre réduite : aucune ligne ne doit dépasser le bord droit.
+
+> Le repli sur le motif seul (`miyabi.gui.ack_code`) n'a **aucun déclencheur atteignable** depuis la
+> GUI : les motifs disponibles sont courts. Il reste une garde défensive, non exerçable en jeu, à ne
+> pas inscrire comme testée.
 
 ### P4A-05-08 — Plus proche sans UUID (P0)
 
@@ -187,8 +209,13 @@ compagnon de A. **N/A** si le second compte est indisponible.
 ## 8. Ce que ce protocole ne permettra pas de conclure
 
 - Le comportement sur serveur dédié ne se déduit pas d'un test solo, et réciproquement.
-- L'expiration à 5 s ne sera observée qu'indirectement (désaccord d'ordre), pas sur un acquittement
-  réellement perdu.
+- L'expiration à 5 s est **hors d'atteinte** sans perte d'acquittement : par défaut, le cas est
+  **N/A**, pas « OK par attente ».
+- La garde de corrélation du pied de page n'a **aucun état observable** en jeu : l'acquittement porte
+  toujours le type du dernier clic et l'attente masque la réponse. Elle relève de la revue ou d'un
+  test unitaire, pas du protocole en jeu.
+- Le repli sur le motif seul n'est pas exerçable depuis la GUI (motifs courts) : il n'est prouvé que
+  par la mesure de largeur et la revue.
 - La largeur du pied de page dépend de la langue et du GUI scale : une seule configuration testée ne
   vaut pas preuve pour les autres.
 
@@ -226,11 +253,11 @@ compagnon de A. **N/A** si le second compte est indisponible.
 | P4A-05-00 |  | poste de build | `gradlew build --offline`, `sha256sum` | `BUILD SUCCESSFUL` ; jar … o ; SHA-256 … ; bytecode … |  |
 | P4A-05-01 |  | client | touche `M`, puis `Échap` | GUI ouverte : oui/non ; monde actif derrière : oui/non |  |
 | P4A-05-02 |  | client | reculer de 10 blocs ; clic ligne ; clic marge ; clic hors liste | distance `… m` → `… m` ; sélection avant/après : … |  |
-| P4A-05-03 |  | client | molette haut/bas ; butée | barre visible : oui/non ; lignes défilées : … ; dernière ligne sélectionnable : oui/non |  |
+| P4A-05-03 |  | client | molette haut/bas ; butée (`visibleRows + 1` compagnons) | `visibleRows` observé : … ; barre visible : oui/non ; dernière ligne sélectionnable : oui/non |  |
 | P4A-05-04 |  | client | clic « Suivre » | « Ordre envoyé : Suivre (en attente du serveur) » puis « … » en … ms |  |
-| P4A-05-05 |  | client | « Suivre » puis « Se reposer » aussitôt | pied de page : « … » ; ordre nommé : … ; attente close : oui/non |  |
-| P4A-05-06 |  | client | attendre 6 s après P4A-05-05 | « Pas de réponse pour l'ordre : … » à +… s |  |
-| P4A-05-07 |  | client | `/miyabi order rest <uuid autre joueur>` | ligne affichée : « … » ; débordement : oui/non ; repli motif seul : oui/non |  |
+| P4A-05-05 |  | client | « Suivre », puis « Se reposer » sur le même compagnon | ordre nommé : … ; attente affichée avant réponse : oui/non |  |
+| P4A-05-06 |  | serveur dédié (facultatif) | clic puis suspension du serveur > 5 s | « Pas de réponse pour l'ordre : … » à +… s ; sinon **N/A** justifié |  |
+| P4A-05-07 |  | client | ordre à 49–60 blocs (`OUT_OF_RANGE`) ; deux ordres < 1 s (`COOLDOWN`) | ligne : « … » ; débordement : oui/non ; repli motif seul : oui/non (attendu : non exerçable) |  |
 | P4A-05-08 |  | client + serveur | `/miyabi order stay` (5 et 30 blocs) | profil nommé : … ; plus proche : oui/non ; distances inversées → … |  |
 | P4A-05-09 |  | client + serveur | `> 48` blocs ; à 47 blocs ; autre dimension | refus : « … » ; accepté à 47 : oui/non ; compagnon d'une autre dimension choisi : oui/non |  |
 | P4A-05-10 |  | client + serveur | second compte, `/miyabi order stay` | compagnon de A choisi : oui/non ; motif : … |  |

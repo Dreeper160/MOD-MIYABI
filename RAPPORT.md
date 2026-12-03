@@ -20,7 +20,7 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
-| `INT-20261203-06` | 2026-12-03 | P4a-05 : push, relecture à froid de `NearestCompanion` (aucune régression), protocole de test en jeu ; aucun code modifié | en attente |
+| `INT-20261203-06` | 2026-12-03 | P4a-05 : push, relecture à froid de `NearestCompanion` (aucune régression), protocole de test en jeu ; addendum A1 (commit `dbc19d6`), A2 (protocole corrigé après audit) ; aucun code modifié | en attente |
 | `INT-20261203-05` | 2026-12-03 | P4a-05 : plus proche compagnon extrait et testé (8 tests) ; pied de page sans troncature morte ; 274 tests | en attente |
 | `INT-20261203-04` | 2026-12-03 | P4a-04 : GUI en liste, keybind, `/miyabi order`, textes ; 266 tests | en attente |
 | `INT-20261203-03` | 2026-12-03 | P4a-03 : exécuteur et quatre tâches (suivre, aller à, rester, flâner) ; 253 tests | en attente |
@@ -132,6 +132,18 @@
 - **[FAIT]** Au moment de la rédaction de cet addendum, `dbc19d6` **n'est pas poussé** : `origin/master` vaut `751d6a0`, `git status -sb` affiche `[ahead 1]`. Le push est demandé dans la même intervention utilisateur.
 - **[FAIT]** La fiche de preuve (§9 du protocole, ajoutée après ce commit) est commitée avec cet addendum ; son hash est indiqué dans le compte rendu de l'intervention, pas ici — un addendum ne peut pas citer le commit qui le contient.
 - **[PROPOSITION]** Reste à exécuter le protocole en session de jeu ; la fiche §9 est prête et vide, aucune cellule n'est préremplie.
+
+## Addendum A2 — 2026-12-03 — Audit du protocole : trois cas étaient inexécutables, corrigés
+
+- **[DÉCISION]** Audit de fin d'intervention demandé par la procédure du tour, puis vérification de chaque constat dans le code avant correction.
+- **[FAIT] Constat 1 — l'expiration à 5 s ne se déclenche pas par deux clics.** `MessageCompanionCommand.Handler.handle` termine **toujours** par `sendAck(player, new MessageAck(message.getProfileUuid(), message.getCommandId(), code))`, y compris pour un refus. Un second clic remplace la demande en attente (`actionPerformed`) ; l'acquittement qui suit porte le **même type** et **le même profil** que cette nouvelle demande, et la clôt. Le pied de page n'affiche donc jamais « Pas de réponse » après un clic normal : la recette précédente produisait un faux positif. L'expiration n'est atteignable que sur **perte d'acquittement** (déconnexion entre réception et envoi : `sendAck` n'envoie rien si `playerNetServerHandler` est nul ; paquet perdu ; serveur figé).
+- **[FAIT] Constat 2 — `NOT_OWNER` est inatteignable depuis la GUI.** `refreshCompanions` ne retient que les compagnons dont `getOwnerUuid()` égale l'UUID du joueur : le refus « ce n'est pas votre compagnon » ne peut pas arriver par l'interface. Et `/miyabi order` n'émet **aucun** acquittement : `CommandMiyabi.order` appelle `CompanionOrderService.submit` puis écrit un message de chat. Le pied de page n'est alimenté que par `ClientCommandFeedback`, lui-même alimenté par `MessageAck.Handler`.
+- **[FAIT] Conséquence sur A3/A4** : le repli `miyabi.gui.ack_code` conserve un intérêt défensif (motifs plus longs dans une autre langue) mais **n'a aucun déclencheur atteignable** depuis l'interface. La borne de 48 caractères reste vraie comme borne de l'ensemble fermé des motifs ; elle ne décrit pas un cas de jeu réel.
+- **[FAIT] Constat 3 — seuil de défilement faux.** `visibleRows = (listBottom - listTop) / 22` avec `listBottom = height - 58` et `listTop = 52`, soit `(height - 110) / 22` : **5** lignes en 427×240, **7** en 480×270, **11** en 640×360. « Au moins 6 compagnons » ne fait donc pas déborder la liste dans les deux derniers cas ; il faut `visibleRows + 1`.
+- **[FAIT] Constat 4 — `commandId` n'est pas un numéro de séquence.** `MessageCompanionCommand.getCommandId()` renvoie `type.getId()` : l'acquittement ne permet pas de distinguer deux ordres de même type et de même profil. La corrélation repose donc sur profil + type + postériorité, ce qui reste suffisant en pratique (l'acquittement du dernier clic arrive toujours) mais ne protège pas d'un acquittement **en retard du même type** à forte latence. `NETWORK_DESIGN.md` §3.1 décrit un champ `commandId (1)` sans préciser qu'il porte le type ; écart de documentation, non tranché.
+- **[FAIT] Corrections appliquées à `TEST_PROTOCOL_P4A_05.md`** : en-tête (code de référence au lieu d'un HEAD courant), matrice §4 (priorités 05/06/07), cas 03 (formule `visibleRows`), cas 05 (nomme l'ordre cliqué, dit ce qu'il ne teste pas), cas 06 (N/A par défaut, procédure de suspension du serveur), cas 07 (`OUT_OF_RANGE` et `COOLDOWN` au lieu de `NOT_OWNER`), §8 (deux limites corrigées), §9.2 (trois lignes de fiche alignées).
+- **[FAIT] Aucun code de production ni test modifié** : la demande de ce tour portait sur la documentation et le push. Les 274 tests restent ceux de `751d6a0`, état inchangé depuis.
+- **[PROPOSITION]** Extraire de `syncAck` le prédicat « même profil + même type + postérieur » en classe pure et le couvrir de tests (même découpe que `NearestCompanion`), puis, si une corrélation exacte devient nécessaire, ajouter un véritable numéro de séquence au message et à l'acquittement — décision d'architecture à prendre, hors de cette intervention.
 
 
 ---
