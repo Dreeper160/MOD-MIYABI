@@ -296,7 +296,7 @@ compagnon de A. **N/A** si le second compte est indisponible.
 | Champ | Valeur |
 |---|---|
 | Date et heure de début | instance préparée le 2026-12-03 à 18:58 ; session ouverte à 19:24:44 (début du journal), relancée à 19:34, puis à 20:32 avec le jar corrigé (monde chargé à 20:38:36) |
-| Testeur | **à remplir** (session conduite par l'utilisateur) |
+| Testeur | **Dreeper160** (profil Minecraft, relevé dans `logs/latest.log` à 20:32:39 : `Setting user: Dreeper160`) |
 | Mode (solo / serveur dédié) | solo (demandé) |
 | Instance Prism utilisée | **`GTNH P4A-05`**, copie de `GT New Horizons 2.9.2` créée le 2026-12-03 (1 175 Mo) ; `mods/` recopié, `miyabicompanions-p3-10.jar` retiré ; jar du mod remplacé le 2026-12-03 à 20:32 — **seul** fichier `miyabi*` de la copie (`ls mods/ \| grep -ci miyabi` → `1`) |
 | Monde (copie de quel monde ?) | **à remplir** — copie de test, jamais le monde principal |
@@ -344,13 +344,13 @@ est le reflet, pas la référence.
 
 | Champ | Valeur |
 |---|---|
-| Cas exécutés / prévus | … / 11 |
-| Cas OK | |
-| Cas en échec ou partiels | |
-| Cas non vérifiés (motif) | |
-| Logs conservés (chemin) | |
-| Verdict proposé | |
-| Décision de l'utilisateur (date) | |
+| Cas exécutés / prévus | **2 / 11** : P4A-05-00 (OK, 18:31) et P4A-05-04 (PARTIEL, 20:40) |
+| Cas OK | P4A-05-00 |
+| Cas en échec ou partiels | P4A-05-04 (**PARTIEL** : deux acquittements `OK` relevés dans les journaux, texte du pied de page non transcrit) |
+| Cas non vérifiés (motif) | P4A-05-01 à -03 et -05 à -10 : session interrompue après le test de « Suivre », la suite n'a pas été demandée ; -06 reste N/A par défaut ; -07 et -10 exigent un second compte |
+| Logs conservés (chemin) | `.minecraft\logs\latest.log`, `fml-client-latest.log`, `crash-reports\crash-2026-12-03_19.27.49-client.txt` |
+| Verdict proposé | vitesse de suivi corrigée et **confirmée visuellement** par le testeur ; **protocole non clos**, 9 cas non exécutés |
+| Décision de l'utilisateur (date) | — (aucune décision de clôture) |
 
 > Le verdict proposé n'est pas une validation : seule une décision explicite de l'utilisateur clôt
 > le protocole. Aucun cas ne peut être marqué OK sur la seule foi d'un raisonnement ou d'un test
