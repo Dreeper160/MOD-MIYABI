@@ -74,7 +74,8 @@ Threading réseau : chaîne vérifiée dans le code 1.7.10 — `NetworkDispatche
 ### 2.3 Rendu et animation
 | Technologie | Compatibilité 1.7.10 | Décision |
 |---|---|---|
-| GeckoLib | ❌ pas de support 1.7.10 (le tableau officiel commence à 1.12.2) | **Rejeté** |
+| GeckoLib (officiel) | ❌ pas de support 1.7.10 (le tableau officiel commence à 1.12.2) | **Rejeté** |
+| GeckoLib **Unofficial** 1.7.10 | ✅ 1.0.4 (6 oct. 2025, MIT, client **et** serveur, jar 4 238 778 o, 185 k téléchargements) ; **absent de GTNH 2.9.2** ; **serveur dédié vérifié** (charge sans conflit, A23) ; **modèle et animation confirmés en jeu** (3 déc. 2026, A26) ; **16 entités à 242 FPS** (A28) | **[DÉCISION] retenu — spike GO** (A26) ; dépendance Gradle intégrée via CurseMaven, **distribution client + serveur en §3.5** (`P3_DEC_01_DECISION.md` §6.4) |
 | LLibrary | ✅ une version 1.7.10 existe (LLibrary 1.5.2) | ❌ rejeté : dépendance runtime supplémentaire imposée au pack, API orientée 1.7.10 ancienne et peu maintenue |
 | AnimationAPI | ✅ 1.2.4 pour 1.7.10 | ❌ rejeté (même raison) |
 | Tabula (iChun) | ⚠️ page officielle indique 1.8.0 ; compatibilité 1.7.10 non établie | ❌ comme dépendance ; éventuellement comme outil local |
@@ -108,11 +109,58 @@ Objectif : le mod doit fonctionner **avec un simple Forge 1.7.10**, sans GTNH, s
 ### 3.4 Dépendances et bibliothèques écartées
 | Candidat | Raison du rejet |
 |---|---|
-| GeckoLib | incompatible 1.7.10 |
+| GeckoLib (officiel) | incompatible 1.7.10 ; la variante **Unofficial** est retenue et validée par le spike (GO, §2.3 ; distribution §3.5) |
 | LLibrary / AnimationAPI | ajoutent une dépendance runtime au pack, pour un besoin couvert par un système maison (~600 lignes) |
 | ModularUI / ModularUI2 | utile pour des GUI complexes ; non nécessaire pour une v1 ; ajouterait une dépendance dure |
 | Baubles, Curios | hors périmètre (accessoires) |
 | Journeymap / Xaero | intégration carte hors périmètre v1 |
+
+### 3.5 GeckoLib Unofficial 1.7.10 — distribution client + serveur
+
+GeckoLib **n'est pas fourni par GTNH 2.9.2** : il doit être installé séparément sur le client **et** sur le serveur. Il **n'est jamais embarqué** dans le jar de Miyabi.
+
+| Élément | Valeur |
+|---|---|
+| Fichier | `geckolib-unofficial-1.7.10-1.0.4.jar` |
+| modid / version interne | `geckolib3` / `v3.0.0-master.25+9af9be15e0` |
+| Taille | **4 238 778 octets** (4,04 Mio) |
+| sha1 | **`49df2514bc0a58f4e8781d7484730d38615d67ae`** |
+| Licence | MIT (Goodbird et contributeurs GeckoLib) |
+| Origine | projet CurseForge **989311**, fichier **7074949** — https://github.com/Goodbird-git/Geckolib-Unofficial-1.7.10 |
+| Environnement | **client et serveur** (exigé des deux côtés) |
+
+**Côté build (développement)** — une seule ligne dans `dependencies.gradle` :
+
+```gradle
+devOnlyNonPublishable(rfg.deobf("curse.maven:geckolib-unofficial-1-7-10-989311:7074949"))
+```
+
+- résolu par **CurseMaven**, déjà fourni par GTNHGradle (`includeWellKnownRepositories = true`) → **aucun jar dans `libs/`**, aucun changement de `repositories.gradle` ;
+- Gradle vérifie le sha1 et range l'artefact sous `~/.gradle/caches/modules-2/files-2.1/curse.maven/…/49df2514bc0a58f4e8781d7484730d38615d67ae/` ;
+- `rfg.deobf` remappe le jar SRG en noms MCP pour la compilation ; `devOnlyNonPublishable` le rend disponible à la compilation et aux `runClient`/`runServer`, sans le publier ni l'embarquer ;
+- **vérifié le 3 décembre 2026** : compilation réussie d'une classe important l'API GeckoLib, et `runClient` de dev chargeant `geckolib3` (`run/client/config/geckolib3.cfg` créé, aucune erreur) — voir `RAPPORT.md` A30 ;
+- ⚠️ le build dépend alors du **réseau** : hors ligne ou CurseMaven indisponible, la résolution échoue. Repli documenté — déposer le jar dans `libs/` et écrire `devOnlyNonPublishable(rfg.deobf(files("libs/geckolib-unofficial-1.7.10-1.0.4.jar")))`.
+
+**Côté joueur (client)** : copier le jar dans le dossier `mods/` de l'instance — `…/instances/GT New Horizons 2.9.2/.minecraft/mods/`.
+
+**Côté serveur dédié** : copier le **même** jar (mêmes octets) dans le dossier `mods/` du serveur. FML 1.7.10 refuse par défaut la connexion d'un client qui ne possède pas un mod présent côté serveur : une version différente des deux côtés provoque un refus de connexion, pas un simple avertissement.
+
+**Vérifier une installation** :
+
+```bash
+sha1sum mods/geckolib-unofficial-1.7.10-1.0.4.jar
+# attendu : 49df2514bc0a58f4e8781d7484730d38615d67ae
+```
+
+Toute autre valeur signifie que le fichier n'est pas celui validé par le spike.
+
+**Preuve de non-embarquement** (3 déc. 2026) : jar produit `miyabicompanions-1b07957-master+1b079575e0-dirty.jar`, sha1 `29a9c2a181945d6ad0424d4e43bfe45cc8ad30eb` (identique au build précédent la dépendance), 84 entrées, **0 entrée `software/bernie`**, **0 entrée `geckolib`**.
+
+> **[FAIT] Mise à jour du 3 décembre 2026 (addendum A32) :** le jar courant est `miyabicompanions-1b07957-master+1b079575e0-dirty.jar`, **131 630 o**, sha1 `55eb4e9a74c405ec35dcfad41cf6f96ed9f1cffe`, 90 entrées, **0 entrée `software/bernie`** : GeckoLib reste bien non embarqué. En revanche la dépendance devient **obligatoire à l'exécution des deux côtés** : `EntityCompanion` (code commun) implémente `IAnimatable`, donc un serveur dont le `mods/` ne contient pas GeckoLib 1.0.4 échoue au chargement de la classe d'entité (`NoClassDefFoundError`), alors que le jar précédent s'en passait. Le serveur du port 25565 ne contient pas encore ce jar : y installer ce build demande de copier GeckoLib d'abord.
+
+> **[FAIT] Mise à jour du 3 décembre 2026 (addendum A34) :** la dépendance est désormais **déclarée** dans l'annotation `@Mod` — `dependencies = "required-after:geckolib3"` (`MiyabiCompanions.java`, chaîne vérifiée dans le bytecode par `javap -v`). FML affiche donc `Missing mods: geckolib3` au lieu de laisser le mod se charger puis échouer en `NoClassDefFoundError`. Les deux artefacts sont déposés dans **`dist/`** avec leur empreinte sha256 (`miyabicompanions-1b07957.jar`, `geckolib-unofficial-1.7.10-1.0.4.jar`), et la procédure client/serveur est dans **`dist/INSTALLATION.md`**. Le serveur du port 25565 n'a pas encore reçu GeckoLib : il doit être mis à jour avant tout test dédié.
+
+**Interdits** : ne pas ajouter ce jar au pack GTNH 2.9.2 ni modifier les dépendances du pack (AGENTS §11) ; ne pas republier le jar sous une autre version. La distribution se fait par dépôt manuel dans `mods/`, côté client et côté serveur.
 
 ## 4. Incompatibilités et pièges connus
 

@@ -1,5 +1,6 @@
 package com.miyabi.companions.data;
 
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -12,14 +13,15 @@ import java.util.UUID;
  * </p>
  *
  * <p>
- * Le schéma de la Phase 2 est volontairement minimal. Les besoins, émotions, souvenirs et relations
- * seront ajoutés en Phase 3 avec un nouveau {@code schemaVersion}.
+ * Le schéma 2 ajoute les besoins, la personnalité, l'humeur et les deux horodatages de simulation.
+ * Les setters sont bornés : une valeur hors plage est ramenée dans sa plage au lieu de faire échouer
+ * la simulation. La lecture stricte du fichier de monde, elle, refuse une valeur hors bornes.
  * </p>
  */
 public class CompanionProfile {
 
     /** Version du schéma produite par cette phase. */
-    public static final byte CURRENT_SCHEMA_VERSION = 1;
+    public static final byte CURRENT_SCHEMA_VERSION = 2;
 
     /** Longueur maximale du nom affiché. */
     public static final int MAX_NAME_LENGTH = 64;
@@ -29,6 +31,9 @@ public class CompanionProfile {
 
     /** Le propriétaire est hors ligne et le retour au foyer attend la Phase 4. */
     public static final int FLAG_RETURN_HOME_PENDING = 1 << 1;
+
+    private static final int[] DEFAULT_NEEDS = { 800, 800, 700, 600, 800 };
+    private static final int[] DEFAULT_MOOD = { 0, 40, 0, 0, 40, 0, 0, 0, 50, 0 };
 
     private final UUID uuid;
     private UUID ownerUuid;
@@ -50,8 +55,17 @@ public class CompanionProfile {
     private int flags;
     private final byte schemaVersion;
 
+    private final int[] needs;
+    private Personality personality;
+    private final int[] mood;
+    private long lastNeedsTick;
+    private long lastMoodTick;
+
+    /** Vrai lorsqu'une valeur persistante a changé depuis le dernier ajout ou flush. */
+    private boolean dirty;
+
     /**
-     * Crée un profil vide avec son identité définitive.
+     * Crée un profil vide avec son identité définitive et les valeurs par défaut du schéma 2.
      *
      * @throws IllegalArgumentException si {@code uuid} est nul
      */
@@ -63,6 +77,19 @@ public class CompanionProfile {
         this.name = "";
         this.despawnReason = DespawnReason.NONE;
         this.schemaVersion = CURRENT_SCHEMA_VERSION;
+        this.needs = defaultNeeds();
+        this.personality = Personality.defaultFor(uuid);
+        this.mood = defaultMood();
+    }
+
+    /** Besoins initiaux d'un compagnon fraîchement créé. */
+    public static int[] defaultNeeds() {
+        return DEFAULT_NEEDS.clone();
+    }
+
+    /** Humeur initiale : neutre, légèrement calme et éveillée. */
+    public static int[] defaultMood() {
+        return DEFAULT_MOOD.clone();
     }
 
     public UUID getUuid() {
@@ -74,7 +101,10 @@ public class CompanionProfile {
     }
 
     public void setOwnerUuid(UUID ownerUuid) {
-        this.ownerUuid = ownerUuid;
+        if (!Objects.equals(this.ownerUuid, ownerUuid)) {
+            this.ownerUuid = ownerUuid;
+            markDirty();
+        }
     }
 
     public String getName() {
@@ -86,7 +116,11 @@ public class CompanionProfile {
      * surrogats UTF-16.
      */
     public void setName(String name) {
-        this.name = sanitizeName(name);
+        String sanitized = sanitizeName(name);
+        if (!this.name.equals(sanitized)) {
+            this.name = sanitized;
+            markDirty();
+        }
     }
 
     public byte getVariant() {
@@ -94,7 +128,10 @@ public class CompanionProfile {
     }
 
     public void setVariant(byte variant) {
-        this.variant = variant;
+        if (this.variant != variant) {
+            this.variant = variant;
+            markDirty();
+        }
     }
 
     public int getHomeDimension() {
@@ -114,10 +151,13 @@ public class CompanionProfile {
     }
 
     public void setHome(int dimension, int x, int y, int z) {
-        this.homeDimension = dimension;
-        this.homeX = x;
-        this.homeY = y;
-        this.homeZ = z;
+        if (this.homeDimension != dimension || this.homeX != x || this.homeY != y || this.homeZ != z) {
+            this.homeDimension = dimension;
+            this.homeX = x;
+            this.homeY = y;
+            this.homeZ = z;
+            markDirty();
+        }
     }
 
     public int getLastKnownDimension() {
@@ -141,11 +181,17 @@ public class CompanionProfile {
     }
 
     public void setLastKnown(int dimension, int x, int y, int z, float yaw) {
-        this.lastKnownDimension = dimension;
-        this.lastKnownX = x;
-        this.lastKnownY = y;
-        this.lastKnownZ = z;
-        this.lastKnownYaw = yaw;
+        if (this.lastKnownDimension != dimension || this.lastKnownX != x
+            || this.lastKnownY != y
+            || this.lastKnownZ != z
+            || Float.compare(this.lastKnownYaw, yaw) != 0) {
+            this.lastKnownDimension = dimension;
+            this.lastKnownX = x;
+            this.lastKnownY = y;
+            this.lastKnownZ = z;
+            this.lastKnownYaw = yaw;
+            markDirty();
+        }
     }
 
     public DespawnReason getDespawnReason() {
@@ -153,7 +199,11 @@ public class CompanionProfile {
     }
 
     public void setDespawnReason(DespawnReason despawnReason) {
-        this.despawnReason = despawnReason == null ? DespawnReason.NONE : despawnReason;
+        DespawnReason normalized = despawnReason == null ? DespawnReason.NONE : despawnReason;
+        if (this.despawnReason != normalized) {
+            this.despawnReason = normalized;
+            markDirty();
+        }
     }
 
     public int getFlags() {
@@ -161,7 +211,10 @@ public class CompanionProfile {
     }
 
     public void setFlags(int flags) {
-        this.flags = flags;
+        if (this.flags != flags) {
+            this.flags = flags;
+            markDirty();
+        }
     }
 
     public boolean hasFlag(int flag) {
@@ -169,15 +222,127 @@ public class CompanionProfile {
     }
 
     public void setFlag(int flag) {
-        this.flags |= flag;
+        if ((this.flags & flag) == 0) {
+            this.flags |= flag;
+            markDirty();
+        }
     }
 
     public void clearFlag(int flag) {
-        this.flags &= ~flag;
+        if ((this.flags & flag) != 0) {
+            this.flags &= ~flag;
+            markDirty();
+        }
     }
 
     public byte getSchemaVersion() {
         return this.schemaVersion;
+    }
+
+    /** Valeur bornée d'un besoin. */
+    public int getNeed(NeedType type) {
+        return this.needs[indexOf(type)];
+    }
+
+    /** Fixe un besoin en le ramenant dans l'intervalle 0–1000. */
+    public void setNeed(NeedType type, int value) {
+        int index = indexOf(type);
+        int clamped = clamp(value, NeedType.MIN_VALUE, NeedType.MAX_VALUE);
+        if (this.needs[index] != clamped) {
+            this.needs[index] = clamped;
+            markDirty();
+        }
+    }
+
+    public Personality getPersonality() {
+        return this.personality;
+    }
+
+    /** Remplace la personnalité ; {@code null} rétablit celle dérivée de l'UUID. */
+    public void setPersonality(Personality personality) {
+        Personality next = personality == null ? Personality.defaultFor(this.uuid) : personality;
+        if (!next.equals(this.personality)) {
+            this.personality = next;
+            markDirty();
+        }
+    }
+
+    /** Valence de l'humeur, entre −100 et +100. */
+    public int getValence() {
+        return this.mood[EmotionType.VALENCE_INDEX];
+    }
+
+    public void setValence(int value) {
+        setMoodComponent(EmotionType.VALENCE_INDEX, value, EmotionType.MIN_VALENCE, EmotionType.MAX_VALENCE);
+    }
+
+    /** Arousal de l'humeur, entre 0 et 100. */
+    public int getArousal() {
+        return this.mood[EmotionType.AROUSAL_INDEX];
+    }
+
+    public void setArousal(int value) {
+        setMoodComponent(EmotionType.AROUSAL_INDEX, value, EmotionType.MIN_AROUSAL, EmotionType.MAX_AROUSAL);
+    }
+
+    /** Intensité d'une émotion, entre 0 et 100. */
+    public int getEmotion(EmotionType type) {
+        return this.mood[emotionIndexOf(type)];
+    }
+
+    /** Fixe une intensité en la ramenant dans l'intervalle 0–100. */
+    public void setEmotion(EmotionType type, int intensity) {
+        setMoodComponent(emotionIndexOf(type), intensity, EmotionType.MIN_INTENSITY, EmotionType.MAX_INTENSITY);
+    }
+
+    /** Dernier tick d'intégration des besoins ; {@code 0} signifie « jamais initialisé ». */
+    public long getLastNeedsTick() {
+        return this.lastNeedsTick;
+    }
+
+    /**
+     * Fixe l'horodatage des besoins.
+     *
+     * @throws IllegalArgumentException si {@code tick} est négatif
+     */
+    public void setLastNeedsTick(long tick) {
+        if (tick < 0L) {
+            throw new IllegalArgumentException("lastNeedsTick must not be negative: " + tick);
+        }
+        if (this.lastNeedsTick != tick) {
+            this.lastNeedsTick = tick;
+            markDirty();
+        }
+    }
+
+    /** Dernier tick d'intégration des émotions ; {@code 0} signifie « jamais initialisé ». */
+    public long getLastMoodTick() {
+        return this.lastMoodTick;
+    }
+
+    /**
+     * Fixe l'horodatage des émotions.
+     *
+     * @throws IllegalArgumentException si {@code tick} est négatif
+     */
+    public void setLastMoodTick(long tick) {
+        if (tick < 0L) {
+            throw new IllegalArgumentException("lastMoodTick must not be negative: " + tick);
+        }
+        if (this.lastMoodTick != tick) {
+            this.lastMoodTick = tick;
+            markDirty();
+        }
+    }
+
+    /** Vrai lorsqu'une valeur persistante a changé depuis le dernier flush. */
+    public boolean isDirty() {
+        return this.dirty;
+    }
+
+    /** Acquitte les modifications après un ajout, une réindexation ou une sauvegarde. */
+    public void markClean() {
+        this.dirty = false;
     }
 
     /**
@@ -194,5 +359,38 @@ public class CompanionProfile {
             safe = safe.substring(0, end);
         }
         return safe;
+    }
+
+    private void setMoodComponent(int index, int value, int min, int max) {
+        int clamped = clamp(value, min, max);
+        if (this.mood[index] != clamped) {
+            this.mood[index] = clamped;
+            markDirty();
+        }
+    }
+
+    private static int indexOf(NeedType type) {
+        if (type == null) {
+            throw new IllegalArgumentException("type must not be null");
+        }
+        return type.ordinal();
+    }
+
+    private static int emotionIndexOf(EmotionType type) {
+        if (type == null) {
+            throw new IllegalArgumentException("type must not be null");
+        }
+        return type.getMoodIndex();
+    }
+
+    private static int clamp(int value, int min, int max) {
+        if (value < min) {
+            return min;
+        }
+        return value > max ? max : value;
+    }
+
+    private void markDirty() {
+        this.dirty = true;
     }
 }

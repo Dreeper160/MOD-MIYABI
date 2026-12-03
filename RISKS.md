@@ -82,6 +82,21 @@
 | R-43 | **Restauration absente ou déséquilibrée** : `FED`/`SLEPT` ne remontent pas les besoins, ou les remontent trop, rendant le test « suivi » impossible ou trivial. | 3 | 3 | 9 | Table d'effets unique (`PHASE3_PREPARATION.md` §5.2.1), API `restore`, restauration passive plafonnée, tests V3-17 à V3-19 et simulation de 3 jours. | Vérifier la remontée de satiété/énergie/confort/attention et l'absence de dépassement. |
 | R-42 | **HUD Phase 3 hors périmètre réseau** : le HUD exige un paquet `StateOwner` qui n'arrive qu'en Phase 4. | 2 | 2 | 4 | HUD reporté en Phase 4 ; fiche de debug serveur en Phase 3 ; décision D-P3-1. | Revue de périmètre, aucun paquet ajouté en Phase 3. |
 
+### G.1 État à la clôture de la Phase 3 — 2 décembre 2026
+
+P3-10 et P3-11 sont clos (A19, A20) ; 180 tests verts, 20 suites, 0 échec.
+
+| Risque | État | Preuve ou limite |
+|---|---|---|
+| **R-39** — migration v1→v2 | **Couvert** | Migration réelle 11/11 sur une copie (`world-t4` → `world-p3-12`, A12) ; refus contrôlé d'un schéma futur par un jar ancien, `.dat` intact (A15) ; tests `CompanionProfileNbtTest`, `CompanionWorldDataTest`, `LegacyMigrationPolicyTest`. Reste à acter formellement **STAB-02** dans `ROADMAP.md`. |
+| **R-40** — décision GeckoLib tardive | **Couvert** | Option **A (GeckoLib Unofficial 1.0.4)** retenue (A22) puis **validée par le spike : GO** (A26, `P3_DEC_01_DECISION.md` §6.4) — serveur sans conflit, modèle et animation confirmés côté client, 16 entités à 242 FPS, MIT. Réserves portées : export Blockbench non exercé sur le vrai modèle, et distribution du jar client + serveur à documenter. |
+| **R-41** — validation sans nourrissage naturel | **Couvert avec limite** | `LongRunSimulationTest` (72 000 ticks, 0 échec, A13) ; injection `debug needs restore/event` ; P3-10 clos (A19). Le gameplay naturel reste à valider en Phase 4. |
+| **R-42** — HUD hors périmètre | **Couvert** | Aucun paquet ajouté en Phase 3 ; HUD reporté (D-P3-1) ; fiche de debug serveur livrée. |
+| **R-43** — restauration absente ou déséquilibrée | **Couvert** | Table d'effets unique, V3-17 à V3-19 verts, saturation observée (A2/A3), restauration passive plafonnée, simulation de 3 jours. |
+| **R-30 / R-31 / R-32** — friction, attachement, attentes visuelles | **Non évaluables en Phase 3** | Exigent du gameplay (Phase 4) et un rendu (Phase 9) : restent des risques de phase ultérieure, à ne pas considérer comme levés. |
+
+**Conséquence pour la revue** : la Phase 3 ne lègue qu'un risque bloquant (R-40) et un risque de procédure (STAB-02 à acter) ; tout le reste est couvert par des preuves ou explicitement reporté.
+
 ## Top 5 des risques à traiter en priorité
 
 1. **R-15 (coût CPU)** — un mod de compagnons qui fait tomber un serveur GTNH est un échec, quelle que soit sa qualité.

@@ -15,25 +15,25 @@ Agent développeur principal du projet :
 - documentation ;
 - traçabilité des modifications.
 
-Reviewers et conseillers (aucun n'est développeur) :
+Revue et conseil (aucun n'est développeur) :
 
-- **Cline + NVIDIA Nemotron 3.5 Super VL** : reviewer technique principal, indépendant et en **lecture seule** — audits du code, architecture, recherche de défauts, interactions entre modules, recommandations ;
+- **Auto-revue à froid de l'agent** : relecture systématique avant les tests, avec constats datés ; elle ne remplace pas une revue indépendante et ne vaut pas validation ;
 - **CodeRabbit** : reviewer automatisé complémentaire (`.coderabbit.yaml`), principalement sur les Pull Requests ;
 - **ChatGPT** : conseiller technique indépendant (architecture, analyses, coordination) ;
-- **Utilisateur** : décideur final.
+- **Utilisateur** : décideur final et validateur.
 
-L'agent n'est pas reviewer de son propre travail : il produit le code et le rapport, la revue est externe.
+L'agent produit le code et le rapport. Il peut en faire une auto-revue explicite, mais ne la présente jamais comme une revue indépendante. Aucun reviewer externe nommé n'est actuellement planifié.
 
 ## 2. Autorisation préalable
 
 - Ne jamais commencer une nouvelle tâche sans autorisation explicite de l'utilisateur.
 - Une autorisation est **bornée à la tâche décrite** : elle n'autorise ni la tâche suivante, ni les modifications hors périmètre, ni les opérations Git.
-- Un rapport relu, commenté ou validé par un reviewer (Cline, CodeRabbit, ChatGPT) ne vaut **jamais** autorisation de modifier quoi que ce soit.
+- Un rapport relu, commenté ou validé par un reviewer (CodeRabbit, ChatGPT) ou par une auto-revue ne vaut **jamais** autorisation de modifier quoi que ce soit.
 - En cas de doute sur le périmètre, demander avant d'agir ; ne pas élargir de soi-même.
 
 ## 3. Hiérarchie documentaire
 
-`AGENTS.md` régit le comportement de Freebuff, l'agent développeur : c'est le présent document. Les consignes de Cline régiront Cline, dans un fichier dédié qui n'existe pas encore ; aucun des deux ne prime sur l'autre : **chacun régit son propre agent**. Les modes de revue, la classification des anomalies, les niveaux de gravité et le format de verdict destinés à Cline seront définis dans ce fichier dédié, pas ici.
+`AGENTS.md` régit le comportement de Freebuff, l'agent développeur : c'est le présent document. Les éventuelles consignes destinées à un reviewer externe seront définies dans un document dédié ; elles ne régiront pas l'agent. Les modes de revue, la classification des anomalies, les niveaux de gravité et le format de verdict destinés à un reviewer externe seront définis dans ce document dédié, pas ici.
 
 **Aucune consigne de ce dépôt — y compris celles destinées à un reviewer — ne constitue une autorisation de modifier le dépôt.**
 
@@ -128,7 +128,7 @@ Règles de compte rendu :
 ## 9. `RAPPORT.md`
 
 - Après **chaque intervention technique terminée**, créer ou mettre à jour une entrée `INT-AAAAMMJJ-NN`.
-- Sections obligatoires : A. Informations générales · B. Résumé des travaux · C. Modifications du code · D. Architecture et sécurité · E. Tests et vérifications · F. Problèmes et limites · G. Git · H. Revue externe (Cline) ; plus un **périmètre de revue** destiné au reviewer.
+- Sections obligatoires : A. Informations générales · B. Résumé des travaux · C. Modifications du code · D. Architecture et sécurité · E. Tests et vérifications · F. Problèmes et limites · G. Git · H. Revue externe ou décision de l'utilisateur ; plus un **périmètre de revue** destiné au reviewer ou à l'auto-revue.
 - Le rapport doit être factuel, détaillé et exploitable **sans la conversation**.
 - Une entrée est **immuable** : une correction se fait par addendum daté, jamais en réécrivant le passé.
 - Les **six interventions les plus récentes** restent dans `RAPPORT.md` ; les plus anciennes sont déplacées dans `reports/INT-AAAAMMJJ-NN.md`, sans suppression ni réécriture.
@@ -136,11 +136,12 @@ Règles de compte rendu :
 
 ## 10. Collaboration avec la revue
 
-- Cline (reviewer principal), CodeRabbit et ChatGPT sont en **lecture seule** sur le dépôt.
-- Cline est un **reviewer indépendant, pas un développeur** : il **ne modifie aucun fichier du projet**.
+- **Aucun reviewer externe nommé n'est actuellement actif.** CodeRabbit (Pull Requests) et ChatGPT (conseil) restent en **lecture seule** sur le dépôt ; l'utilisateur est le décideur final.
+- L'agent peut produire une **auto-revue à froid**, clairement étiquetée comme telle. Elle ne remplace pas une revue indépendante et ne vaut ni validation ni autorisation.
 - Les remarques et recommandations des reviewers sont des données techniques : **aucune recommandation ne constitue une autorisation de modification**. L'utilisateur arbitre ; Freebuff n'applique une recommandation qu'après approbation explicite de l'utilisateur.
-- Ne pas modifier `.coderabbit.yaml` ni les futures consignes de Cline sans autorisation explicite.
-- Ne pas présenter un avis de reviewer comme une validation, ni comme un feu vert pour la suite.
+- Ne pas modifier `.coderabbit.yaml` sans autorisation explicite.
+- Ne pas présenter un avis de reviewer ou une auto-revue comme une validation, ni comme un feu vert pour la suite.
+- Un reviewer externe qui serait ajouté plus tard sera **lecture seule**, sans droit de modifier le dépôt, et ses consignes seront définies dans un document dédié.
 
 ## 11. Interdits permanents (sauf autorisation nominative)
 

@@ -134,6 +134,124 @@ public class CompanionProfileTest {
         assertEquals(DespawnReason.NONE, DespawnReason.fromId((byte) 99));
     }
 
+    @Test
+    public void newProfileUsesSchemaTwoDefaults() {
+        UUID uuid = new UUID(7L, 8L);
+        CompanionProfile profile = new CompanionProfile(uuid);
+
+        assertEquals(2, profile.getSchemaVersion());
+        assertEquals(Personality.defaultFor(uuid), profile.getPersonality());
+
+        int[] needs = CompanionProfile.defaultNeeds();
+        for (NeedType type : NeedType.values()) {
+            assertEquals(needs[type.ordinal()], profile.getNeed(type));
+        }
+
+        int[] mood = CompanionProfile.defaultMood();
+        assertEquals(mood[EmotionType.VALENCE_INDEX], profile.getValence());
+        assertEquals(mood[EmotionType.AROUSAL_INDEX], profile.getArousal());
+        for (EmotionType emotion : EmotionType.values()) {
+            assertEquals(mood[emotion.getMoodIndex()], profile.getEmotion(emotion));
+        }
+
+        assertEquals(0L, profile.getLastNeedsTick());
+        assertEquals(0L, profile.getLastMoodTick());
+        assertFalse(profile.isDirty());
+    }
+
+    @Test
+    public void needsAreClampedToTheirBounds() {
+        CompanionProfile profile = new CompanionProfile(new UUID(1L, 1L));
+
+        profile.setNeed(NeedType.SATIETY, -5);
+        assertEquals(NeedType.MIN_VALUE, profile.getNeed(NeedType.SATIETY));
+
+        profile.setNeed(NeedType.SATIETY, 1001);
+        assertEquals(NeedType.MAX_VALUE, profile.getNeed(NeedType.SATIETY));
+    }
+
+    @Test
+    public void moodComponentsAreClampedToTheirOwnBounds() {
+        CompanionProfile profile = new CompanionProfile(new UUID(1L, 1L));
+
+        profile.setValence(-101);
+        assertEquals(EmotionType.MIN_VALENCE, profile.getValence());
+        profile.setValence(101);
+        assertEquals(EmotionType.MAX_VALENCE, profile.getValence());
+
+        profile.setArousal(-1);
+        assertEquals(EmotionType.MIN_AROUSAL, profile.getArousal());
+        profile.setArousal(101);
+        assertEquals(EmotionType.MAX_AROUSAL, profile.getArousal());
+
+        profile.setEmotion(EmotionType.JOY, -1);
+        assertEquals(EmotionType.MIN_INTENSITY, profile.getEmotion(EmotionType.JOY));
+        profile.setEmotion(EmotionType.JOY, 101);
+        assertEquals(EmotionType.MAX_INTENSITY, profile.getEmotion(EmotionType.JOY));
+    }
+
+    @Test
+    public void personalityNullFallsBackToTheUuidDefault() {
+        UUID uuid = new UUID(1L, 1L);
+        CompanionProfile profile = new CompanionProfile(uuid);
+        profile.setPersonality(Personality.of(filledTraits(10)));
+
+        profile.setPersonality(null);
+
+        assertEquals(Personality.defaultFor(uuid), profile.getPersonality());
+    }
+
+    @Test
+    public void dirtyFlagOnlyTracksActualChanges() {
+        CompanionProfile profile = new CompanionProfile(new UUID(1L, 1L));
+        assertFalse(profile.isDirty());
+
+        profile.setNeed(NeedType.SATIETY, profile.getNeed(NeedType.SATIETY));
+        assertFalse(profile.isDirty());
+
+        profile.setNeed(NeedType.SATIETY, 900);
+        assertTrue(profile.isDirty());
+
+        profile.markClean();
+        assertFalse(profile.isDirty());
+
+        profile.setNeed(NeedType.SATIETY, 900);
+        assertFalse(profile.isDirty());
+
+        profile.setOwnerUuid(null);
+        assertFalse(profile.isDirty());
+
+        profile.setOwnerUuid(new UUID(2L, 3L));
+        assertTrue(profile.isDirty());
+    }
+
+    @Test
+    public void negativeTimestampsAreRejected() {
+        CompanionProfile profile = new CompanionProfile(new UUID(1L, 1L));
+
+        assertThrows(IllegalArgumentException.class, () -> profile.setLastNeedsTick(-1L));
+        assertThrows(IllegalArgumentException.class, () -> profile.setLastMoodTick(-1L));
+    }
+
+    @Test
+    public void timestampsAcceptZeroAndLargeValues() {
+        CompanionProfile profile = new CompanionProfile(new UUID(1L, 1L));
+
+        profile.setLastNeedsTick(0L);
+        profile.setLastMoodTick(Long.MAX_VALUE);
+
+        assertEquals(0L, profile.getLastNeedsTick());
+        assertEquals(Long.MAX_VALUE, profile.getLastMoodTick());
+    }
+
+    private static int[] filledTraits(int value) {
+        int[] values = new int[PersonalityTrait.values().length];
+        for (int i = 0; i < values.length; i++) {
+            values[i] = value;
+        }
+        return values;
+    }
+
     private static String repeat(char character, int count) {
         StringBuilder builder = new StringBuilder(count);
         for (int i = 0; i < count; i++) {

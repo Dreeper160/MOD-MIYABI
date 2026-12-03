@@ -1,7 +1,7 @@
 # RAPPORT — Miyabi Companions
 
-> Rapport d'intervention rédigé par l'agent développeur (Freebuff) à destination de la revue technique indépendante
-> (Cline, CodeRabbit). Ce fichier décrit ce qui a été fait, prouvé, non vérifié ou laissé en suspens.
+> Rapport d'intervention rédigé par l'agent développeur (Freebuff) à destination de la revue technique
+> (CodeRabbit, auto-revue, utilisateur). Ce fichier décrit ce qui a été fait, prouvé, non vérifié ou laissé en suspens.
 > Il ne constitue ni une validation, ni une autorisation de modifier le dépôt.
 
 ## Mode d'emploi
@@ -13,912 +13,1194 @@
 - Statuts utilisés : **[FAIT]** (vérifié, preuve citée), **[HYPOTHÈSE]**, **[PROPOSITION]**, **[DÉCISION]**, **[INCONNU]**.
 - Un rapport relu ne vaut pas autorisation : seule une décision explicite de l'utilisateur autorise la suite.
 - Sections obligatoires : **A** Informations générales · **B** Résumé des travaux · **C** Modifications du code ·
-  **D** Architecture et sécurité · **E** Tests et vérifications · **F** Problèmes et limites · **G** Git · **H** Revue externe (Cline),
+  **D** Architecture et sécurité · **E** Tests et vérifications · **F** Problèmes et limites · **G** Git · **H** Revue externe ou décision de l'utilisateur,
   précédées d'un **périmètre de revue**.
 
 ## Index des interventions
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
-| `INT-20261130-04` | 2026-11-30 | Relecture B1/B3, correction déconnexion et doublons, build et installation T4 ; archivage de `INT-20261129-18` | en attente |
-| `INT-20261130-03` | 2026-11-30 | Corrections B1 (position du compagnon) et B3 (configuration) ; tests ciblés ; archivage de `INT-20261129-17` | en attente |
-| `INT-20261130-02` | 2026-11-30 (phase C) | Passage en `STORE`, chunk claiming ServerUtilities activé, redémarrage `Done (9.389s)!`, profil `b01d3675` préparé (`NONE`, entité `47` au foyer) ; archivage de `INT-20261129-16` | en attente |
-| `INT-20261130-01` | 2026-11-30 (session ouverte le 29) | Campagne T4 sur serveur GTNH 2.9.2 Java 8 hors-ligne : T4-01 et T4-02 validés, T4-03 validé avec compte à rebours observé et chunk loader Railcraft ; archivage de `INT-20261129-15` | en attente |
-| `INT-20261129-20` | 2026-11-29 après l'autorisation EULA | Serveur GTNH 2.9.2 Java 8 lancé en mode hors-ligne pour T4 : EULA acceptée, `online-mode=false`, `ops.json` prérempli pour les deux pseudos, démarrage `Done (44.152s)!` ; archivage de `INT-20261129-14` | en attente |
-| `INT-20261129-19` | 2026-11-29 après le runbook T4 | Serveur GTNH 2.9.2 Java 8 préparé pour T4/T6 : pack officiel, jar, configuration `STAY`, `server.properties`, EULA laissée à `false` ; archivage de `INT-20261129-13` | en attente |
+| `INT-20261201-06` | 2026-12-01 | P3-10-07 : flottabilité, annulation de `DamageSource.drown`, outil de debug OP ; addendum A4 : P3-10-06, retrait de `CompanionTrace` ; 171 tests | en attente |
+| `INT-20261201-05` | 2026-12-01 | Revue à froid du Lot 3 avant tests en jeu et protocole P3-10 ; 167 tests, 9 constats P1/P2, aucun code modifié | décision utilisateur |
+| `INT-20261201-04` | 2026-12-01 | Lot 3 : pilote de simulation 20 ticks, fiche de debug, injection OP et notification chat ; 167 tests, jar bytecode 52 | en attente |
+| `INT-20261201-03` | 2026-12-01 | Revue à froid du Lot 2 : 146 tests rejoués, 8 points de vigilance, aucun défaut bloquant ; avis favorable au démarrage du Lot 3 sous conditions | en attente |
+| `INT-20261201-02` | 2026-12-01 | Lot 2 : `NeedsSystem`, `CompanionEventBus` et `EmotionSystem` purs, tests d'abord ; 24 nouveaux tests, 146 au total | en attente |
+| `INT-20261201-01` | 2026-12-01 | Revue du Lot 1 et migration réelle du `.dat` de `world-t4` ; 11 profils conservés, deux trous de strictness identifiés | en attente |
 
 ---
 
-# INT-20261130-04 — Relecture B1/B3, déconnexion et doublons, installation T4
+# INT-20261201-06 — P3-10-07 : flottabilité, annulation de `DamageSource.drown` et outil de debug
 
 ## Périmètre de revue
 
-- **[DÉCISION]** Demande utilisateur : relire B1/B3, notamment le chemin réel de déconnexion et les doublons ; corriger les problèmes trouvés, construire le jar, l'installer sur le serveur T4 et guider les retests GO_HOME / T4-09.
-- **[FAIT]** Code : `src/main/java/com/miyabi/companions/lifecycle/CompanionLifecycle.java`. Tests : `src/test/java/com/miyabi/companions/lifecycle/CompanionLifecycleStateTest.java`. B3 a été relu dans `Config.java` et `OwnerOfflinePolicyTest.java` sans modification supplémentaire. Documentation : `RAPPORT.md`, `CURRENT_STATE.md`, archivage de `INT-20261129-18`.
-- **[FAIT]** Jar construit dans `build/libs/`, puis remplacé dans `server-t4-t6/server/mods/`. L'ancien jar est sauvegardé dans `server-t4-t6/`, hors `mods/`. Aucun jar client installé, aucun serveur ni monde lancé, aucune configuration de test modifiée.
+- **[DÉCISION]** Demande utilisateur : corriger P3-10-07 (flottabilité serveur et/ou annulation de `DamageSource.drown` pour les compagnons), vérifier que le knockback ne les tue plus, et ajouter avec carte blanche un item de debug affichant au clic droit les informations utilisées par l'agent.
+- **[FAIT]** Périmètre livré : correction de la noyade, outil de debug OP, tests de compilation et test serveur synthétique sans joueur. Le clic droit de l'outil n'a pas été testé, faute de client connecté.
+- **[FAIT]** Hors périmètre : P3-10-06 (double `INTERACTED`), retrait de l'instrumentation `CompanionTrace`, version, dépendances, architecture réseau, commit/push/fetch/merge/rebase.
+- **[FAIT]** Revue demandée : vérifier que l'annulation ne couvre que `DamageSource.drown`, que la flottabilité reste serveur et bornée, que l'outil est en lecture seule et réservé aux OP, et que le harnais temporaire a bien disparu du jar final.
 
 ## A. Informations générales
 
-- **[FAIT]** Date : 2026-11-30 ; Windows 11 ; Java lanceur Temurin `1.8.0_512` ; daemon Gradle configuré Java 25 ; Gradle 9.7.1 (`java -version`, `./gradlew --version`).
-- **[FAIT]** Avant : branche `feat/phase1-entity-lang`, HEAD `76c9301`, arbre non propre ; notamment code et tests du cycle de vie non suivis, `Config.java`, `CURRENT_STATE.md` et `RAPPORT.md` déjà modifiés ; aucun changement indexé (`git status --short --branch`, `git diff --cached --stat`).
+- **[FAIT]** Date : 2026-12-01 (logs serveur jusqu'à 00:11 le 2026-12-02, heure locale) ; Windows ; cible Minecraft 1.7.10, Forge 10.13.4.1614, GTNH 2.9.2, Java 8.
+- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre ; aucun élément indexé.
+- **[FAIT]** Build final : `./gradlew spotlessApply --offline` puis `./gradlew build --offline` → `BUILD SUCCESSFUL` ; **167 tests, 17 suites, 0 échec, 0 erreur, 0 ignoré** (XML `build/test-results/test`, 167 `<testcase>`).
+- **[FAIT]** Jar final : `build/libs/miyabicompanions-1b07957-master+1b079575e0-dirty.jar`, **133 968 octets**, SHA-256 `ba7e3786d7f74e128efeb1b2650fc28d44a7e798282b2db52a31cc2e5e6f2bce`, bytecode `major version: 52` (vérifié sur `ItemMiyabiDebugger`).
+- **[FAIT]** Serveur final : `server-t4-t6/server`, monde `world-p3-10`, port 25565, PID **8940**, `Done (16.515s)!` à 00:10:56 ; l'item `miyabicompanions:debugger` est enregistré (`Fixed item id mismatch miyabicompanions:debugger: 10566 (init) -> 11440 (map)` dans `logs/fml-server-latest.log`).
+- **[FAIT]** Aucun client n'a été connecté ; le test du clic droit de l'outil est **NON EXÉCUTÉ**.
 
 ## B. Résumé des travaux
 
-- **[FAIT]** Lecture des sources locales Minecraft/Forge : `NetHandlerPlayServer.onDisconnect` appelle `ServerConfigurationManager.playerLoggedOut`, lequel émet `FMLCommonHandler.firePlayerLoggedOut` avant le retrait du joueur ; le handler Miyabi enregistré sur le bus FML appelle `onOwnerLoggedOut` avec `player.getUniqueID()`. Cette lecture ne prouve pas un événement réellement observé pendant cette intervention.
-- **[FAIT]** Risque découvert : sans revendication, l'ancienne déconnexion prenait la première entité chargée, possiblement un doublon non choisi par le tick. À l'échéance, `findLoadedEntity` pouvait désigner un doublon au lieu de l'entité revendiquée ; `storeAtHome` ne retirait que l'entité désignée et ne libérait la revendication que si elle correspondait.
-- **[FAIT]** B3 : la normalisation et la réécriture Forge sont vérifiées par le test de fichier temporaire déjà présent ; aucun nouveau défaut n'a été identifié dans ce chemin. Le test en serveur reste à faire.
+- **[FAIT]** P3-10-07 : ajout d'une flottabilité serveur bornée avant `super.onLivingUpdate()`, puis annulation ciblée de `DamageSource.drown` dans `EntityCompanion.attackEntityFrom`.
+- **[FAIT]** Instrumentation : ajout de `CompanionTrace.drownCancelled(...)`, qui journalise `[TRACE-P310] DROWN CANCELLED` sans modifier l'état.
+- **[FAIT]** Outil de debug : nouvel item `ItemMiyabiDebugger`, enregistré dans `CommonProxy`, sans recette, dans l'onglet créatif `tabMisc`, réservé aux OP de niveau 2 ; clic droit sur une entité vivante → lignes de chat et journal `[DEBUG-ITEM]`.
+- **[FAIT]** Test serveur synthétique : un jar temporaire (commande `debug testdrown`, trace `AQUA`) a été construit, installé et exécuté au spawn du monde, puis **retiré** ; le jar final ne contient ni cette commande ni la trace `AQUA`.
+- **[FAIT]** Résultat du test : knockback appliqué (`afterMotion=(-0.400,0.400,0.000)`), puis `[TRACE-P310] DROWN CANCELLED amount=2.00 tick=47 ... health=20.00` ; aucun `DAMAGE type=drown` ; l'entité de test a ensuite quitté la poche d'eau d'un bloc et subi `DAMAGE #1 type=fall amount=36.00`.
+- **[FAIT]** P3-10-06 n'a **pas** été corrigé : le double `INTERACTED` par main/offhand reste ouvert.
 
 ## C. Modifications du code
 
-- **[FAIT]** À la déconnexion, sélection prioritaire de la revendication valide ; en son absence, sélection selon l'ordre des dimensions chargées et le plus petit `entityId` de la dimension, en excluant les entités marquées en déchargement. La position de cette entité sert à la décision `GO_HOME`.
-- **[FAIT]** Le rangement immédiat ou différé passe à `OWNER_OFFLINE`, remet la position au foyer, libère la revendication et marque mortes les projections chargées du profil. La méthode n'efface pas les entités non chargées ; la garde existante les retire si elles réapparaissent pendant que le profil est `OWNER_OFFLINE`.
-- **[FAIT]** Un profil déjà `OWNER_OFFLINE` n'est pas réévalué à une nouvelle déconnexion. Les tests couvrent revendication officielle et doublon, rangement différé, absence de revendication, annulation à la connexion, rangement immédiat, revendication périmée et `STAY`. Les doubles Minecraft sont alloués par réflexion avec `sun.misc.Unsafe` uniquement dans les tests, sans constructeur ni serveur réel.
+- **[FAIT]** `src/main/java/com/miyabi/companions/entity/EntityCompanion.java` :
+  - constantes `WATER_BUOYANCY = 0.04D` et `WATER_MAX_UPWARD_MOTION = 0.08D` ;
+  - dans `onLivingUpdate()`, avant `super`, ajout de `motionY` si le compagnon est dans l'eau et sous le plafond ;
+  - dans `attackEntityFrom(DamageSource, float)`, `if (source == DamageSource.drown) { CompanionTrace.drownCancelled(this, amount); return false; }` ; les autres sources passent à `super` ;
+  - aucune autre source de dégâts n'est annulée.
+- **[FAIT]** `src/main/java/com/miyabi/companions/debug/CompanionTrace.java` : ajout de `drownCancelled`, journalisant l'entité, le montant, le tick, la position, la santé et l'air.
+- **[FAIT]** `src/main/java/com/miyabi/companions/item/ItemMiyabiDebugger.java` (nouveau) : `itemInteractionForEntity` côté serveur, contrôle OP 2, `buildLines` en lecture seule (classe, UUID, nom, profil/propriétaire/revendication/variante/pose, santé, air, eau, position, motion, collisions, bloc des yeux/pieds, bounding box), retour `true` pour consommer le clic.
+- **[FAIT]** `src/main/java/com/miyabi/companions/CommonProxy.java` : `public static final Item DEBUGGER = new ItemMiyabiDebugger();` et `GameRegistry.registerItem(DEBUGGER, ItemMiyabiDebugger.NAME);`.
+- **[FAIT]** `src/main/resources/assets/miyabicompanions/lang/en_US.lang` et `fr_FR.lang` : clé `item.miyabi_debugger.name` (`Miyabi Debugger` / `Débogueur Miyabi`).
+- **[FAIT]** `src/main/resources/assets/miyabicompanions/textures/items/debugger.png` : texture 16×16 (131 octets), générée par `build/tmp/make_debugger_texture.py`.
+- **[FAIT]** `src/main/java/com/miyabi/companions/command/CommandMiyabi.java` : commande temporaire `debug testdrown` et trace `AQUA` ajoutées pour le test, puis **supprimées** ; le jar final ne les contient plus (SHA identique au premier jar corrigé avant le harnais).
+- **[FAIT]** Aucun fichier de version, de dépendance, de configuration Gradle ou de ressource réseau modifié.
 
 ## D. Architecture et sécurité
 
-- **[FAIT]** Les changements de logique sont côté serveur. Aucune dépendance, API client, communication sortante ou persistance d'échéance ajoutée.
-- **[FAIT]** La classe `CompanionLifecycle` du jar a l'en-tête `ca fe ba be 00 00 00 34` : bytecode major 52, vérifié par `unzip -p ... | od -An -tx1 -N8`. Ceci ne prouve pas le chargement de toutes les classes en Java 8.
-- **[INCONNU]** Impact réel des parcours des entités au rangement et répercussions avec d'autres mods non mesurés. Les classes Minecraft de test contournent leurs constructeurs et ne reproduisent pas les événements du monde.
+- **[FAIT]** La correction est **serveur** : `onLivingUpdate` et `attackEntityFrom` sont dans `EntityCompanion`, code commun sans import client ; la flottabilité est conditionnée par `!worldObj.isRemote`.
+- **[FAIT]** L'annulation est limitée à la **référence** `DamageSource.drown` ; une noyade provoquée par un autre type ou un autre mod n'est pas concernée par ce test.
+- **[FAIT]** L'outil de debug est traité côté serveur (`worldObj.isRemote` interdit) ; le client ne fait qu'envoyer le clic. Il vérifie `canCommandSenderUseCommand(2, "miyabi")` et ne fait aucune écriture de monde, de profil ou de revendication.
+- **[FAIT]** Aucun réseau sortant, aucune dépendance nouvelle, aucun changement de version, aucune classe client référencée.
+- **[FAIT]** L'outil est dans l'onglet créatif et sans recette ; il reste un outil de diagnostic, pas une mécanique de jeu.
 
 ## E. Tests et vérifications
 
-- **[FAIT]** Première commande `./gradlew spotlessApply test --tests com.miyabi.companions.lifecycle.CompanionLifecycleStateTest --tests com.miyabi.companions.lifecycle.OwnerOfflinePolicyTest --tests com.miyabi.companions.lifecycle.CompanionRuntimeRegistryTest build -x test --offline` : échec de compilation du test, affectation directe interdite au champ `final` `World.provider`. Le test est corrigé par réflexion ; aucune réussite de test n'est attribuée à cette commande.
-- **[FAIT]** Commande finale après les dernières modifications de code et tests : `./gradlew spotlessJavaApply test --tests com.miyabi.companions.lifecycle.CompanionLifecycleStateTest --tests com.miyabi.companions.lifecycle.OwnerOfflinePolicyTest --tests com.miyabi.companions.lifecycle.CompanionRuntimeRegistryTest build --offline` ; `BUILD SUCCESSFUL`, 26 tests ciblés (10 + 7 + 9), zéro échec ou test sauté, `spotlessCheck` et Checkstyle exécutés. Le filtre limite les tests ; ce n'est pas une campagne complète.
-- **[FAIT]** Jar compilé et installé : `miyabicompanions-76c9301-feat-phase1-entity-lang+76c93014d2-dirty.jar`, 70 092 octets, SHA-256 `d9594cb0cdd2d1ebdc1d522a47f109f92b683b0924678fe40fd2ec78897f76ab` aux deux emplacements (`sha256sum`, `cmp`). Ancien jar sauvegardé : `server-t4-t6/miyabicompanions-before-INT-20261130-04.jar`, 69 106 octets, SHA-256 `826b8a549f727c4bc01c008cd8de2bf6e055c426561f24fda535d50b8282b4ff`.
-- **[FAIT]** `netstat -ano -p tcp` ne montre aucun listener sur 25565 avant copie ; ce contrôle ne détecte pas nécessairement un serveur arrêté ou actif sur un autre port. Aucun serveur démarré, aucun événement Forge réel, aucune connexion, aucun retest T4 effectués ici.
-
-## F. Problèmes et limites
-
-- **[FAIT]** La configuration T4 reste `STAY`, délai 200. T4-09 nécessite `BOGUS` et un démarrage ; l'écriture attendue est `GO_HOME`. Le retest GO_HOME nécessite une entité chargée à plus de quatre blocs et un chunk maintenu chargé.
-- **[FAIT]** Le jar client n'a pas été installé ; même nom ne signifie pas même contenu. L'utilisateur doit utiliser le jar construit correspondant côté client pour les retests.
-- **[INCONNU]** Source du ticket Forge `Teleport` B2 et comportement B5 à `stop` ; T4-08 conserve sa limite de délai non persisté. Aucun de ces sujets n'a été modifié.
-- **[INCONNU]** État réel du monde, résidus de doublons déchargés et absence globale de régressions. Les doubles n'établissent pas le comportement réel Forge ni la compatibilité avec le modpack.
-
-## G. Git
-
-- **[FAIT]** Après : branche `feat/phase1-entity-lang`, HEAD `76c9301`, arbre toujours non propre ; les travaux préexistants sont conservés. Fichiers de l'intervention : `CompanionLifecycle.java`, `CompanionLifecycleStateTest.java`, `RAPPORT.md`, `CURRENT_STATE.md`, archive `reports/INT-20261129-18.md` ; jar et sauvegarde dans `server-t4-t6/` ignoré.
-- **[FAIT]** Aucun staging, commit, push, fetch, merge, rebase ni changement de branche ; aucun changement indexé. Synchronisation distante **[INCONNU]** sans fetch.
-
-## H. Revue externe (Cline)
-
-- **[INCONNU]** Revue indépendante en attente : vérifier l'ordre des événements et des dimensions, la sélection en présence de revendications/doublons et entités en déchargement, le rangement immédiat/différé et les doubles non chargés, la faisabilité des tests avec `Unsafe`, ainsi que B3 et les retests réels T4.
-
-## Addendum A1 — 2026-11-30 — T4-09 et préparation GO_HOME
-
-- **[DÉCISION]** Après l'intervention ci-dessus, l'utilisateur confirme la copie du jar client et autorise l'écriture temporaire de `BOGUS` et le démarrage du serveur T4 pour T4-09 puis la préparation de GO_HOME.
-- **[FAIT]** Avant lancement, la configuration serveur contenait `STAY`, délai 200, et `sha256sum server-t4-t6/server/mods/*miyabicompanions*.jar` donnait `d9594cb0cdd2d1ebdc1d522a47f109f92b683b0924678fe40fd2ec78897f76ab` ; aucun listener 25565 vu par `netstat -ano -p tcp`. Branche `feat/phase1-entity-lang`, HEAD `76c9301`, arbre déjà non propre.
-- **[FAIT]** Configuration changée en `BOGUS`, puis serveur GTNH lancé dans `server-t4-t6/server` avec `java -Xms6G -Xmx6G -XX:+UseStringDeduplication -XX:+UseCompressedOops -XX:+UseCodeCacheFlushing -Dfml.readTimeout=180 -Duser.language=en -jar forge-1.7.10-10.13.4.1614-1.7.10-universal.jar nogui` ; journal : Java Temurin `1.8.0_512`, Forge `10.13.4.1614`, 296 mods chargés, `Done (7.574s)!` à 18:14:40. Le listener observé est `0.0.0.0:25565`, PID Java 8120 ; serveur en `online-mode=false`, non sécurisé hors réseau de confiance.
-- **[FAIT]** `grep -E 'ownerOfflinePolicy|ownerOfflineGoHomeDelayTicks' server-t4-t6/server/config/miyabicompanions.cfg` : `S:ownerOfflinePolicy=GO_HOME` et délai 200 après le preInit Miyabi. `miyabi debug stats` depuis la console à 18:16:55 : cycle actif, données écrivables oui, 6 profils, 2 revendications, 0 propriétaire en ligne, 0 rangement en attente ; T4-09 validé pour ces critères. Aucun dossier `server/crash-reports` présent au contrôle ; le journal comprend des erreurs de mods tiers pendant le chargement, sans preuve ici d'un lien Miyabi.
-- **[FAIT]** `miyabi debug lifecycle b01d3675-9e2c-4467-9446-28af70f16017` à 18:17:11 : `NONE`, foyer dim 0 `(550,168,-343)`, position `(550,161,-343)`, entité 47 revendiquée, chunk chargé, propriétaire hors ligne, aucune échéance. La distance enregistrée est de 7 blocs ; aucune déconnexion GO_HOME ni observation de compte à rebours n'a encore eu lieu dans cette reprise.
-- **[FAIT]** Aucun code ni dépendance modifié pendant cet addendum ; seuls `server/config/miyabicompanions.cfg` (puis réécriture Forge) et les données/logs produits par l'exécution du serveur sont concernés, ainsi que ce rapport. Aucun commit, staging, fetch ou changement de branche ; état distant **[INCONNU]**. Serveur laissé en fonctionnement pour la suite de T4.
-- **[INCONNU]** T4-03 sur le nouveau jar et absence de doublons réels restent à vérifier après connexion puis déconnexion. Les échéances ne sont pas persistées ; B2 et B5 restent ouverts.
-
-## Addendum A2 — 2026-11-30 — Vérification du jar client en lecture seule
-
-- **[DÉCISION]** L'utilisateur demande si le jar utilisé jusque-là suffit et propose de vérifier son instance Prism.
-- **[FAIT]** `sha256sum` sur les fichiers Miyabi du dossier `C:/Users/Ulrich/AppData/Roaming/PrismLauncher/instances/GT New Horizons 2.9.2/.minecraft/mods` et de `server-t4-t6/server/mods` : un jar trouvé dans chaque dossier, de même nom `miyabicompanions-76c9301-feat-phase1-entity-lang+76c93014d2-dirty.jar` ; empreinte client `826b8a549f727c4bc01c008cd8de2bf6e055c426561f24fda535d50b8282b4ff` et serveur `d9594cb0cdd2d1ebdc1d522a47f109f92b683b0924678fe40fd2ec78897f76ab`. Le jar client trouvé correspond à l'empreinte de l'ancien jar indiquée en E ; son nom identique ne garantit pas le même contenu.
-- **[FAIT]** `sha256sum` sur `build/libs/miyabicompanions*.jar` : le jar sans suffixe `-dev` ni `-sources` de même nom que ci-dessus a l'empreinte `d9594cb0cdd2d1ebdc1d522a47f109f92b683b0924678fe40fd2ec78897f76ab`, identique au serveur. Aucun fichier de l'instance client n'a été modifié ; aucun nouveau test en jeu n'a été effectué.
-- **[FAIT]** `process_list` et `process_read` : le processus serveur PTY `d42bc623-e9c1-4b95-9d42-629f63ee3cf7` n'est pas terminé, sans nouvelle sortie depuis le curseur 351093. Cela ne vérifie pas l'état du joueur ni le fonctionnement en jeu.
-- **[FAIT]** Branche `feat/phase1-entity-lang`, arbre déjà non propre avant cet addendum ; `git diff --cached --stat` vide. Seul `RAPPORT.md` est modifié pour consigner cette vérification ; aucune opération Git modifiante. État distant **[INCONNU]**.
-- **[INCONNU]** Copie du nouveau jar et redémarrage du client non constatés ; T4-03 et l'unicité réelle restent à vérifier après préparation du client.
-
-## Addendum A3 — 2026-11-30 — Préconditions du retest GO_HOME
-
-- **[DÉCISION]** L'utilisateur indique être connecté ; préparation du retest T4-03 déjà autorisé, sans demander sa déconnexion avant vérification des préconditions.
-- **[FAIT]** Dans l'instance Prism `GT New Horizons 2.9.2`, `sha256sum` sur le jar Miyabi trouvé dans `.minecraft/mods` indique `d9594cb0cdd2d1ebdc1d522a47f109f92b683b0924678fe40fd2ec78897f76ab`, empreinte identique au jar serveur et au build indiqués en E. Aucun fichier client modifié par l'agent ; cela ne prouve pas à lui seul quel fichier a été chargé au lancement du client.
-- **[FAIT]** Console serveur : `Dreeper160 joined the game` à 18:38:56. Fichier de configuration serveur : `S:ownerOfflinePolicy=GO_HOME`, `I:ownerOfflineGoHomeDelayTicks=200`. `miyabi debug lifecycle b01d3675-9e2c-4467-9446-28af70f16017` à 18:39:54–56 : propriétaire en ligne, état `NONE`, foyer dim 0 `(550,168,-343)`, dernière position `(550,161,-343)`, entité vivante et revendiquée 47, chunk `(34,-22)` chargé, aucun rangement en attente. Distance entre les positions affichées : 7 blocs.
-- **[FAIT]** `dump_chunkloaders 0` à 18:40:44 : ticket `Teleport` `[33,-21] (size: 9)`, déjà identifié comme recouvrant le chunk `(34,-22)` à l'addendum de l'intervention `INT-20261130-02` ; le ticket de taille 1 ServerUtilities observé historiquement ne figure pas dans cette sortie. La source et la persistance du ticket `Teleport` sont **[INCONNU]** ; le maintien effectif du chunk après déconnexion n'est pas encore établi. La console signale à 18:40:45 un retard de 43 410 ms ; la durée murale des 200 ticks peut donc différer des 10 secondes théoriques à 20 TPS.
-- **[FAIT]** `miyabi debug stats` à 18:40:54 : cycle actif, données écrivables, un propriétaire en ligne, zéro rangement en attente. Aucun code ou fichier de configuration modifié durant cette vérification ; seul `RAPPORT.md` est mis à jour. La branche est `feat/phase1-entity-lang`, l'arbre était déjà non propre avant l'addendum ; aucune opération Git modifiante, état distant **[INCONNU]**.
-- **[INCONNU]** Déconnexion réelle et observations post-déconnexion non effectuées ; les échéances intermédiaires ne peuvent être considérées comme observées sans relevé effectif. Revue externe indépendante toujours en attente.
-
-## Addendum A4 — 2026-11-30 — Retest T4-03 `GO_HOME` sur le nouveau jar
-
-- **[DÉCISION]** L'utilisateur confirme sa déconnexion ; relevé des états par la console serveur, sans action en jeu de l'agent.
-- **[FAIT]** Journal serveur : `Dreeper160 lost connection: … Disconnected` puis `Dreeper160 left the game` à 18:42:23.
-- **[FAIT]** `miyabi debug lifecycle b01d3675-9e2c-4467-9446-28af70f16017` à 18:42:30 : état `NONE`, propriétaire hors ligne, entité 47 vivante et revendiquée, chunk `(34,-22)` chargé, dernière position `(550,161,-343)`, foyer `(550,168,-343)`, `rangement GO_HOME : dans 54 tick(s)`. Le compte à rebours est donc bien déclenché à la déconnexion et déjà entamé au premier relevé.
-- **[FAIT]** Même commande à 18:42:54 : état `OWNER_OFFLINE`, dernière position `(550,168,-343)` égale au foyer, `revendication: aucune`, `entité vivante : aucune`, `rangement GO_HOME : aucun`, chunk toujours chargé. Le rangement différé s'est donc exécuté ; aucune entité n'est restée dans le chunk chargé. L'intervalle entre la déconnexion (18:42:23) et la fin du délai est d'environ 24 s, cohérent avec un serveur en retard (`Running 43410ms behind` à 18:40:45) : 200 ticks ne valent pas 10 s réelles à TPS dégradé.
-- **[FAIT]** `miyabi debug stats` à 18:43:02 : profils 6, revendications 0, file 0, propriétaires en ligne 0, rangements en attente 0, états `NONE=0 | UNLOAD=0 | OWNER_OFFLINE=3 | DEATH=3 | ADMIN=0`. À 18:40:54, avant la déconnexion, les mêmes statistiques donnaient `NONE=2 | UNLOAD=1 | OWNER_OFFLINE=0`. Deux profils d'autres propriétaires sont donc passés à `OWNER_OFFLINE` pendant la session ; la cause exacte est **[INCONNU]** (déchargement de chunk ou balayage périodique non instrumenté) et ce point mérite une revue indépendante.
-- **[FAIT]** `dump_chunkloaders 0` à 18:43:16 : seul le ticket `Teleport` `[33,-21] (size: 9)` est listé ; le ticket ServerUtilities `[34,-22] (size: 1)` observé lors de l'intervention `INT-20261130-02` n'apparaît pas. Le chunk du foyer reste néanmoins chargé (champ `chunk lastKnown : chargé` du relevé de 18:42:54), ce qui établit que l'absence d'entité n'est pas due à un déchargement.
-- **[FAIT]** `grep -nE 'miyabi|Miyabi|Exception|ERROR' latest.log` : aucune exception ni erreur ; seules les sorties INFO des commandes Miyabi ressortent. Ceci ne couvre pas les erreurs des autres mods au chargement, déjà signalées.
-- **[FAIT]** Aucun code ni configuration modifié pendant ce relevé ; seul `RAPPORT.md` est mis à jour. Branche `feat/phase1-entity-lang`, arbre déjà non propre ; aucune opération Git ; état distant **[INCONNU]**.
-- **[INCONNU]** Unicité après reconnexion non vérifiée à ce stade : elle exige un retour en jeu et `miyabi debug nearby`/`scan` côté joueur. T4-09 avait été validé à l'addendum A1 ; T4-03 est validé ici pour les états observés sur le nouveau jar.
-
-## Addendum A5 — 2026-11-30 — Reconnexion après GO_HOME et correction de A4
-
-- **[FAIT]** Correction de l'addendum A4 : `miyabi debug owner Dreeper160` à 18:47:38 liste les **six** profils du monde comme appartenant tous à `b7944779-8098-3f12-b544-82a1b32a256c`. L'affirmation « deux profils d'autres propriétaires » était donc erronée ; il s'agissait de deux autres profils du même joueur. Le passage de `OWNER_OFFLINE=3` à `OWNER_OFFLINE=0` après reconnexion est cohérent avec une restauration des profils du propriétaire, mais le mécanisme exact reste **[INCONNU]** faute d'instrumentation.
-- **[FAIT]** Journal serveur : `Dreeper160 joined the game` à 18:45:43, position de connexion `(5550.5, 79.0, 100.5)`, soit à plusieurs milliers de blocs du foyer `(550, 168, -343)`. Les commandes `miyabi debug nearby` et `scan` exécutées à cette position portent sur un rayon autour du joueur et ne peuvent donc pas voir le compagnon du foyer ; leur sortie exacte n'a pas été transmise et n'est pas visible dans le journal serveur.
-- **[FAIT]** `miyabi debug lifecycle b01d3675-9e2c-4467-9446-28af70f16017` à 18:47:21 : état `NONE`, propriétaire en ligne, `revendication: entité 56206, dim 0`, `entité vivante : entité 56206 dim 0`, dernière position `(550, 161, -343)`, chunk chargé, aucun rangement. L'entité 47 supprimée par `GO_HOME` n'existe plus ; une entité unique a été recréée depuis le profil à la reconnexion.
-- **[FAIT]** `miyabi debug stats` à 18:47:22 : profils 6, revendications 2, file 0, propriétaires en ligne 1, rangements en attente 0, états `NONE=2 | UNLOAD=1 | OWNER_OFFLINE=0 | DEATH=3 | ADMIN=0`. `miyabi debug owner Dreeper160` à 18:47:38 : une revendication par profil vivant (`56205` pour `0d626e40…` en `(251, 114, -344)`, `56206` pour `b01d3675…` en `(550, 161, -343)`), les quatre autres profils sans revendication.
-- **[INCONNU]** Unicité absolue non établie : une entité en double non revendiquée ne serait pas visible dans `debug lifecycle` ni dans `debug owner`. La vérification exige `miyabi debug nearby`/`scan` à proximité du compagnon, donc près de `(550, 168, -343)`. Aucun test de déplacement ni de changement de dimension effectué ici.
-- **[FAIT]** Aucun code ni configuration modifié ; seul `RAPPORT.md` est mis à jour. Branche `feat/phase1-entity-lang`, arbre déjà non propre ; aucune opération Git ; état distant **[INCONNU]**.
-
-## Addendum A6 — 2026-11-30 — Clôture du retest : unicité observée
-
-- **[FAIT]** Journal serveur à 18:50:36 : `[Dreeper160: Teleported Dreeper160 to 550.5,168.5,-342.5]`, à côté du foyer du compagnon.
-- **[FAIT] (rapport utilisateur, non recoupé par un journal)** `miyabi debug nearby 32` exécuté à cette position répond **1 compagnon**. La sortie des commandes de joueur n'est pas écrite dans `latest.log` (`grep` sur `issued server command` et `miyabi` ne montre que les commandes console) ; cette observation n'a donc pas pu être vérifiée indépendamment par l'agent et repose sur le compte rendu de l'utilisateur.
-- **[FAIT]** `miyabi debug lifecycle b01d3675…` à 18:52:03 après l'arrivée du joueur : état `NONE`, `revendication: entité 56206`, `entité vivante : entité 56206`, inchangé depuis 18:47:21 — aucun respawn supplémentaire déclenché par le chargement du chunk autour du joueur. `miyabi debug stats` à 18:52:04 : revendications 2, rangements en attente 0, états `NONE=2 | UNLOAD=1 | OWNER_OFFLINE=0 | DEATH=3`.
-- **[FAIT]** Bilan des retests sur le jar `d9594cb…` : T4-09 validé (addendum A1), T4-03 validé (addendum A4), unicité au foyer observée après reconnexion (présent addendum). Le jar client de l'instance Prism porte la même empreinte que le jar serveur (addendum A3).
-- **[INCONNU]** T4-08 (échéances non persistées) reste non concluant par conception ; B2 (ticket `Teleport` de taille 9, source inconnue) et B5 (comportement à `stop`) restent ouverts ; aucun test à deux joueurs simultanés, aucun changement de dimension, aucun crash provoqué, aucune mesure de performance.
-- **[FAIT]** Seul `RAPPORT.md` est modifié ; aucun code, aucune configuration, aucun fichier client. Branche `feat/phase1-entity-lang`, arbre déjà non propre ; aucune opération Git ; état distant **[INCONNU]**. Serveur toujours en fonctionnement, à arrêter sur décision de l'utilisateur.
-
-## Addendum A7 — 2026-11-30 — T5-02, T5-07 et faisabilité de T6-01
-
-- **[DÉCISION]** L'utilisateur demande d'exécuter T5-02 et T5-07 depuis la console, de consigner les résultats, puis de vérifier si le monde `test phase 2` contient encore des entités Phase 1 non migrées.
-- **[FAIT]** T5-02 : `miyabi debug owner Dreeper160` à 18:47:38 liste 6 profils avec leurs résumés ; `miyabi debug owner JoueurInconnu` à 18:56:52 répond `That player cannot be found` (message vanilla), sans crash.
-- **[FAIT]** T5-07, cinq commandes à 18:56:52 : `debug profile 00000000-…` → `profil inconnu 00000000-0000-0000-0000-000000000000` ; `debug profile pas-un-uuid` → erreur d'usage ; `debug lifecycle 00000000-…` → `profil inconnu` ; `debug despawn 00000000-…` → `profil inconnu` ; `debug profile` sans argument → erreur d'usage. Aucune création de profil : `miyabi debug stats` à 18:57:29 affiche toujours `profils 6 | legacy 0 | revendications 2`. `grep` sur `latest.log` depuis 18:56 : aucune exception ; aucun dossier `crash-reports`. T5-02 et T5-07 sont **OK** pour ces critères.
-- **[FAIT]** Analyse hors jeu, en lecture seule, des deux mondes avec un script Python temporaire hors dépôt (`%TEMP%/miyabi_scan_phase1.py`, parseur NBT minimal) : `test phase 2` → 3 741 chunks, 199 entités, **1** entité `miyabicompanions.MiyabiCompanion` en `(-40.1, 4.0, -72.4)`, UUID `0d0e567e-020d-4a59-9092-0168cf246009` ; `.dat` = 1 profil, celui de cet UUID, `drapeaux 0`. `test phase 2(2)` → 3 303 chunks, 227 entités, **2** entités en `(2009.5, 4.0, 2008.5)` et `(2007.5, 4.0, 2006.5)`, UUID `33f5d4e1-…` et `a6e4433e-…` ; `.dat` = 3 profils (dont `38a22870-…`, état 4 = `ADMIN`), `drapeaux 0` partout.
-- **[FAIT]** Conclusion : chaque entité Miyabi sauvegardée possède un profil existant, et aucun profil ne porte le drapeau `LEGACY_ADOPTED` (`0x1`) exigé par T6-01. **Aucun candidat de migration** dans ces deux mondes ; T6-01 n'est pas réalisable tel quel.
-- **[FAIT]** Deux défauts du script ont été corrigés avant de conclure : l'offset de région se lit sur 3 octets et non 4 (0 chunk lu au premier essai), et la liste `profiles` est sous la clé `data` écrite par `MapStorage`. Le premier résultat « 0 entité » a donc été écarté et non publié comme constat.
-- **[INCONNU]** Le scan ne voit que les chunks sauvegardés sur disque ; une entité d'un chunk jamais sauvegardé ne serait pas détectée. Aucun fichier de monde n'a été modifié : lecture seule, hors du dépôt.
-- **[PROPOSITION]** Pour rendre T6-01 possible : créer un monde Phase 1 avec `build/libs/miyabicompanions-f78ad5d.jar` (protocole §4.2), y invoquer un compagnon, sauvegarder, copier le monde, puis restaurer le jar courant. Cela remplace temporairement le jar dans `mods/` de l'instance Prism et exige une décision explicite de l'utilisateur.
-- **[FAIT]** Aucun code ni configuration modifiés ; seuls `RAPPORT.md` et `CURRENT_STATE.md` sont mis à jour. Branche `feat/phase1-entity-lang`, arbre déjà non propre ; aucune opération Git ; état distant **[INCONNU]**.
-
-## Addendum A8 — 2026-11-30 — T3-05 mort du compagnon (serveur T4)
-
-- **[DÉCISION]** L'utilisateur autorise la séquence T5-05, T3-05, T3-07, T6-04 sur le serveur T4 avec vérifications console, puis signale la mort du compagnon en jeu.
-- **[FAIT]** Journal serveur : `Set own game mode to Survival Mode` à 19:12:28, puis à 19:12:39 le WARN `[miyabicompanions]: Miyabi Companions : entité 56206 retirée : profil dans l'état DEATH ; aucune projection vivante attendue`.
-- **[FAIT]** `miyabi debug lifecycle b01d3675-9e2c-4467-9446-28af70f16017` à 19:13:24 : état `DEATH`, `revendication: aucune`, `entité vivante : aucune`, `chunk lastKnown : chargé`, `rangement GO_HOME : aucun`, dernière position `(549, 161, -343)`, foyer inchangé `(550, 168, -343)`.
-- **[FAIT]** `miyabi debug stats` à 19:13:24 : `profils 6 | legacy 0 | revendications 1`, états `NONE=1 | UNLOAD=1 | OWNER_OFFLINE=0 | DEATH=4 | ADMIN=0`. La revendication est passée de 2 à 1 et `DEATH` de 3 à 4 : le profil a bien basculé, sans doublon ni entité résiduelle.
-- **[FAIT]** Environ 45 s après la mort, avec le chunk du foyer toujours chargé, aucune réapparition n'est observée (`entité vivante : aucune`).
-- **[INCONNU]** La persistance de `DEATH` après redémarrage du serveur, exigée par T3-05, n'a pas encore été vérifiée : elle le sera au prochain arrêt/relance.
-- **[FAIT]** T5-05 (`debug scan`) reste **non vérifié** : sa sortie s'affiche uniquement dans le chat du joueur, elle n'est pas écrite dans `latest.log` et n'a pas été transmise. Aucune réussite ne lui est attribuée.
-- **[FAIT]** Aucun code ni configuration modifiés ; serveur toujours en fonctionnement avec `S:ownerOfflinePolicy=GO_HOME`. Branche `feat/phase1-entity-lang`, arbre déjà non propre ; aucune opération Git ; état distant **[INCONNU]**.
-
-## Addendum A9 — 2026-11-30 — T3-07 despawn par rayon (vérification console)
-
-- **[DÉCISION]** L'utilisateur exécute `/miyabi spawn` puis `/miyabi despawn 16` sur le serveur T4 et demande une vérification console seule ; il signale en outre avoir invoqué un compagnon mort de chute, d'où une donnée supplémentaire attendue.
-- **[FAIT]** Journal serveur à 19:14:48 : WARN `[miyabicompanions]: Miyabi Companions : entité 553265 retirée : profil dans l'état DEATH ; aucune projection vivante attendue`. `Set own game mode to Creative Mode` à 19:14:50.
-- **[FAIT]** `miyabi debug stats` à 19:16:23 : `profils 8 | legacy 0 | revendications 1`, `propriétaires en ligne 1`, `rangements GO_HOME en attente 0`, états `NONE=1 | UNLOAD=1 | OWNER_OFFLINE=0 | DEATH=5 | ADMIN=1`. Par rapport à 19:13:24 (`profils 6 | DEATH=4 | ADMIN=0`), deux profils ont été créés : un `DEATH` et un `ADMIN`.
-- **[FAIT]** `miyabi debug owner Dreeper160` à 19:16:24 : `3e3c15c3-7a41-4c76-9db6-2379c7e7039f` en état `ADMIN`, position `(550, 161, -342)`, `claim aucune` ; `e3c360be-0452-416f-8dba-911471e44ca2` en état `DEATH`, position `(548, 161, -343)`, `claim aucune`. Les six autres profils sont inchangés ; seule `0d626e40-…` conserve une revendication (entité 56205).
-- **[FAIT]** Le profil `ADMIN` est nécessairement celui retiré par `/miyabi despawn 16` : dans le code, seul le despawn administratif écrit cet état. La revendication est bien retombée à 1 et aucune entité ne reste associée à ce profil.
-- **[HYPOTHÈSE]** Le profil `DEATH` `e3c360be-…` est celui du compagnon mort de chute signalé par l'utilisateur : il est apparu entre 19:13:24 et 19:16:23, et le WARN de 19:14:48 confirme un retrait pour état `DEATH`. Le lien entre l'entité 553265 et cet UUID n'est pas prouvé par le journal.
-- **[INCONNU]** Trois critères de T3-07 ne sont pas vérifiables en console : le message `1 compagnon(s) retiré(s) dans un rayon de 16 blocs` (chat joueur uniquement), l'absence d'entité à proximité (`debug nearby` est réservé à un joueur) et l'absence de réapparition après rechargement de chunk. T3-07 est donc **partiellement vérifié** : `ADMIN` et libération de la revendication observés, le reste non observé.
-- **[FAIT]** Aucun code ni configuration modifiés ; `RAPPORT.md` et `CURRENT_STATE.md` mis à jour. Branche `feat/phase1-entity-lang`, arbre déjà non propre ; aucune opération Git ; état distant **[INCONNU]**.
-
-## Addendum A10 — 2026-11-30 — T6-04, arrêt propre et persistance des états DEATH/ADMIN
-
-- **[DÉCISION]** L'utilisateur demande de lancer T6-04 depuis la console, d'arrêter proprement le serveur, de vérifier que les états `DEATH` et `ADMIN` survivent au redémarrage, puis de consigner le résultat.
-- **[FAIT]** T6-04, première invocation : `/summon miyabicompanions.MiyabiCompanion 552 162 -345` à 19:18:57, réponse `Object successfully summoned`. Aucun WARN `sans profil après 100 ticks` avant l'arrêt de 19:22:05, soit plus de trois minutes de jeu.
-- **[FAIT]** Arrêt n° 1 : `stop` à 19:22:05, sauvegarde des chunks, port 25565 libéré et processus terminé.
-- **[FAIT]** Analyse en lecture seule de `world-t4` après cet arrêt : 8 profils dans `data/miyabi_companions.dat`, dont 5 en état 3 (`DEATH`) et 1 en état 4 (`ADMIN`) ; 4 038 chunks lus, 2 entités Miyabi seulement (`4423320e-…` en `UNLOAD`, `0d626e40-…` en `NONE`), aucune trace de l'entité invoquée.
-- **[FAIT]** Redémarrage : `Done (13.227s)!` à 19:28:41.
-- **[FAIT]** `miyabi debug stats` à 19:29:13 : `profils 8 | legacy 0 | revendications 0 | file 1`, `propriétaires en ligne 0`, états `NONE=1 | UNLOAD=1 | OWNER_OFFLINE=0 | DEATH=5 | ADMIN=1`.
-- **[FAIT]** `miyabi debug lifecycle b01d3675-9e2c-4467-9446-28af70f16017` → état `DEATH`, `revendication: aucune`, `entité vivante : aucune`, `chunk lastKnown : chargé` ; `miyabi debug lifecycle 3e3c15c3-7a41-4c76-9db6-2379c7e7039f` → état `ADMIN`, aucune revendication, aucune entité. Les états `DEATH` et `ADMIN` **survivent au redémarrage**.
-- **[FAIT]** Les cinq profils `DEATH` du fichier sont `261d8bfc-…`, `968e92de-…`, `b01d3675-…`, `d072f0cd-…` et `e3c360be-…` ; le profil `ADMIN` est `3e3c15c3-…`.
-- **[FAIT]** T6-04, seconde invocation, cette fois dans le chunk de spawn : `/summon miyabicompanions.MiyabiCompanion 256 70 -343` à 19:30:21, réponse `Object successfully summoned`. Aucun WARN dans les passages suivants ; `miyabi debug stats` à 19:32:03 affiche toujours `profils 8 | legacy 0 | revendications 1 | file 0`.
-- **[FAIT]** Arrêt n° 2 : `stop` traité à 19:32:53 (`Stopping the server`, `Stopping server`, `Saving worlds`, sauvegarde de toutes les dimensions), processus sorti avec le code 0 et plus aucun écouteur sur le port 25565.
-- **[FAIT]** Analyse du monde après le second arrêt : toujours 8 profils, `DEATH`=5 et `ADMIN`=1 inchangés ; 4 038 chunks, toujours 2 entités Miyabi, **aucune** trace des deux entités invoquées ; 0 candidat de migration. La persistance des états terminaux est donc vérifiée sur deux arrêts successifs.
-- **[FAIT]** Lecture du code : `CompanionLifecycle.processLoadedCompanions` ignore les entités dont `getProfileUuid()` est nul ; pour une entité invoquée, l'UUID aléatoire du constructeur est non nul, `canMigrateLegacy` renvoie faux (`storedProfileUuid == false`) et `handleMissingProfile` devrait donc écrire le WARN puis appeler `setDead()` au 100ᵉ passage. `getProfileUuid()` renvoie bien cet UUID aléatoire.
-- **[HYPOTHÈSE]** L'absence de WARN et de trace en sauvegarde indique que l'entité invoquée n'était pas dans `world.loadedEntityList` d'un monde tické pendant les passages du balayage : chunk non chargé ou non tické, ou entité retirée par vanilla avant le 100ᵉ tick. Le mécanisme exact n'est pas prouvé.
-- **[FAIT]** `miyabi debug scan` depuis la console répond `commande réservée à un joueur` (19:32:32) : les entités chargées restent inobservables sans joueur, ce qui confirme le blocage de T5-05.
-- **[FAIT]** **T6-04 n'est pas concluant** : le retrait automatique après 100 ticks n'a été observé ni sur le chunk du foyer ni sur celui du spawn, et aucune entité invoquée n'a été persistée. Aucun succès ne lui est attribué.
-- **[FAIT]** Point de revue : `EntityCompanion.writeEntityToNBT` écrit toujours `MiyabiProfileUuidMost/Least`, y compris pour un UUID venu du constructeur ; si une telle entité était sauvegardée, `readEntityFromNBT` poserait `storedProfileUuid = true` et `canMigrateLegacy` créerait un profil au rechargement, donc un profil orphelin possible. Aucune correction n'a été faite sans autorisation.
-- **[HYPOTHÈSE]** La revendication apparue entre 19:29:13 (0) et 19:32:03 (1) correspond à l'entité `0d626e40-…` (profil `NONE`) sortie de la file de réconciliation (`file 1` → `0`) ; le lien n'est pas prouvé par le journal.
-- **[FAIT]** Serveur arrêté à la demande ; aucun code ni configuration modifiés ; `RAPPORT.md` et `CURRENT_STATE.md` mis à jour. Branche `feat/phase1-entity-lang`, arbre déjà non propre ; aucune opération Git ; état distant **[INCONNU]**.
-
-## Addendum A11 — 2026-11-30 — Règle de propriété obligatoire consignée (documentation seule)
-
-- **[DÉCISION]** L'utilisateur retient la règle « tout compagnon appartient obligatoirement à un joueur » et demande de la consigner dans `ARCHITECTURE.md` et `ROADMAP.md`, avec les points restant à trancher, sans toucher au code.
-- **[FAIT]** `ARCHITECTURE.md` : la ligne `ownerUuid` du tableau §3.1 passe de « `null` = compagnon sauvage/abandonné » à « **obligatoire** » ; ajout de l'invariant **I9** (§4) ; ajout d'un paragraphe « Point à trancher — migration Phase 1 sans propriétaire » après la description de la migration (§4.1) ; nouvelle décision n° 6 dans §10.1 ; deux nouvelles lignes dans le tableau §10.2 (migration sans propriétaire, validation au chargement).
-- **[FAIT]** `ROADMAP.md`, Phase 2 : ajout du livrable « invariant de propriété I9 », du critère d'acceptation « aucun profil sans propriétaire ; une création sans joueur est refusée sans crash » et d'un bloc « Points à trancher avant d'implémenter I9 » (migration Phase 1, validation au chargement, obtention du keepsake en survie).
-- **[FAIT]** État du code, inchangé : `CompanionSpawn.spawnFor` lie déjà le joueur (`profile.setOwnerUuid(player.getUniqueID())`), et l'objet Miyabi Keepsake comme `/miyabi spawn` passent par cette méthode. Aucun `addSpawn`, `spawnableCreatureList`, `setEgg` ni recette d'artisanat dans `src/main/java` : aucune apparition naturelle n'est possible aujourd'hui.
-- **[FAIT]** La règle n'est **pas** encore appliquée par le code : `CompanionProfile.setOwnerUuid(null)` est accepté, `LegacyProfileFactory` documente un propriétaire « éventuel, ou `null` », `ProfileRepository` entretient un index `unowned`, et `CompanionProfileNbt` n'écrit le propriétaire que s'il existe. Un profil sans propriétaire reste donc lisible.
-- **[FAIT]** Données existantes : les 8 profils de `world-t4` portent tous `ownerMost`/`ownerLeast` (0 profil sans propriétaire, relevé par script en lecture seule sur `data/miyabi_companions.dat`).
-- **[INCONNU]** Les profils des mondes `test phase 2` et `test phase 2(2)` n'ont pas été relus pour leur propriétaire ; leur compatibilité avec I9 n'est pas établie.
-- **[FAIT]** Aucun fichier Java, ressource, configuration ou monde modifié ; aucun serveur lancé. Documentation : `ARCHITECTURE.md`, `ROADMAP.md`, `RAPPORT.md`, `CURRENT_STATE.md`. Branche `feat/phase1-entity-lang`, arbre déjà non propre ; aucune opération Git ; état distant **[INCONNU]**.
-- **[PROPOSITION]** Prochaine étape, à autoriser séparément : trancher les options (a) refus, (b) attribution administrative ou (c) exception `FLAG_LEGACY_ADOPTED` pour la migration Phase 1, choisir la politique de chargement, puis implémenter I9 avec tests unitaires.
-
-## Addendum A12 — 2026-11-30 — Contrôle des propriétaires et proposition (a) + schéma strict
-
-- **[DÉCISION]** L'utilisateur demande de vérifier en lecture seule les profils des mondes `test phase 2` et `test phase 2(2)`, puis de consigner la recommandation révisée « (a) + schéma strict » comme **proposition à valider**, sans toucher au code.
-- **[FAIT]** Contrôle en lecture seule avec un script temporaire hors dépôt (`%TEMP%/miyabi_owners.py`, parseur NBT existant, aucune écriture) : `test phase 2` contient 1 profil (`0d0e567e…`, `NONE`, drapeaux 0) et `test phase 2(2)` en contient 3 (`38a22870…` `ADMIN`, `33f5d4e1…` `NONE`, `a6e4433e…` `NONE`, drapeaux 0). Les **quatre** portent le propriétaire `d91d3518-bedc-4733-9a6e-96ea45969ec0` ; **0 profil sans propriétaire**.
-- **[FAIT]** Avec les 8 profils de `world-t4` déjà contrôlés (tous avec propriétaire), le total est de **12 profils contrôlés, 0 sans propriétaire**. Aucun `.dat` connu ne serait invalidé par un propriétaire obligatoire au chargement.
-- **[INCONNU]** Le monde `New World` possède aussi un `miyabi_companions.dat` ; il n'a pas été contrôlé (hors demande).
-- **[FAIT]** `ARCHITECTURE.md` : le paragraphe « Point à trancher — migration Phase 1 sans propriétaire » (§4.1) porte désormais la **[PROPOSITION]** « (a) + schéma strict », avec la justification (propriétaire écrit au spawn depuis `2dd9a45`), le contrôle 12/12 et les alternatives (b)/(c) écartées ; les deux lignes du tableau §10.2 sont reformulées en « décision à valider ». La règle elle-même reste une **[DÉCISION]** (§10.1, n° 6).
-- **[FAIT]** `ROADMAP.md` Phase 2 : le bloc « Points à trancher » devient « Proposition à valider avant d'implémenter I9 » et cite le contrôle 12/12.
-- **[FAIT]** Aucun fichier Java, ressource, configuration ou monde modifié ; aucun serveur lancé ; aucune écriture dans les mondes de test (lecture seule des `.dat`).
-- **[FAIT]** Documentation mise à jour : `ARCHITECTURE.md`, `ROADMAP.md`, `RAPPORT.md`, `CURRENT_STATE.md`. Branche `feat/phase1-entity-lang`, arbre déjà non propre ; aucune opération Git ; état distant **[INCONNU]**.
-- **[PROPOSITION]** Prochaine étape, à autoriser séparément : valider la proposition, puis implémenter (a) + schéma strict avec tests unitaires (`canMigrateLegacy`, lecture/écriture NBT), sans migration de données.
-
-## Addendum A13 — 2026-11-30 — Validation de (a) + schéma strict et état réel de la Phase 2
-
-- **[DÉCISION]** L'utilisateur valide la proposition (a) « refus de migration sans propriétaire » complétée par le schéma NBT strict, et demande si le cas en cours (T6-04) est bien le dernier test de la Phase 2.
-- **[FAIT]** `ARCHITECTURE.md` §4.1 déclare désormais une **[DÉCISION]** du 30 nov. 2026, avec le contrôle 12/12 à l'appui ; §10.2 indique « décidée le 30 nov. 2026 ; implémentation à autoriser ». `ROADMAP.md` Phase 2 renomme le bloc en « Décision validée le 30 novembre 2026 — à implémenter ».
-- **[FAIT]** **Non, T6-04 n'est pas le dernier test de la Phase 2.** Cas P0 encore ouverts : **T4-04** (reconnexion avant l'échéance ; aucune preuve d'exécution dans `RAPPORT.md`), **T6-01**, **T6-02** et **T6-03** (migration Phase 1, bloqués par l'absence d'un monde Phase 1 créé avec `f78ad5d`), et **T6-04** lui-même, non concluant. Cas P1/P2 ouverts : T3-07 (partiel), T3-08, T4-08 (limite par conception), T5-05, T5-08, T6-05, T6-06, T6-07 et T6-08.
-- **[FAIT]** Les critères d'acceptation de la Phase 2 (`ROADMAP.md`) ne sont pas tous démontrés : 100 cycles chargement/déchargement avec `.dat` stable, monde à deux entités de même UUID, et surtout « la migration Phase 1 a été observée sur un vrai monde Phase 1 » (`TEST_PROTOCOL_LOTS_3_6.md` §9.2, point 4).
-- **[FAIT]** Contradiction à arbitrer : **T6-06** (P2, protocole ligne 892) attend aujourd'hui « `propriétaire : aucun` » et « l'entité migrée reste vivante et revendiquée ». C'est l'inverse de I9 et de la décision (a). Ce cas devra être marqué **N/A au titre de I9** ou réécrit pour attendre le retrait de l'entité et l'absence de profil. Aucune modification du protocole n'a été faite.
-- **[FAIT]** Le lot I9 n'est donc pas « le dernier test » : c'est un ajout de périmètre à la Phase 2 (invariant de persistance), qui demande aussi une mise à jour du protocole et ne dispense d'aucun cas P0 restant.
-- **[FAIT]** Aucun fichier Java, ressource, configuration ou monde modifié ; aucun serveur lancé. Documentation : `ARCHITECTURE.md`, `ROADMAP.md`, `RAPPORT.md`, `CURRENT_STATE.md`. Branche `feat/phase1-entity-lang`, arbre déjà non propre ; aucune opération Git ; état distant **[INCONNU]**.
-- **[PROPOSITION]** Ordre conseillé : (1) implémenter (a) + schéma strict avec ses tests unitaires, sur autorisation ; (2) mettre à jour le protocole (T6-06 en N/A ou réécrit, T6-04 reformulé en « entité sans propriétaire ») ; (3) reprendre la campagne de clôture P0 (T4-04 puis T6-01/02/03 avec un monde Phase 1), avant de déclarer la Phase 2 terminée.
-
-## Addendum A14 — 2026-11-30 — Campagne sans code : T4-04, T5-05, T3-07 et T6-08
-
-- **[DÉCISION]** L'utilisateur demande de terminer les tests qui ne nécessitent aucune modification de code, puis de garder l'implémentation de I9 pour la fin.
-- **[FAIT]** Serveur T4 relancé pour la session (`Done (11.720s)!` à 20:22:38, port 25565), avec `ownerOfflineGoHomeDelayTicks` temporairement porté de 200 à **2400 ticks** pour rendre `T4-04` testable ; valeur restaurée à 200 en fin de session.
-- **[FAIT]** **T4-04 validé.** Compagnon `8f12fd02-ea2e-4cd2-a755-e1eb0b9e5589` créé en l'air au-dessus du chunk du foyer, foyer `(550,178,-343)`, dernière position `(551,161,-342)` (17 blocs, hors rayon de 4). `kick Dreeper160` à 20:37:04 ; à 20:37:17 : `rangement GO_HOME : dans 2156 tick(s)`, état `NONE`, entité `97000` vivante et revendiquée, `propriétaires en ligne 0`. Reconnexion avant l'échéance ; à 20:38:32 : `rangement GO_HOME : aucun`, état `NONE`, entité `97000` toujours vivante et revendiquée, `OWNER_OFFLINE=0`. Le rangement est bien annulé.
-- **[FAIT]** **T5-05 validé** (sortie chat transmise par capture) : `scan de 1 entité(s) (rayon 16)`, `8f12fd02-… | profil connu (NONE)`, puis `bilan 1 connu(s), 0 migrable(s), 0 sans UUID persisté.`
-- **[FAIT]** **T3-07 validé en entier.** À 20:41:00, le profil `8f12fd02-…` est `ADMIN`, sans revendication ni entité (revendications 2 → 1). Message chat observé : `1 compagnon(s) retiré(s) dans un rayon de 16 blocs` puis `0 compagnon(s) à proximité (rayon 16)`. Le premier emplacement étant maintenu chargé par le ticket ServerUtilities `[34,-22]`, le critère « pas de réapparition après rechargement » a été retesté à `(750,70,-343)` : profil `8b37b279-4476-475a-8eef-8f93a80d57da` en `ADMIN`, sans entité ni revendication, et toujours `ADMIN` après `/tp` à 1 000 blocs puis retour (`chunk (46,-22)` rechargé).
-- **[FAIT]** **T6-08 : le risque de quarantaine est confirmé, l'attendu fail-closed n'est pas observé.** Sur une copie jetable `world-t6test` (58 Mo) et un `.dat` tronqué à 100 octets : au démarrage, `MapStorage` imprime `ReportedException: Loading NBT data` (pile : `MapStorage.func_75742_a` → `CompanionWorldData.get` ligne 99 → `CompanionLifecycle.open` ligne 111), puis renvoie `null`. `CompanionWorldData.get` crée alors une instance **vide** avec `safeToWrite = true` : `debug stats` à 20:54:24 affiche `cycle de vie actif | données écrivables oui | profils 0`. La migration a immédiatement adopté l'entité `628` comme profil `0d626e40-…` (`LEGACY_ADOPTED`, drapeaux 1). `save-all` a **réécrit** le fichier (100 → 253 octets, 1 profil, 20:54:59) : les autres profils sont perdus.
-- **[FAIT]** Cause précise : `safeToWrite` ne protège que les erreurs survenant **après** la construction de l'objet. Ici l'exception est levée dans `CompressedStreamTools.read` à l'intérieur de `MapStorage`, avant que le mod ne voie le fichier ; le `null` de retour est indiscernable d'un monde neuf.
-- **[PROPOSITION]** Correctif à intégrer au lot I9 (non appliqué) : dans `CompanionWorldData.get`, si `data/miyabi_companions.dat` existe sur disque et que `loadData` renvoie `null`, marquer les données non réinscriptibles (ou refuser l'activation du cycle de vie) au lieu de créer une instance vide.
-- **[FAIT]** `T3-08` (doublon d'entité dans une région) reste **NON TESTÉ** : il exige une duplication de compound NBT dans un `.mca`, outillage non maîtrisé ici ; le protocole autorise explicitement ce statut (P2).
-- **[INCONNU]** Restent hors de cette session : `T5-08` (second compte non OP), `T6-01/02/03/05/06/07` (monde Phase 1 avec `f78ad5d`), et l'arbitrage de `T6-06` incompatible avec I9.
-- **[FAIT]** Nettoyage : serveur de test arrêté, `server.properties` restauré (`level-name=world-t4`), copie `world-t6test` supprimée, délai `GO_HOME` restauré à 200. Aucun code modifié ; aucun monde réel altéré. Documentation : `RAPPORT.md`, `CURRENT_STATE.md`. Branche `feat/phase1-entity-lang`, arbre déjà non propre ; aucune opération Git ; état distant **[INCONNU]**.
-
-## Addendum A15 — 2026-11-30 — Lot I9 et correctif de quarantaine T6-08 (code + tests)
-
-- **[DÉCISION]** L'utilisateur autorise le lot I9 avec le correctif de quarantaine de T6-08, en commençant par les tests unitaires. Il précise aussi que les fonctionnalités multijoueur non testables faute de second compte sont à considérer comme **théoriques**.
-- **[FAIT]** Tests écrits d'abord, avant le code : `LegacyMigrationPolicyTest` (propriétaire requis), `CompanionProfileNbtTest` (écriture refusée sans propriétaire, lecture stricte refusée si les clés manquent), `CompanionWorldDataTest` (`existingUnreadableFileIsQuarantined`, `absentFileCreatesWritableData`), `LegacyProfileFactoryTest` (propriétaire requis). Premier passage : **échec de compilation attendu**, 9 erreurs (signature `canMigrateLegacy` à 5 arguments et surcharge `get(MapStorage, File)` absentes).
-- **[FAIT]** Implémentation :
-  - `CompanionProfileNbt.write` refuse un propriétaire nul ; `readStrict` exige `ownerMost` et `ownerLeast`.
-  - `CompanionLifecycle.canMigrateLegacy(..., UUID ownerUuid)` renvoie faux sans propriétaire ; `tryMigrateLegacy` transmet l'UUID de l'entité.
-  - `LegacyProfileFactory.create` refuse un propriétaire nul.
-  - `CompanionWorldData.get(World)` transmet le fichier (`world.getSaveHandler().getMapFileFromName`) ; nouvelle surcharge `get(MapStorage, File)`. Un champ `nbtReadAttempted` distingue une instance rendue par `MapStorage` **sans lecture NBT** (cas exact observé en T6-08) d'un monde neuf : si le `.dat` existe, l'instance est marquée non réinscriptible et une erreur est journalisée.
-  - `CommandMiyabi.debugScan` transmet le propriétaire, affiche `sans propriétaire : migration impossible` et compte ces cas dans le bilan.
-- **[FAIT]** Vérifications : `./gradlew test` → **88 tests, 0 échec** ; `spotlessApply` puis `spotlessCheck test` → `BUILD SUCCESSFUL in 21s`. Le test `existingUnreadableFileIsQuarantined` couvre le correctif : fichier invalide de 4 octets, `isSafeToWrite()` faux, `writeToNBT` lève, `saveAllData` laisse le fichier intact.
-- **[FAIT]** Conséquence sur les cas de test : une entité sans propriétaire n'est plus migrée, donc `T6-06` (qui attendait une migration sans propriétaire vivante et revendiquée) devient incompatible ; il doit être marqué **N/A au titre de I9** ou réécrit. Le protocole n'a pas été modifié ici.
-- **[DÉCISION]** Multijoueur théorique : `T5-08` (permissions avec un second compte non OP) et les variantes à deux joueurs de `T4-01`/`T4-03` (maintien de chunk par un second joueur) sont classées **théoriques, non bloquantes** ; elles restent NON TESTÉES et ne conditionnent pas la clôture.
-- **[FAIT]** Fichiers modifiés : `CompanionProfileNbt.java`, `CompanionLifecycle.java`, `LegacyProfileFactory.java`, `CompanionWorldData.java`, `CommandMiyabi.java`, plus les quatre fichiers de tests cités. Aucun fichier de configuration ou monde modifié. Arbre déjà non propre ; aucun commit, staging ni opération Git ; état distant **[INCONNU]**.
-- **[PROPOSITION]** Reste à faire, sur autorisation séparée : mettre à jour le protocole (T6-06 en N/A, formulation de T6-04), puis la campagne Phase 1 (`T6-01/02/03/05/07`) avec un monde créé par `f78ad5d`.
-
-## Addendum A16 — 2026-11-30 — Revue à froid I9/quarantaine et retest T6-08 en jeu
-
-- **[DÉCISION]** Demande utilisateur : revue à œil neuf du changement I9/quarantaine, puis relance du serveur T4 et retest de T6-08 avec un `.dat` tronqué, résultat consigné ici. Le lancement du serveur est autorisé pour ce test.
-- **[FAIT]** Revue (lecture seule) — `MapStorage.loadData` instancie la classe **avant** de lire le flux (`build/rfg/minecraft-src/java/net/minecraft/world/storage/MapStorage.java`, lignes 48-70) et met l'instance en cache même si la lecture échoue : l'instance « non lue » est donc bien celle que voit le mod. Le correctif `nbtReadAttempted` est adapté ; le cas `loaded == null` reste couvert par la branche existante.
-- **[FAIT]** Revue — `MapStorage.saveData` appelle `writeToNBT` **avant** `new FileOutputStream` (lignes 128-152) : le garde empêche la troncature à zéro, pas seulement la réécriture ; le `catch (Exception)` empêche la propagation et la boucle `saveAllData` continue avec les autres données.
-- **[FAIT]** Revue — `CompanionWorldData.get(World)` se limite à la dimension 0 ; le log du test cite `.\world-t4\data\miyabi_companions.dat`, chemin attendu.
-- **[FAIT]** Revue — cycle de vie inactif (`isActive()` faux) : aucun claim, aucune migration, aucun despawn ; `CompanionSpawn` refuse la création. Le mod ne peut donc pas marquer les données `dirty` dans cet état.
-- **[FAIT]** Revue — résidu n°1 : `CompanionProfile.setOwnerUuid(null)` et `ProfileRepository` acceptent encore un propriétaire nul **en mémoire** (`CompanionProfileTest`, `ProfileRepositoryTest`), alors que l'écriture le refuse. **[PROPOSITION]** ajouter la garde à `ProfileRepository.add` ou au setter, hors périmètre de cette intervention.
-- **[FAIT]** Revue — résidu n°2 : chaque `CompanionWorldData.get(World)` re-journalise l'erreur (observé à 21:20:15 et 21:22:21), sans conséquence fonctionnelle. **[PROPOSITION]** journaliser une fois par instance si le bruit gêne.
-- **[HYPOTHÈSE]** Le chemin `getSaveHandler().getMapFileFromName` coïncide avec le fichier du `MapStorage` partagé de l'Overworld ; confirmé indirectement par le log et le déclenchement de la quarantaine, pas par une assertion de code.
-- **[FAIT]** Build : `./gradlew build` → `BUILD SUCCESSFUL in 32s` ; jar `miyabicompanions-76c9301-feat-phase1-entity-lang+76c93014d2-dirty.jar`, 70 648 octets ; `javap` confirme le champ `nbtReadAttempted` et la surcharge `get(MapStorage, File)`. L'ancien jar (70 092 octets) est conservé dans `server-t4-t6/backups-t6-08/`.
-- **[FAIT]** `.dat` original : 673 octets, SHA-256 `ec20cafaa88e4b7c450786ecd5d7e3ca718369a65f43e7b3db9655568e4f3814` ; tronqué à 100 octets, SHA-256 `10807e1a63b87d65e8077a8a73fb6c8fa991dee52e75de43b44cac1082b263c8`.
-- **[FAIT]** Serveur : `Done (15.663s)!` à 21:20:18. À 21:20:15, `ReportedException: Loading NBT data` / `EOFException: Unexpected end of ZLIB input stream`, puis `miyabi_companions.dat existe mais n'a pas été lu (NBT illisible) ; écriture refusée` et `cycle de vie désactivé`.
-- **[FAIT]** `miyabi debug stats` à 21:22:21 : `cycle de vie inactif | données écrivables non | migration legacy activée`, `profils 0 | legacy 0 | revendications 0 | file 0`.
-- **[FAIT]** `save-all` à 21:22:00 : `Saving...` puis `Saved the world` ; fichier **100 octets, SHA-256 inchangé** `10807e1a…`. Après `stop` et arrêt complet : toujours 100 octets et même SHA-256 ; port 25565 libre.
-- **[FAIT]** Limite du test : `save-all` n'a pas exercé `writeToNBT`, car le cycle de vie inactif ne marque aucune donnée `dirty` ; le refus d'écriture est prouvé par le test unitaire `existingUnreadableFileIsQuarantined`, le test en jeu prouve le critère « fichier non écrasé ».
-- **[FAIT]** Restauration : le `.dat` original (673 octets, `ec20caf…`) a été remis en place ; la version tronquée à 100 octets est conservée dans `backups-t6-08/` avec l'ancien jar.
-- **[FAIT]** Git : branche `feat/phase1-entity-lang`, HEAD `76c9301`, arbre non propre (36 entrées) ; aucun commit, staging, fetch ni changement de branche ; état distant **[INCONNU]**.
-- **[PROPOSITION]** Suite : marquer T6-06 N/A au titre de I9 et lancer la campagne Phase 1 sur un monde créé par `f78ad5d`, sur autorisation séparée.
-
-## Addendum A17 — 2026-11-30 — Chargement valide et T6-06 marqué N/A
-
-- **[DÉCISION]** Demande utilisateur : redémarrer le serveur T4 avec le `.dat` restauré pour confirmer le chargement sans quarantaine, puis l'arrêter ; mettre à jour le protocole pour marquer T6-06 **N/A au titre de I9**.
-- **[FAIT]** `.dat` restauré : 673 octets, SHA-256 `ec20cafaa88e4b7c450786ecd5d7e3ca718369a65f43e7b3db9655568e4f3814`. Dump hors ligne : `profiles : liste (11 éléments)`, `schemaVersion 1`. **Le fichier contient 11 profils, pas 8** : le chiffre 8 datait du contrôle A12, avant l'ajout des profils `0d75d661`, `8f12fd02` et `8b37b279` par les tests ultérieurs. Aucun profil n'a été créé pendant ce démarrage (`legacy 0`).
-- **[FAIT]** Démarrage à 21:32:20 : `Done (15.897s)!` ; **aucune** quarantaine (`existe mais n'a pas` : 0 occurrence), aucune `Loading NBT data`.
-- **[FAIT]** `miyabi debug stats` à 21:33:58 : `cycle de vie actif | données écrivables oui | migration legacy activée`, `profils 11 | legacy 0 | revendications 1 | file 0`, `états NONE=1 | UNLOAD=2 | OWNER_OFFLINE=0 | DEATH=5 | ADMIN=3`.
-- **[FAIT]** `miyabi debug profiles` à 21:34:22 : 11 lignes, toutes avec le propriétaire `b7944779-8098-3f12-b544-82a1b32a256c`, `legacy non` ; revendication unique : `0d626e40-…` → entité 372.
-- **[FAIT]** Arrêt à 21:34:40 (`Stopping server`, `Saving worlds`) ; après arrêt : fichier 673 octets, même SHA-256 `ec20caf…`, port 25565 libre. Aucun profil créé, modifié ou perdu.
-- **[FAIT]** Protocole : `TEST_PROTOCOL_LOTS_3_6.md` §T6-06 renommé « **N/A au titre de I9** », statut et justification ajoutés, ancienne attente conservée comme historique non applicable, attente actuelle précisée (aucun profil créé, entité non revendiquée puis retirée) ; §12 point 6 mis à jour (`T6-07` et `T6-08`, T6-06 N/A).
-- **[FAIT]** Git : branche `feat/phase1-entity-lang`, HEAD `76c9301`, arbre non propre ; aucun commit, staging ni opération réseau ; état distant **[INCONNU]**.
-- **[PROPOSITION]** Suite : campagne Phase 1 (`T6-01/02/03/05/07`) avec un monde créé par `f78ad5d`, sur autorisation séparée.
-
-## Addendum A18 — 2026-11-30 — Monde Phase 1 `f78ad5d` et cas T6 sans joueur
-
-- **[DÉCISION]** Demande utilisateur : préparer un mode opératoire précis pour créer un monde Phase 1 avec `f78ad5d`, exécuter tous les tests restants ne nécessitant pas de joueur, garder les autres pour la fin ; **les 100 cycles chargement/déchargement ne sont pas exécutés** (trop longs).
-- **[FAIT]** Mode opératoire créé : `RUNBOOK_PHASE1_F78AD5D.md` (sauvegardes, échange de jar, monde neuf, `/summon` console avec NBT, campagne T6, restauration, pièges).
-- **[FAIT]** Monde Phase 1 créé avec le jar `f78ad5d` (19 236 octets) : `level-name=world-phase1`, `Done (31.994s)!` à 21:55:41 ; deux entités invoquées **depuis la console** à 21:58:03 avec `miyabicompanions.MiyabiCompanion` et un tag NBT (`MiyabiProfileUuidMost/Least`, `MiyabiOwnerUuidMost/Least`), puis `save-all` à 21:58:18. **Aucun `miyabi_companions.dat`** n'existe dans ce monde. Dump de région : profil `1111…` / propriétaire `2222…` pour l'entité à `(8.5, 70.3, 8.5)`, profil `3333…` pour celle à `(-7.5, 70.3, -7.5)`.
-- **[FAIT]** **T6-01 OK** — jar I9, même monde : `Done (77.776s)!` à 22:19:04, migrations à 22:20:04 (`entité 226 → profil 11111111-…`, `entité 201 → profil 33333333-…`, propriétaire `22222222-…`). `debug stats` à 22:20:13 : `profils 2 | legacy 2 | revendications 2`, `propriétaires en ligne 0 | GO_HOME en attente 0`, `NONE=2`. `debug lifecycle` : `legacy oui`, `LEGACY_ADOPTED`, foyer `(8, 70, 8)` / `(-8, 70, -8)`, dernière position `(8, 65, 8)` / `(-8, 66, -8)`, revendications des entités 226 et 201, chunk chargé, `rangement GO_HOME : aucun`.
-- **[FAIT]** **T6-02 OK** — redémarrage à 22:25:19 (`Done (8.252s)!`), aucune nouvelle ligne « migrée vers le profil », `debug stats` à 22:27:05 : `profils 2 | legacy 2 | revendications 2`, `NONE=2` ; aucun doublon.
-- **[FAIT]** **T6-05 partiel** — propriétaire hors ligne pendant T6-01/02 : `propriétaire en ligne : non`, `rangement GO_HOME : aucun`, aucune politique appliquée avant reconnexion. La partie « reconnexion puis application à cette déconnexion » exige un joueur et reste à faire.
-- **[FAIT]** **T6-03 OK** — copie `world-phase1-t603` dont le `.dat` a été supprimé (les entités gardent leur UUID), `legacyMigrationEnabled=false` : deux `WARN` à 22:44:08 (`entité 204` et `entité 231 sans profil après 100 ticks ; retrait`), `debug stats` à 22:45:00 : `profils 0 | legacy 0 | revendications 0`, migration désactivée. Une première copie, déjà migrée, a été écartée comme invalide avant ce test.
-- **[FAIT]** **T6-04 OK** — copie `world-phase1-t604`, clés `MiyabiProfileUuidMost/Least` retirées des deux entités du `.mca` (dump : `profileMost None`), aucun `.dat`, migration **activée** : deux `WARN` à 22:51:18 (`entité 200`, `entité 228`), `debug stats` à 22:53:09 : `profils 0 | legacy 0 | revendications 0`. Aucune migration n'a été tentée.
-- **[FAIT]** **T6-07 OK** — copie `world-phase1-t607` avec le profil `1111…` retiré du `.dat` (le profil `3333…` reste) : migration à 22:58:44 (`entité 228 → profil 11111111-…`), `debug stats` à 22:59:52 : `profils 2 | legacy 2 | revendications 2` ; `debug lifecycle` confirme `legacy oui` et la revendication de l'entité 228.
-- **[FAIT]** Restauration : `server.properties` remis à `level-name=world-t4`, `legacyMigrationEnabled=true`, jar I9 seul dans `mods/`, `world-t4/data/miyabi_companions.dat` inchangé (673 octets, SHA-256 `ec20caf…`), port 25565 libre. Les mondes `world-phase1*` et les sauvegardes `server-t4-t6/backups-phase1/` sont conservés ; l'ancien jar `f78ad5d` y est archivé.
-- **[FAIT]** 100 cycles chargement/déchargement **non exécutés** sur décision utilisateur ; `T3-08` (duplication NBT) reste NON TESTÉ ; `T4-08` reste une limite par conception (B2).
-- **[FAIT]** Tests restants exigeant un joueur : `T6-05` (reconnexion), `T5-08` (théorique), variantes à deux joueurs de `T4-01`/`T4-03`, et éventuellement `T6-04` observé via `debug scan`.
-- **[FAIT]** Git : branche `feat/phase1-entity-lang`, HEAD `76c9301`, arbre non propre (37 entrées, dont `RUNBOOK_PHASE1_F78AD5D.md`) ; aucun commit, staging ni opération réseau ; état distant **[INCONNU]**.
-- **[PROPOSITION]** Suite : session joueur pour T6-05/reconnexion, puis décision sur T3-08 et sur le critère `schemaVersion 1 → 2`, avant clôture de la Phase 2.
-
-## Addendum A19 — 2026-11-30 — T3-08 (doublon de profil) et jar client Prism
-
-- **[DÉCISION]** Demande utilisateur : terminer T3-08 sans joueur avec l'outil NBT déjà écrit (deux entités au même UUID de profil sur une copie, une seule survit avec un `WARN`), consigner dans `RAPPORT.md` et le protocole, ne pas refaire les 100 cycles. L'utilisateur autorise aussi le remplacement du jar dans son instance GTNH si un autre jar a été généré.
-- **[FAIT]** Préparation sur copie jetable : `world-phase1` (2 profils, 2 entités) copié en `world-phase1-t308`. L'outil NBT hors ligne a dupliqué le compound de l'entité du profil `11111111-…` dans le chunk 0 de `r.0.0.mca`, avec un **nouvel UUID vanilla d'entité** (`0x4444…`/`0x5555…`), une position décalée (`9.5, 65, 8.5` contre `8.5, 65, 8.5`) et le **même** `MiyabiProfileUuidMost/Least` (`1111…`). Dump après édition : deux entités `miyabicompanions.MiyabiCompanion` avec le profil `1111…` ; `.dat` : 2 profils (`1111…`, `3333…`).
-- **[FAIT]** **T3-08 OK** — démarrage à 23:15:00 (`Done (11.893s)!`). À 23:15:27 : `Miyabi Companions : doublon pour le profil 11111111-1111-1111-1111-111111111111 ; entité 229 retirée, revendication conservée par l'entité 228`. Une seule entité survit, avec le `WARN` attendu.
-- **[FAIT]** `miyabi debug stats` à 23:17:40 : `profils 2 | legacy 2 | revendications 2 | file 0`, `NONE=2` — deux revendications au total (une par profil), pas trois. `debug lifecycle 11111111-…` : `revendication: entité 228, dim 0` uniquement. Aucun crash, aucune entité orpheline.
-- **[FAIT]** Restauration : serveur arrêté, port 25565 libre, `level-name=world-t4`, `world-t4/data/miyabi_companions.dat` inchangé (673 octets, SHA-256 `ec20caf…`). Le monde de test `world-phase1-t308` est conservé comme preuve.
-- **[FAIT]** Jar client : l'instance Prism `GT New Horizons 2.9.2` contenait l'ancien jar `d9594cb…` (70 092 octets, SHA-256 `d9594cb0…`). Il a été sauvegardé dans `.minecraft/miyabi-backups/miyabicompanions-avant-i9-d9594cb.jar`, puis remplacé par `miyabicompanions-i9.jar` (70 648 octets, SHA-256 `8a9f7d12…`), identique au jar serveur. Un seul jar Miyabi reste dans `mods/`. Le client n'a pas été lancé : redémarrage nécessaire pour charger le nouveau jar.
-- **[FAIT]** Git : branche `feat/phase1-entity-lang`, HEAD `76c9301`, arbre non propre ; aucun commit, staging ni opération réseau ; état distant **[INCONNU]**.
-- **[PROPOSITION]** Reste : T6-05 (reconnexion joueur), T5-08 et variantes à deux joueurs (théoriques), décision sur les 100 cycles et sur `schemaVersion 1 → 2` ; T4-08 reste une limite par conception.
-
-## Addendum A20 — 2026-11-30 — T6-05 : reconnexion du propriétaire et `GO_HOME`
-
-- **[DÉCISION]** Demande utilisateur : lancer le serveur T4, guider la reconnexion du propriétaire hors ligne pour T6-05, vérifier que la politique s'applique, puis restaurer `world-t4` et consigner.
-- **[FAIT]** Préparation sur copie jetable `world-t6-05`, issue de `world-phase1` : `.dat` supprimé, entité du profil `1111…` conservée avec `MiyabiOwnerUuidMost/Least` = `b7944779-8098-3f12-b544-82a1b32a256c` (Dreeper160 ; l'UUID hors-ligne de ce nom est bien `b7944779-…`). Configuration : `ownerOfflinePolicy=GO_HOME`, délai 200 ticks, migration activée, `online-mode=false`, `level-name=world-t6-05`.
-- **[FAIT]** Migration à 23:40:14 : `entité 228 migrée vers le profil 11111111-… (propriétaire b7944779-…)`. Un second profil `3333…` (propriétaire factice `2222…`, entité dans `r.-1.-1.mca`) migre aussi ; il n'appartient pas à Dreeper160 et reste `NONE`.
-- **[FAIT]** Avant connexion, à 23:40:29 : `état NONE`, `legacy oui`, `propriétaire en ligne : non`, revendication de l'entité 228, `rangement GO_HOME : aucun` ; `stats` : `profils 2 | legacy 2 | revendications 2`, `propriétaires en ligne 0`, `GO_HOME en attente 0`. **Aucune politique appliquée rétroactivement.**
-- **[FAIT]** Connexion du propriétaire à 23:43:36 : `Dreeper160[/172.16.3.14:54939] logged in with entity id 1333`, `joined the game`. À 23:45:43 : `état NONE`, `propriétaire en ligne : oui`, revendication de l'entité 228, `GO_HOME : aucun` ; `stats` : `propriétaires en ligne 1`, `GO_HOME en attente 0`.
-- **[FAIT]** Déconnexion propre à 23:46:17 (`lost connection`, `left the game`). À 23:46:25 : `état OWNER_OFFLINE`, `revendication : aucune`, `entité vivante : aucune`, `propriétaire en ligne : non`, foyer et dernière position `(8, 65, 8)`, `GO_HOME : aucun` ; `stats` : `revendications 1` (contre 2 avant), `NONE=1 | OWNER_OFFLINE=1`, `GO_HOME` en attente 0. **La politique `GO_HOME` s'est appliquée à cette déconnexion, pas avant.**
-- **[FAIT]** Après arrêt : `.dat` de `world-t6-05` contient le profil `1111…` avec `owner b7944779-…`, `etat 2` (`OWNER_OFFLINE`), `legacy 1` ; plus aucune entité Miyabi dans `r.0.0.mca` (l'entité 228 a bien été retirée et l'état persisté).
-- **[FAIT]** **T6-05 OK.** Limites : test sur copie avec un propriétaire injecté dans le NBT de l'entité legacy (le propriétaire réel est le joueur) ; le compagnon étant déjà au foyer, `GO_HOME` a rangé immédiatement — le compte à rebours différé est couvert par T4-03, pas ici ; le profil `3333…` factice n'a pas été exercé.
-- **[FAIT]** Restauration : serveur arrêté, port 25565 libre, `level-name=world-t4`, `ownerOfflinePolicy=GO_HOME`, `legacyMigrationEnabled=true`, `world-t4/data/miyabi_companions.dat` inchangé (673 octets, SHA-256 `ec20caf…`). `world-t6-05` conservé comme preuve.
-- **[FAIT]** Git : branche `feat/phase1-entity-lang`, HEAD `76c9301`, arbre non propre (37 entrées) ; aucun commit, staging ni opération réseau ; état distant **[INCONNU]**.
-- **[PROPOSITION]** Reste : T5-08 (théorique), variantes à deux joueurs de T4-01/T4-03, décision sur les 100 cycles et sur `schemaVersion 1 → 2` ; T4-08 reste une limite par conception.
-
-## Addendum A21 — 2026-11-30 — Clôture de la Phase 2 avec dérogations
-
-- **[DÉCISION]** L'utilisateur choisit l'**option A** : clôturer la Phase 2 avec **dérogations datées**, mettre à jour `ROADMAP.md`, `CURRENT_STATE.md` et `RAPPORT.md`, harmoniser le journal du protocole avec les statuts T4/T5, et transformer les 100 cycles, le schéma 1→2 et T4-08 en **tickets de stabilisation**. Aucun code, aucun test en jeu, aucun commit.
-- **[FAIT]** Bilan de clôture : **20/20 cas P0 OK** (réserves T4-01/T4-05 documentées) ; sur les 33 cas, **29 OK**, 1 N/A (T6-06), 1 couvert (T6-08), 1 limite connue (T4-08), 1 non testé (T5-08). Aucun KO, aucun crash Miyabi, aucun doublon involontaire. Preuves : A14–A20 et `TEST_PROTOCOL_LOTS_3_6.md` §9.3–§9.6.
-- **[DÉCISION]** Trois tickets non bloquants sont créés dans `ROADMAP.md` :
-  - **STAB-01** — soak test de 100 cycles et budget de taille du `.dat` (taille stable ± 5 %, aucun UUID dupliqué, aucun profil orphelin), à exécuter **avant bêta** ;
-  - **STAB-02** — test de migration `schemaVersion 1 → 2`, **bloqué** tant qu'aucun schéma 2 n'est spécifié ;
-  - **STAB-03** — persistance des échéances `GO_HOME` (T4-08), avec décision explicite entre reprise après redémarrage et acceptation de la limite v1.
-- **[FAIT]** `ROADMAP.md` : Phase 2 marquée **close avec dérogations**, critères 100 cycles et schéma 1→2 annotés, section de clôture et registre des tickets ajoutés, dépendance de la Phase 3 actualisée.
-- **[FAIT]** `CURRENT_STATE.md` : bandeau A21, ligne Phase 2 passée à **close avec dérogations**, tableau des tickets, instantané et limites T4-09/T6-04/T4-08/Lots 4–5 corrigés pour refléter les validations réelles.
-- **[FAIT]** `TEST_PROTOCOL_LOTS_3_6.md` : §9.1 annoté « tous les P0 OK », §9.4 actualisé (T4-08 → STAB-03), nouveau §9.5 pour T4/T5 et §9.6 de synthèse des 33 cas ; §12 acte la clôture.
-- **[FAIT]** Statuts harmonisés : T4-09 OK après correction B3 (A1/A2–A6), T6-04 OK (A18), T3-08 OK (A19), T6-05 OK (A20) ; les mentions antérieures d'échec ou de non-conclusion dans les entrées chronologiques sont historiques. T4-08 reste une limite (STAB-03) et T5-08 non testé théorique (A15/A21).
-- **[FAIT]** Aucun fichier Java, ressource, build ou dépendance modifié ; aucun test relancé. Les seuls changements sont documentaires. Git : branche `feat/phase1-entity-lang`, HEAD `76c9301`, arbre non propre, aucun commit/staging/opération réseau ; état distant **[INCONNU]**.
-- **[PROPOSITION]** Suite : Phase 3 sur autorisation séparée ; STAB-01 avant bêta, STAB-02 à l'introduction d'un schéma 2, STAB-03 à la prochaine session de stabilisation.
-
-## Addendum A22 — 2026-11-30 — Préparation de la Phase 3 (option A)
-
-- **[DÉCISION]** L'utilisateur choisit l'**option A** : préparer la Phase 3 **sans coder**, avec dépendances, ordre des étapes, critères de validation, risques, tickets et un **point de décision GeckoLib/Blockbench avant la Phase 4**. Le modèle Mini Miyabi viendra ensuite. Aucun code, aucune dépendance, aucun serveur, aucun monde et aucun commit ne sont autorisés par cette demande.
-- **[FAIT]** Création de `PHASE3_PREPARATION.md` : périmètre inclus/exclu, schéma 2 (besoins, humeur, personnalité, horodatages), systèmes (`Personality`, `NeedsSystem`, `EmotionSystem`, `CompanionEventBus`, pilote minimal), ordre en cinq lots, critères V3-01 à V3-J10, risques P3-R1 à P3-R11, tickets P3-00 à P3-11 et P3-DEC-01, gate GeckoLib et décisions D-P3-1 à D-P3-5.
-- **[FAIT]** `ROADMAP.md` : Phase 3 reliée au plan ; précisions A22 sur le HUD, la bulle et le test « nourri/ignoré » ; section « Point de décision avant la Phase 4 — GeckoLib/Blockbench » ; **STAB-02** passé de « bloqué » à « activé — schéma 2 spécifié, migration à implémenter (P3-02) ».
-- **[FAIT]** `CURRENT_STATE.md` : bandeau A22, Phase 3 marquée **préparée, non démarrée**, STAB-02 activé, section §1.2 listant le périmètre et les décisions à confirmer.
-- **[FAIT]** `RISKS.md` : ajout de R-39 (migration 1→2), R-40 (décision GeckoLib tardive), R-41 (validation sans nourrissage) et R-42 (HUD hors périmètre réseau).
-- **[FAIT]** Constats de préparation, vérifiés dans les fichiers : `CompanionProfile.CURRENT_SCHEMA_VERSION = 1` ; `CompanionProfileNbt.readData` appelle la migration avec une liste d'étapes vide ; `ProfileDump` n'affiche ni besoins ni humeur ; aucune action de nourrissage ou de repos n'existe avant la Phase 4 ; `EntityCompanion` ne synchronise que variante et pose ; aucun paquet `StateOwner` n'existe ; le HUD client et la bulle ne peuvent donc pas être livrés en Phase 3 sans élargir le périmètre.
-- **[FAIT]** Aucun fichier Java, ressource, build, configuration Gradle ou dépendance modifié ; aucun test relancé, aucun serveur lancé, aucun monde créé. Les seuls changements sont documentaires : `PHASE3_PREPARATION.md`, `ROADMAP.md`, `CURRENT_STATE.md`, `RISKS.md`, `RAPPORT.md`.
-- **[FAIT]** Vérification documentaire : `git diff --check -- ROADMAP.md CURRENT_STATE.md RISKS.md RAPPORT.md` → code de sortie 0 ; aucun espace de fin de ligne dans `PHASE3_PREPARATION.md`. Aucun test Gradle exécuté, puisque aucun code n'a changé.
-- **[FAIT]** Git : branche `feat/phase1-entity-lang`, HEAD `76c9301`, arbre non propre ; aucun staging, commit, push, fetch, merge, rebase ou changement de branche ; état distant **[INCONNU]**.
-- **[PROPOSITION]** Revue du plan, puis validation explicite des décisions D-P3-1 à D-P3-5 avant toute implémentation. La Phase 3 reste **non démarrée** ; P3-DEC-01 doit être tranché avant la Phase 4.
-
-**Périmètre de revue** : cohérence du découpage Phase 3/4/5/9, justesse du schéma 2 et de la migration, faisabilité du pilote minimal sans scheduler, absence de dépendance GeckoLib, et suffisance des critères de validation. Aucun code n'est à relire dans cet addendum.
-
-## Addendum A23 — 2026-11-30 — Restauration des besoins dans le plan Phase 3
-
-- **[DÉCISION]** L'utilisateur signale que le plan Phase 3 ne définit aucune restauration des besoins : `FED` et `SLEPT` ne touchaient que les émotions, ce qui rend le test du compagnon suivi impossible. Il demande de corriger le plan et d'aligner les critères, **sans coder**. Il autorise ensuite le commit et le merge vers `master`, avec conservation d'une branche de sauvegarde pré-alpha.
-- **[FAIT]** `PHASE3_PREPARATION.md` §5.2.1 définit l'API `restore`, la table d'effets et l'ordre déterministe : `FED` → satiété +400, confort +50 ; `SLEPT` → énergie +600, confort +200 ; `INTERACTED` → attention +250, confort +25 ; `SOCIALIZED` → attention +150 ; `RETURNED_HOME` → confort +150, attention +100, sécurité +200 ; `DANGER` → sécurité −100 à −400.
-- **[FAIT]** Restauration passive : attention +1 par passe de 20 ticks si propriétaire à ≤ 16 blocs (plafond 900) ; sécurité +1 par passe hors danger (plafond 800) ; aucune restauration passive de satiété, énergie ou confort. `restore` ne modifie pas `lastNeedsTick`, ce qui évite le double comptage.
-- **[FAIT]** Critères alignés : V3-17 (effets d'événements), V3-18 (restauration passive), V3-19 (ordre et absence de double comptage) ; la simulation de 3 jours décrit un calendrier explicite (`FED`/`SLEPT` toutes les 24 000 ticks, `INTERACTED` toutes les 6 000 ticks, propriétaire à ≤ 16 blocs) et vérifie la remontée effective. Le test de gameplay naturel reste Phase 4, faute d'action de nourrissage.
-- **[FAIT]** `ROADMAP.md` : Phase 3 ajoute la restauration des besoins et le test headless avec événements ; `CURRENT_STATE.md` : bandeau A23 et §1.2 ; `RISKS.md` : R-41 précisé et R-43 ajouté (restauration absente ou déséquilibrée, score 9).
-- **[FAIT]** Aucun fichier Java, ressource, build, configuration Gradle ou dépendance modifié dans cette correction. Aucun serveur, aucun monde, aucun test en jeu.
-- **[FAIT]** Tests exécutés avant commit : `./gradlew test --rerun-tasks --offline` → `BUILD SUCCESSFUL` en 2 min 28 s ; 10 suites, **88 tests**, 0 échec, 0 erreur, 0 test ignoré (XML `build/test-results/test`). Ceci prouve les tests unitaires, pas le gameplay.
-- **[FAIT]** Git avant commit : branche `feat/phase1-entity-lang`, HEAD `76c9301`, arbre non propre (modifications suivies, sources/tests non suivis, documents et rapports non suivis) ; aucun staging initial. Les opérations de commit, branche de sauvegarde et merge sont autorisées explicitement par l'utilisateur et consignées en A24.
-- **[PROPOSITION]** Valider les décisions D-P3-1 à D-P3-5 avant l'implémentation ; la Phase 3 reste non démarrée.
-
-**Périmètre de revue** : vérifier que la table §5.2.1 couvre bien satiété, énergie, confort et attention, que les producteurs Phase 3/Phase 4 sont distingués, que le calendrier de 3 jours est cohérent avec les taux de décroissance, et qu'aucun code n'a été introduit. Aucun code n'est à relire dans cet addendum.
-
-## Addendum A24 — 2026-11-30 — Commit, sauvegarde pré-alpha et merge master
-
-- **[DÉCISION]** L'utilisateur autorise le commit de la version courante, son merge dans `master` et sa conservation comme sauvegarde jouable pré-alpha dans une branche dédiée, sans push.
-- **[FAIT]** Commit principal `da25eff` sur `feat/phase1-entity-lang` : **58 fichiers**, 10 759 insertions, 591 suppressions. Il contient la Phase 2 (profil NBT, repository, cycle de vie, commandes de diagnostic, 10 suites de tests), les runbooks, le protocole, l'historique des rapports, le plan Phase 3 corrigé et les documents de clôture. Aucun fichier ignoré (`server-t4-t6/`, `build/`) n'a été ajouté.
-- **[FAIT]** Branche de sauvegarde **`pre-alpha/phase2-2026-11-30`** créée sur `da25eff`, avant le merge. Elle conserve exactement la version jouable pré-alpha.
-- **[FAIT]** Merge `--no-ff` de `feat/phase1-entity-lang` dans `master` : commit de merge **`cfd66be`**, sans conflit. `master` contenait alors les 58 fichiers du commit principal et l'historique Phase 1.
-- **[FAIT]** Tests avant commit : `./gradlew test --rerun-tasks --offline` → `BUILD SUCCESSFUL` en 2 min 28 s ; 10 suites, **88 tests**, 0 échec, 0 erreur, 0 test ignoré (XML `build/test-results/test`). `spotlessCheck --rerun-tasks --offline` → `BUILD SUCCESSFUL` en 13 s. Ces vérifications prouvent les tests unitaires et le formatage, pas le gameplay.
-- **[FAIT]** Aucun serveur, aucun monde, aucune acceptation d'EULA, aucun test en jeu, aucun push. `origin/master` reste à `f78ad5d` et `origin/feat/phase1-entity-lang` à `76c9301` ; sans `fetch`, l'état distant exact est **[INCONNU]**. `master` est en avance locale de 4 commits avant le présent addendum, puis de 5 après son commit documentaire.
-- **[FAIT]** Le présent addendum ne modifie que `RAPPORT.md` et `CURRENT_STATE.md` ; aucun code, aucune dépendance, aucun build n'est changé.
-- **[PROPOSITION]** La branche `pre-alpha/phase2-2026-11-30` est la sauvegarde à utiliser pour rejouer la Phase 2 ; `master` reste la ligne principale. Les décisions D-P3-1 à D-P3-5 restent à valider avant l'implémentation de la Phase 3.
-
-**Périmètre de revue** : vérifier l'exactitude des hashes, du périmètre du commit, de l'absence de fichiers de serveur et de secrets, la correspondance entre `da25eff`, la branche pré-alpha et le merge `cfd66be`. Aucun code n'est à relire dans cet addendum.
-
-## Addendum A25 — 2026-11-30 — Push GitHub de la pré-alpha et de master
-
-- **[DÉCISION]** L'utilisateur autorise explicitement le push vers GitHub, constatant qu'il n'avait pas encore été fait. Aucun force push, aucun tag, aucune modification de code.
-- **[FAIT]** Commande exécutée : `git push origin master feat/phase1-entity-lang pre-alpha/phase2-2026-11-30` → code de sortie **0**.
-- **[FAIT]** Refs distantes mises à jour : `master` `f78ad5d` → **`a58869a`** ; `feat/phase1-entity-lang` `76c9301` → **`da25eff`** ; nouvelle branche **`pre-alpha/phase2-2026-11-30`** → **`da25eff`**.
-- **[FAIT]** Contrôle `git ls-remote --heads origin` : `refs/heads/master` = `a58869a`, `refs/heads/feat/phase1-entity-lang` = `da25eff`, `refs/heads/pre-alpha/phase2-2026-11-30` = `da25eff`. `git status` indique `master...origin/master` synchronisé, arbre propre.
-- **[FAIT]** Aucun serveur, aucun monde, aucun test en jeu, aucune modification de dépendance. Les tests unitaires et `spotlessCheck` restent ceux d'A24 (88 tests, 0 échec).
-- **[PROPOSITION]** `master` est désormais la ligne principale distante ; `pre-alpha/phase2-2026-11-30` reste la sauvegarde jouable figée sur `da25eff`. Les décisions D-P3-1 à D-P3-5 restent à valider avant l'implémentation de la Phase 3.
-
-**Périmètre de revue** : vérifier les trois refs distantes, l'absence de force push et la correspondance entre `da25eff` (branche pré-alpha) et `a58869a` (master). Aucun code n'est à relire dans cet addendum.
-
----
-
-# INT-20261130-03 — Corrections B1 et B3 après la campagne T4
-
-## Périmètre de revue
-
-- **[DÉCISION]** L'utilisateur demande de relire les problèmes rencontrés et de voir comment corriger le ou les bugs.
-- **[FAIT]** Code : `Config.java`, `CompanionLifecycle.java` ; tests : `OwnerOfflinePolicyTest.java`, `CompanionLifecycleStateTest.java`. Documentation : `CURRENT_STATE.md`, `RAPPORT.md` et archivage verbatim de `INT-20261129-17` dans `reports/`.
-- **[FAIT]** Aucun lancement du serveur ni ouverture du monde, aucune copie de jar dans le modpack, aucune modification du serveur ou du monde.
-- **[INCONNU]** Source du ticket `Teleport` B2 et comportement exact à l'arrêt du serveur B5 ; aucune neutralisation ni modification de monde ne sont tentées.
-
-## A. Informations générales
-
-- **[FAIT]** Date : 2026-11-30 ; Windows 11 ; Forge 1.7.10 ; Gradle 9.7.1 ; lanceur Gradle Java Temurin 8 et daemon déclaré Java 25 (`./gradlew --version`).
-- **[FAIT]** Branche `feat/phase1-entity-lang`, HEAD `76c9301`. Arbre non propre avant intervention, contenant des modifications suivies et de nombreux fichiers non suivis ; ces travaux préexistants sont conservés.
-
-## B. Résumé des travaux
-
-- **[FAIT]** B1 : le profil reflète la position et l'orientation de la projection acceptée, ainsi que sa position au moment de la déconnexion. La position précédemment périmée ne dépend plus d'un déchargement de chunk pour guider la décision `GO_HOME`.
-- **[FAIT]** B3 : la valeur normalisée est écrite dans la propriété Forge si elle diffère de la valeur lue ; Forge peut ainsi détecter et sauvegarder le changement.
-- **[FAIT]** Le test B3 crée un fichier temporaire, vérifie `BOGUS` → `GO_HOME`, `stay` → `STAY` et `STORE` → `STORE`, puis relit la configuration.
-- **[FAIT]** B2 : le code source Miyabi ne contient pas de gestionnaire Forge de chunk loading ; l'origine du ticket reste inconnue. Le chargement lui-même n'est pas supprimé.
-
-## C. Modifications du code
-
-- **[FAIT]** `CompanionLifecycle.processLoadedCompanions` met à jour `lastKnown` après acceptation de la revendication ; si dimension, coordonnées entières et orientation sont identiques, aucune réindexation n'est faite. `onOwnerLoggedOut` recherche d'abord la projection revendiquée valide ; à défaut de revendication, il utilise une projection vivante trouvée, puis actualise son profil avant `isAtHome`.
-- **[FAIT]** Une modification de position appelle `CompanionWorldData.reindex` pour mettre à jour l'index spatial et marquer les données comme modifiées. Un doublon refusé au tick ne met pas le profil à jour.
-- **[FAIT]** `Config.synchronizeConfiguration` utilise `Property.set` sur `ownerOfflinePolicy` seulement en cas de différence, avant le `hasChanged()` / `save()` existant.
-- **[FAIT]** Les tests vérifient la décision au foyer et à sept blocs, le changement de dimension et de chunk, l'absence de marquage sale si rien ne change et la réécriture du fichier. Le contexte temporaire Forge `minecraftHome` est initialisé par réflexion et restauré dans `finally`.
-
-## D. Architecture et sécurité
-
-- **[FAIT]** Les changements restent côté serveur ; aucun nouveau paquet ni accès réseau et aucune dépendance ne sont ajoutés.
-- **[FAIT]** `GO_HOME` reste un rangement simplifié, sans déplacement physique. `offlineStoreDeadlines` reste une map en mémoire et n'est pas persistée au redémarrage.
-- **[INCONNU]** Le coût réel d'actualiser les profils mobiles et les interactions réelles avec les autres mods ne sont pas mesurés.
-
-## E. Tests et vérifications
-
-- **[FAIT]** `./gradlew test --tests com.miyabi.companions.lifecycle.CompanionLifecycleStateTest --tests com.miyabi.companions.lifecycle.OwnerOfflinePolicyTest spotlessCheck --offline` : `BUILD SUCCESSFUL`, 12 tests ciblés, aucun échec, `spotlessCheck` réussi. Cela compile et vérifie ces règles isolées, pas les événements Minecraft réels.
-- **[FAIT]** Première exécution : `spotlessJavaCheck` échoue sur le format des nouveaux tests ; format corrigé. Deuxième exécution : test de fichier échoue car `FMLInjectionData.minecraftHome` vaut `null` hors du jeu ; contexte temporaire initialisé dans le test. Troisième exécution réussie.
-- **[FAIT]** Aucun test en jeu, redémarrage T4-08/T4-09, compilation de jar à installer, test d'arrêt ni mesure de performance effectués pendant cette intervention.
-
-## F. Problèmes et limites
-
-- **[INCONNU]** B2 : ticket `Teleport` de taille 9, source et nécessité inconnues ; ne pas le supprimer sans identification. Le rafraîchissement B1 n'en dépend plus.
-- **[INCONNU]** B5 : ordre des événements de déconnexion lors de `stop` non vérifié ; aucun correctif spéculatif.
-- **[FAIT]** T4-08 reste non concluant ; la perte de l'échéance en mémoire à l'arrêt demeure la limite documentée. T4-09 avait échoué avant ces corrections et doit être retesté en serveur avec le nouveau jar.
-- **[FAIT]** B4 (sauvegardes du monde), B6 (synchronisation des relevés) et B7 (spawn restauré lors de la session précédente) ne sont pas des correctifs Java supplémentaires.
-
-## G. Git
-
-- **[FAIT]** Branche `feat/phase1-entity-lang`, HEAD `76c9301` ; arbre déjà non propre avant et après. Les tests et le répertoire `lifecycle/` étaient déjà non suivis ; `Config.java` et les documents suivis étaient déjà modifiés.
-- **[FAIT]** Aucun staging, commit, push, fetch, merge, rebase ni changement de branche ; état du distant **[INCONNU]**.
-
-## H. Revue externe (Cline)
-
-- **[INCONNU]** Revue indépendante en attente : vérifier l'actualisation de la projection officielle, la réindexation, les cas de doublons et la persistance de configuration ; apprécier les cas réels T4-03/T4-08/T4-09 après installation autorisée du jar.
-
----
-
-# INT-20261130-02 — Phase C : passage en `STORE`, chunk claiming et redémarrage du serveur
-
-## Périmètre de revue
-
-- **Objet** : exécuter la demande explicite de l'utilisateur pour la phase C — autoriser `STORE`, redémarrer le serveur de test avec la nouvelle politique, activer le chunk claiming ServerUtilities en plus du chunk loader Railcraft existant, préparer le profil `b01d3675` pour T4-05 et enchaîner les cas T4 restants.
-- **Fichiers modifiés** : `server-t4-t6/server/config/miyabicompanions.cfg` (`S:ownerOfflinePolicy=STORE`), `server-t4-t6/server/serverutilities/serverutilities.cfg` (`B:chunk_claiming=true`), `RAPPORT.md`, `reports/INT-20261129-16.md` (archivage verbatim de la sixième entrée). Le serveur, son monde et ses logs ne sont pas versionnés.
-- **Hors périmètre** : aucun code Java, ressource, build ou dépendance ; T4-05 à T4-09 ne sont pas exécutés à l'heure de cette entrée ; aucun commit, push, fetch, merge, rebase, staging ni changement de branche.
-- **Point d'attention** : `STORE` n'est pas exposé par `miyabi debug` ; sa prise en compte est établie par la réécriture normalisée du fichier de configuration et sera confirmée par le comportement en T4-05. Le chunk claiming ServerUtilities exige une commande joueur (`/chunks claim`, `/chunks load`) qui n'est pas encore exécutée.
-
-## A. Informations générales
-
-| Élément | Valeur |
-|---|---|
-| Date | 2026-11-30 (session ouverte le 2026-11-29) |
-| Objectif | Passer en politique `STORE`, redémarrer, activer le chunk claiming, préparer `b01d3675` et enchaîner T4-05 à T4-09 |
-| Branche Git | `feat/phase1-entity-lang`, HEAD `76c9301` |
-| État Git avant | Arbre non propre : 12 fichiers suivis modifiés, `RUNBOOK_T4_SERVEUR_DEDIE.md`, `TEST_PROTOCOL_LOTS_3_6.md` et `reports/*.md` non suivis ; aucun staging |
-| État Git après | Idem, plus `RAPPORT.md` et `reports/INT-20261129-16.md` ; aucun commit, push, fetch, merge, rebase ni changement de branche |
-| Autorisation | explicite : « Autorise le passage en STORE et le redémarrage du serveur pour la phase C. Prépare le profil b01d3675 et dis-moi quand me déconnecter pour T4-05. Aussi reactive le chunk loading comme ca plus besoin de faire le timing avec le timing anchor. et faisons tt les test du T04 en meme temps » |
-| Environnement | Windows, Java 8 Temurin `1.8.0_512`, GTNH 2.9.2, serveur `online-mode=false`, `world-t4`, `view-distance=8`, 296 mods chargés côté serveur, console PTY `17560`, JVM `16056` |
-
-## B. Résumé des travaux
-
-1. **Politique `STORE`** : `S:ownerOfflinePolicy` passe de `GO_HOME` à `STORE` dans `server-t4-t6/server/config/miyabicompanions.cfg` (ligne 11) ; le délai `I:ownerOfflineGoHomeDelayTicks=200` (ligne 12) et `B:legacyMigrationEnabled=true` (ligne 13) sont conservés. Après démarrage, le mod réécrit le fichier avec `S:ownerOfflinePolicy=STORE` : la valeur est acceptée et normalisée (`Config.java`, ligne 57). **[FAIT]**
-2. **Chunk claiming** : `B:chunk_claiming=true` dans `server-t4-t6/server/serverutilities/serverutilities.cfg` (ligne 439) ; `B:chunk_loading=true` était déjà actif (ligne 442). Les sous-commandes `chunk claim`, `chunk load`, `chunk info`, `chunk unclaim`, `chunk unload` existent dans `ServerUtilities-2.5.4.jar` (`serverutils/command/chunks`). **[FAIT]**
-3. **Arrêt et redémarrage** : arrêt propre par `stop` à `00:24:10` (sauvegarde des chunks, processus précédent terminé), redémarrage avec la commande Java habituelle, `Done (9.389s)!` à `00:29:19`. **[FAIT]**
-4. **Contrôles après démarrage** : `miyabi debug stats` à `00:32:14` — cycle de vie actif, données écrivables, migration legacy activée, 6 profils, 0 legacy, 2 revendications, file 0, 0 propriétaire en ligne, 0 rangement en attente, états `NONE=2 | UNLOAD=1 | OWNER_OFFLINE=0 | DEATH=3 | ADMIN=0`. **[FAIT]**
-5. **Profil `b01d3675`** : `NONE`, foyer `dim 0 (550, 168, −343)`, dernière position `dim 0 (550, 161, −343)`, chunk `(34, −22)`, revendication entité `47` en dimension 0. L'`entityId` a changé (`177391` avant l'arrêt) : nouvelle adoption au chargement, une seule revendication, pas de doublon. Le chunk est actuellement maintenu par l'Admin Anchor Railcraft en `(552, 161, −344)`. **[FAIT]**
-6. **Outillage console** : dans le PTY, une ligne n'est exécutée qu'avec un `\r` ; un `\n` seul la laisse en attente. Constaté à `00:32:05` (`Unknown command` après envoi de `\r` sur une ligne concaténée), puis commandes exécutées normalement. **[FAIT]**
-
-## C. Modifications du code
-
-Aucune. Aucun fichier Java, ressource, build ou dépendance n'est modifié. Les changements sont limités à deux fichiers de configuration du serveur de test — non versionnés — et à la documentation (`RAPPORT.md`, `reports/INT-20261129-16.md`).
-
-## D. Architecture et sécurité
-
-- **Politique `STORE`** : à la déconnexion, `OwnerOfflinePolicy.STORE.decide(...)` renvoie toujours `Action.STORE` (`OwnerOfflinePolicy.java`, lignes 57–60) ; le compagnon est rangé immédiatement au foyer et son profil passe `OWNER_OFFLINE`, sans échéance. La décision reste serveur-authoritative.
-- **Chunk claiming** : ServerUtilities 2.5.4 force le chargement des chunks revendiqués côté serveur ; aucune classe cliente n'est requise. Le chunk loader Railcraft reste actif en parallèle ; il faudra le retirer pour discriminer les deux mécanismes.
-- **Mode hors-ligne** : `online-mode=false` et UUID hors-ligne restent réservés au serveur de test local ; aucune exposition publique.
-- **Sécurité des données** : aucune écriture hors du monde de test `world-t4` ; le monde principal n'est pas touché.
-
-## E. Tests et vérifications
-
-| Cas | Méthode | Relevé | Verdict |
+| Commande / action | Résultat | Ce que cela prouve | Ce que cela ne prouve pas |
 |---|---|---|---|
-| Configuration `STORE` | relecture du fichier après démarrage | `S:ownerOfflinePolicy=STORE` réécrit par le mod | **OK** (valeur acceptée) |
-| Démarrage | console PTY | `Done (9.389s)!` à `00:29:19`, 296 mods | **OK** |
-| Cycle de vie | `miyabi debug stats` | actif, écrivable, migration activée, 6 profils | **OK** |
-| Profil `b01d3675` | `miyabi debug profile <uuid>` | `NONE`, entité `47` revendiquée, chunk `(34, −22)` | **OK** (prêt pour T4-05) |
-| Chunk claiming | configuration + jar | `chunk_claiming=true`, sous-commandes présentes | **config OK, non exercé en jeu** |
-| T4-05 à T4-09 | — | — | **NON EXÉCUTÉS** à l'heure de cette entrée |
+| `./gradlew spotlessApply --offline` | `BUILD SUCCESSFUL` | formatage appliqué | le gameplay |
+| `./gradlew build --offline` | `BUILD SUCCESSFUL`, 167 tests, 17 suites, 0 échec | compilation, tests unitaires, remapping et assemblage | le comportement Forge en jeu |
+| `javap -verbose` sur `ItemMiyabiDebugger` | `major version: 52` | bytecode Java 8 | l'exécution sur la JVM du jeu |
+| Démarrage final du serveur | `Done (16.515s)!` à 00:10:56, PID 8940 | le mod et l'item se chargent dans GTNH 2.9.2 | un test client |
+| `grep debugger logs/fml-server-latest.log` | `Fixed item id mismatch ... 10566 (init) -> 11440 (map)` | l'item est enregistré | son clic droit |
+| Test `debug testdrown` (jar temporaire, serveur PID 6076) | `DROWN CANCELLED amount=2.00 tick=47`, `health=20.00`, aucun `DAMAGE type=drown` | `DamageSource.drown` est intercepté et annulé | la survie globale du montage ; le test client |
+| Même test, ticks suivants | `DAMAGE #1 type=fall amount=36.00` après sortie de la poche d'eau | la chute est une cause distincte | que le compagnon serait resté vivant dans ce montage |
+| `/setblock 256 150 -342 air` (nettoyage) | `The block couldn't be placed` | commande exécutée | l'état exact du bloc de test ; à vérifier |
 
-- **Stalles** : un `Can't keep up! ... Running 2914ms behind, skipping 58 tick(s)` à `00:29:46` pendant le chargement des quêtes. Aucune incidence observée sur l'état des profils. **[FAIT]**
-- **Redémarrage des quêtes** : `Reloaded default quest database` à `00:29:34` ; `Server Utilities: Reloaded server in 96ms` à `00:29:43`. **[FAIT]**
+- **[FAIT]** Le test serveur synthétique a utilisé un **jar temporaire** avec `testdrown`, `AQUA` et un spawn au point de spawn du monde ; le jar final a été reconstruit après retrait et son SHA est revenu à `ba7e3786…`.
+- **[FAIT]** Journaux de preuve : test temporaire `C:\Users\Ulrich\AppData\Local\Temp\codebuff-process-S3bCtz\stdout.log` (lignes `DROWN CANCELLED` et `DAMAGE #1 type=fall`) ; serveur final `C:\Users\Ulrich\AppData\Local\Temp\codebuff-process-G5kTrU\stdout.log` (`Done (16.515s)!` à 00:10:56) et `server-t4-t6/server/logs/fml-server-latest.log` (enregistrement de `debugger`).
+- **[FAIT]** Le test ne remplace pas un test en jeu avec un client : il prouve l'appel et l'annulation de la source `drown`, pas le rendu, l'interface, le clic droit de l'outil ni une session joueur complète.
+- **[FAIT]** Le `DROWN CANCELLED` est lu à `tick=47`, avec `health=20.00` ; le log montre ensuite une chute de 36 dégâts. La santé finale et la mort éventuelle de l'entité de test n'ont pas été journalisées ; la survie globale du montage est **[INCONNU]**.
+- **[FAIT]** Aucun test unitaire nouveau n'a été ajouté pour l'outil de debug ou pour l'annulation `drown` ; la couverture reste à compléter.
 
 ## F. Problèmes et limites
 
-- **Pas de second joueur** : le téléphone n'est toujours pas connecté ; le chunk loader et, à terme, le chunk claiming remplacent le second joueur.
-- **`STORE` non exposé** : `miyabi debug stats` n'affiche pas la politique ; la preuve comportementale reste à produire en T4-05.
-- **Chunk claiming non exercé** : `/chunks claim` et `/chunks load` sont réservés à un joueur et n'ont pas encore été lancés ; l'Admin Anchor est toujours posé et maintient le chunk, ce qui ne permet pas encore d'attribuer le maintien à ServerUtilities.
-- **Ordre des cas** : les cas dépendants de la configuration ne peuvent pas être simultanés ; après `STORE` (T4-05→07), il faudra `BOGUS` puis `GO_HOME`, chacun avec un redémarrage.
-- **T4-08** : l'arrêt du serveur pendant le délai `GO_HOME` reste une limite connue (échéance non persistée).
-- **`entityId` changeant** : `177391` → `47` après redémarrage ; à consigner comme ré-adoption et non comme doublon.
-- **Non vérifié** : T4-05 à T4-09, l'effet réel de `STORE`, le chunk claiming sans Anchor.
+- **[FAIT]** **P3-10-06 non corrigé** : un clic droit produit toujours deux appels `EntityCompanion.interact` (Backhand main/offhand) et deux `INTERACTED` ; la correction par dedupe reste à autoriser.
+- **[FAIT]** **Outil debug non testé au clic droit** : aucun client n'était connecté. Commande prévue : `/give Dreeper160 miyabicompanions:debugger`, puis clic droit sur un mob.
+- **[FAIT]** **Test P3-10-07 partiel** : la noyade est annulée, mais l'entité de test est sortie de la poche d'eau d'un bloc et a subi une chute de 36 dégâts. Ce n'est pas une noyade ; le montage ne prouve pas la survie complète. Le test dans une vraie poche d'eau, avec un joueur, reste à faire.
+- **[FAIT]** Le nettoyage du bloc d'eau de test au spawn a répondu `The block couldn't be placed` ; le bloc est probablement déjà air ou a été emporté, mais son état final n'est pas confirmé.
+- **[FAIT]** L'instrumentation `CompanionTrace` (P3-10-06/07) est toujours présente ; son retrait n'est pas autorisé dans cette intervention.
+- **[FAIT]** Le serveur final reste lancé (PID 8940) ; aucun client n'est connecté. Aucun commit, push, fetch, merge, rebase ou changement de branche.
 
 ## G. Git
 
-- Branche : `feat/phase1-entity-lang`, HEAD `76c9301`.
-- Fichiers suivis modifiés (identiques à l'entrée précédente) ; nouveaux fichiers de cette entrée : `RAPPORT.md` (modifié), `reports/INT-20261129-16.md` (créé).
-- Aucun staging, commit, push, fetch, merge, rebase ni changement de branche. `git diff --check` exécuté après rédaction : à consigner dans l'addendum si un écart apparaît.
+- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre (37 entrées `git status --short` avant la mise à jour documentaire) ; aucun élément indexé.
+- **[FAIT]** Fichiers concernés par cette intervention : `EntityCompanion.java`, `CompanionTrace.java`, `ItemMiyabiDebugger.java` (nouveau), `CommonProxy.java`, `CommandMiyabi.java`, les deux fichiers de langue, `debugger.png` (nouveau), `build/tmp/make_debugger_texture.py`.
+- **[FAIT]** Aucun staging, commit, push, pull, fetch, merge, rebase, tag ou changement de branche. L'état distant est **[INCONNU]** sans fetch.
+- **[FAIT]** `git diff --check` → code de sortie 0 ; l'avertissement CRLF/LF de `RAPPORT.md` est un avertissement de conversion, pas une erreur de diff.
 
-## H. Revue externe (Cline)
+## H. Revue externe ou décision de l'utilisateur
 
-**Statut : en attente.** Questions prioritaires :
+- **[DÉCISION]** L'utilisateur autorise la correction P3-10-07 et laisse carte blanche pour l'item de debug.
+- **[FAIT]** Aucun reviewer externe n'est intervenu ; cette entrée est une auto-revue de l'agent, pas une validation indépendante.
+- **[PROPOSITION]** Prochaine étape : tester l'outil au clic droit avec un client, puis refaire le test P3-10-07 dans une vraie poche d'eau ; P3-10-06 reste à corriger après autorisation distincte.
 
-1. La réécriture normalisée de `S:ownerOfflinePolicy=STORE` suffit-elle à établir que la politique est chargée, ou faut-il exposer la politique dans `debug stats` ?
-2. Faut-il retirer l'Admin Anchor avant T4-05 pour prouver que ServerUtilities maintient seul le chunk, au risque de décharger le chunk si `/chunks load` échoue ?
-3. Le changement d'`entityId` après chaque redémarrage doit-il être documenté comme ré-adoption systématique dans le runbook ?
+## Compte rendu pédagogique
 
-### Addendum A1 — 2026-11-30 — T4-05, T4-06 et T4-07
+### Ce qu'on voulait faire
 
-**Contexte.** Politique `STORE`, chunk claiming ServerUtilities actif. L'Admin Anchor a été retiré : remplacement par de la stone (le bloc Railcraft refusait le remplacement direct par de l'air), puis par de l'air ; `testforblock 552 161 -344 minecraft:air` répond « Successfully found the block ». Après ce retrait, `dump_chunkloaders 0` liste toujours le ticket `[34, −22] (size 1)` : le chunk du foyer est maintenu par ServerUtilities, plus par l'Anchor. **[FAIT]**
+Empêcher un compagnon de mourir noyé après un knockback dans l'eau, et fournir un outil de diagnostic pour lire rapidement l'état d'une entité.
 
-**T4-05.** Déconnexion à `00:47:24` ; lecture à `00:47:36` (12 s après) : profil `OWNER_OFFLINE`, **aucune revendication**, dernière position = foyer `(550, 168, −343)` ; `stats` : 6 profils, 0 revendication, 0 en attente, 0 propriétaire en ligne, `OWNER_OFFLINE=3 | DEATH=3`. **Réserve** : le relevé tombe à 12 s, au-delà de l'échéance de 10 s qu'aurait utilisée `GO_HOME` ; l'immédiateté stricte de `STORE` n'est donc pas prouvée par ce relevé, seul l'état final l'est. **[FAIT avec réserve]**
+### Ce que j'ai modifié
 
-**T4-06.** Lecture à `00:48:45` (81 s après la déconnexion) : `OWNER_OFFLINE`, aucune entité, aucune revendication ; `dump_chunkloaders 0` montre toujours `[34, −22] (size 1)`, sans Admin Anchor. Aucune entité fantôme n'est réapparue dans le chunk chargé. **Validé.** **[FAIT]**
+- Une poussée verticale douce (`0.04` par tick, plafonnée à `0.08`) est appliquée avant la physique vanilla.
+- `attackEntityFrom` reconnaît la source vanilla `drown` et renvoie `false` : le dégât est annulé, sans toucher aux autres sources.
+- Un item `debugger` affiche dans le chat les données d'une entité vivante ; il est réservé aux OP et ne modifie rien.
 
-**T4-07.** Reconnexion à `00:50:01` en `(550.69, 161, −341.60)` ; lecture à `00:50:24` (23 s) : profil `NONE`, entité `185113` revendiquée, une revendication pour ce profil (`revendications 2` au total, pour deux profils du même propriétaire), dernière position = foyer. Aucun log `doublon pour le profil` dans `latest.log`. **Validé** sous réserve de la confirmation `nearby` côté joueur. **[FAIT]**
+### Explication du code
 
-**EntityId.** `47` avant la déconnexion → `185113` après la reconnexion : nouvelle adoption au chargement, une seule revendication, pas de doublon. **[FAIT]**
+- `if (source == DamageSource.drown)` compare la **référence** de l'objet source : c'est la source exacte utilisée par `EntityLivingBase` pour la noyade. `return false` signifie « dégât refusé » ; `super.attackEntityFrom` n'est donc pas appelé pour ce cas.
+- `onLivingUpdate()` est appelée à chaque tick. En ajoutant la vitesse **avant** `super.onLivingUpdate()`, la physique de l'eau la consomme dans le même tick ; après `super`, elle ne ferait que préparer le tick suivant.
+- `static final` définit une constante de classe, comme une `#define` en C mais typée et vérifiée par le compilateur.
+- `@Override` demande au compilateur de vérifier que la méthode redéfinit bien une méthode de la superclasse.
+- `instanceof` teste le type réel d'un objet avant un transtypage ; l'outil l'utilise pour ajouter les champs propres à `EntityCompanion` sans casser les autres mobs.
+- `itemInteractionForEntity` est l'équivalent Forge du clic droit sur une entité ; retourner `true` consomme l'interaction et évite un `INTERACTED` parasite.
 
-**Limites.** T4-08 (`GO_HOME` + arrêt pendant le délai) reste à exécuter. Le fichier `miyabi_companions.dat` n'a pas été réécrit à la déconnexion (`mtime` `00:17:15`), donc l'horodatage du rangement ne peut pas être établi par le fichier ; seule la lecture console fait foi. **[FAIT]**
+### Nouveaux concepts Java
 
-### Addendum A2 — 2026-11-30 — T4-09 : valeur de configuration invalide
+- constante `static final` et portée de classe ;
+- redéfinition (`@Override`) et appel à `super` ;
+- comparaison de références avec `==` (à ne pas confondre avec `equals` pour des chaînes) ;
+- `instanceof` et transtypage sûr ;
+- retour booléen comme décision d'annulation dans une API.
 
-**Préparation.** `S:ownerOfflinePolicy=BOGUS` écrit dans `server-t4-t6/server/config/miyabicompanions.cfg` (ligne 11). Arrêt propre par `stop` à `00:54:24` (fin de processus, code de sortie 0), redémarrage à `00:55:46`, `Done (13.641s)!` à `01:00:42`.
+### Ce que tu dois retenir
 
-**Attendus du runbook et résultats.**
+Une méthode de dégâts peut refuser un dégât en renvoyant `false`. Ici, seul `drown` est refusé : une chute, un coup ou du feu continuent de passer. La flottabilité ne remplace pas l'annulation : elle rend le comportement plus réaliste, mais c'est l'annulation qui garantit la survie à la noyade.
 
-| Attendu | Résultat |
-|---|---|
-| Démarrage sans exception | **OK** : `Done (13.641s)!` à `01:00:42` |
-| Fichier `.cfg` réécrit avec `S:ownerOfflinePolicy=GO_HOME` | **ÉCHEC** : le fichier contient toujours `S:ownerOfflinePolicy=BOGUS` après démarrage |
-| `debug stats` répond normalement | **OK** : à `01:01:52`, cycle de vie actif, données écrivables, 6 profils |
-| Aucun crash-report lié à `com.miyabi` | **OK** : aucun dossier `crash-reports` |
+### Comment vérifier que tu as compris
 
-**Cause** [FAIT]. `Config.synchronizeConfiguration` lit la valeur avec `configuration.getString(...)`, puis normalise la **variable statique** `ownerOfflinePolicy`. Or `configuration.hasChanged()` ne suit que les modifications effectuées par l'objet `Configuration` (entrées manquantes ou valeurs invalides détectées par Forge) ; une affectation à une variable Java statique ne le marque pas. `hasChanged()` reste donc `false`, `configuration.save()` n'est pas appelé, et le fichier garde `BOGUS`. Le commentaire du code (« de sorte que le fichier affiche la valeur réellement appliquée ») est donc inexact.
+1. Pourquoi le test a-t-il utilisé `Air=-19` et non `Air=-20` ?
+2. Que se passerait-il si on remplaçait `source == DamageSource.drown` par `source != null` ?
+3. Pourquoi `onLivingUpdate` doit-il être avant `super.onLivingUpdate()` pour la flottabilité ?
+4. Pourquoi l'outil de debug ne doit-il pas être utilisable par un joueur non OP ?
 
-**Conséquence.** La politique appliquée en mémoire est bien `GO_HOME` : `OwnerOfflinePolicy.fromConfig("BOGUS")` retourne `GO_HOME`, comportement couvert par `OwnerOfflinePolicyTest`. Mais le fichier n'en porte pas trace ; T4-09 échoue sur son critère de réécriture.
+## Addendum A1 — 2026-12-01 — Jar client Prism et copie de distribution
 
-**Proposition** (non appliquée). Après normalisation, si la valeur normalisée diffère de la valeur brute lue, écrire la valeur normalisée dans l'objet `Configuration` avant `save()` (par exemple `configuration.get(CATEGORY_GENERAL, "ownerOfflinePolicy", ...).set(ownerOfflinePolicy)`), ou appeler `configuration.save()` lorsque les deux diffèrent. Cela modifie `Config.java` et exige une autorisation explicite de l'utilisateur.
+- **[DÉCISION]** L'utilisateur signale qu'il n'a pas le nouveau jar client ; le jar final est installé dans l'instance Prism de test, avec sauvegarde de l'ancien.
+- **[FAIT]** Ancien jar client : `miyabicompanions-p3-10.jar`, **121 833 octets**, SHA-256 `d480cc8706939a0383bcbc79fe710bbccc555c926bcf250bfb3a20e9808ffc9f` ; sauvegardé dans `.minecraft/miyabi-backups/miyabicompanions-avant-p3-10-06-d480cc87.jar`.
+- **[FAIT]** Nouveau jar client : `miyabicompanions-p3-10.jar`, **133 968 octets**, SHA-256 `ba7e3786d7f74e128efeb1b2650fc28d44a7e798282b2db52a31cc2e5e6f2bce`, installé dans `C:\Users\Ulrich\AppData\Roaming\PrismLauncher\instances\GT New Horizons 2.9.2\.minecraft\mods`.
+- **[FAIT]** Un seul jar Miyabi dans `mods/` ; contrôle par `find` : `miyabicompanions-p3-10.jar 133968`.
+- **[FAIT]** Copie de distribution : `dist/miyabicompanions-p3-10.jar` (même SHA-256) et `dist/miyabicompanions-p3-10.jar.sha256`.
+- **[FAIT]** Le client Minecraft/Prism n'a **pas** été lancé ; le nouveau jar ne sera chargé qu'au prochain démarrage du client. Le clic droit de l'outil reste **NON TESTÉ**.
+- **[FAIT]** Aucun commit, staging, push, fetch, merge, rebase ou changement de branche ; état distant **[INCONNU]**.
 
-**Portée.** Aucun code modifié. T4-08 reste à exécuter avec la politique `GO_HOME` effectivement appliquée en mémoire.
+## Addendum A2 — 2026-12-02 — Premier test en jeu : outil, coups et limite de la validation `drown`
 
-### Addendum A3 — 2026-11-30 — T4-08 interrompu : inventaire des défauts rencontrés
+- **[DÉCISION]** L'utilisateur teste le jar client installé dans Prism sur le serveur final `world-p3-10` ; il rapporte trois coups et une santé de 17/20, sans régénération.
+- **[FAIT]** L'item `miyabicompanions:debugger` fonctionne en jeu : un clic droit sur le compagnon affiche `[Miyabi Debug]`, avec `profil`, `propriétaire`, `revendiqué`, `santé`, `air`, `eau`, etc. Le serveur journalise les mêmes lignes sous `[DEBUG-ITEM]`.
+- **[FAIT]** Trois coups à mains nues : `DAMAGE #1/#2/#3 type=player amount=1.00` ; santé **20.00 → 19.00 → 18.00 → 17.00**. Une perte de 1 PV par coup est le comportement attendu d'une attaque à mains nues, pas un dégât de noyade.
+- **[FAIT]** Aucune régénération observée : `EntityLivingBase` n'ajoute pas de régénération passive dans cette version, et `EntityCompanion` n'en ajoute pas. Rester à 17/20 est donc cohérent ; ce n'est pas une régression.
+- **[FAIT]** Au clic de diagnostic de 00:46:55, `santé=17.00/20.00`, `air=295`, `eau=true`, `dansBloc=false`. Le troisième coup et ce clic ont eu lieu hors de l'eau (`eyeBlock=air`).
+- **[FAIT]** Aucun `DROWN CANCELLED` et aucun `DAMAGE type=drown` dans ce passage. L'air n'a pas atteint la valeur de noyade (`-20`) : le compagnon n'est resté que quelques ticks sous l'eau.
+- **[INCONNU]** **P3-10-07 n'est donc pas validé en conditions réelles par ce test.** Le test synthétique précédent reste la seule preuve de l'annulation de `DamageSource.drown`. Pour valider en jeu, il faut maintenir le compagnon sous l'eau environ 300 ticks (15 s), idéalement dans une poche fermée par un plafond, puis vérifier que la santé ne baisse pas par paliers de 2.
+- **[FAIT]** Chaque clic de l'outil déclenche aussi un appel `EntityCompanion.interact` et un `INTERACTED` (une fois par clic dans ce passage). En 1.7.10, l'interaction de l'entité (`interactFirst`) est appelée avant `itemInteractionForEntity` ; le `return true` de l'outil ne peut donc pas l'empêcher. L'outil n'est pas strictement sans effet ; ce point est distinct de P3-10-06 et n'a pas été corrigé.
+- **[INCONNU]** P3-10-06 : aucun double `INTERACTED` observé sur ces clics, mais ce n'est pas la configuration qui avait reproduit le double appel (main + offhand) ; le cas reste ouvert.
+- **[FAIT]** Aucun code, jar, dépendance ou version modifié par ce test. Aucun commit, staging, push, fetch, merge, rebase ou changement de branche ; état distant **[INCONNU]**.
 
-Session arrêtée à la demande de l'utilisateur (00:44 UTC, 01:44 locale). Trois tentatives de T4-08, aucune concluante. Aucun code modifié pendant cette session.
+## Addendum A3 — 2026-12-02 — P3-10-07 validé en conditions réelles : noyade annulée
 
-#### B1 — `lastKnown` périmé : `GO_HOME` range immédiatement au lieu de différer **[FAIT]**
+- **[DÉCISION]** L'utilisateur enferme le compagnon sous l'eau et observe l'air descendre jusqu'à 0, puis osciller entre 0 et -20 sans perte de vie.
+- **[FAIT]** Le journal serveur contient des `DROWN CANCELLED amount=2.00` répétés toutes les 20 ticks du 01:01:13 au 01:02:09 (entité 39852, profil `46b149fb-4251-40b8-95e2-1f3efe1a0fc1`, position `(752.250,88.063,-340.856)`).
+- **[FAIT]** La santé reste **17.00/20.00** pendant toute la séquence ; aucun `DAMAGE type=drown`, aucune mort, aucun autre dégât périodique n'est journalisé.
+- **[FAIT]** Les diagnostics intermédiaires montrent `air=-7`, `air=0` puis `air=-10`, toujours avec `santé=17.00/20.00`, `eau=true` et `mort=false`.
+- **[FAIT]** L'oscillation 0 ↔ -20 est le cycle vanilla : à `-20`, `EntityLivingBase` remet l'air à `0`, puis appelle `attackEntityFrom(DamageSource.drown, 2.0)`. La redéfinition de `EntityCompanion` annule cet appel, donc la santé ne baisse pas ; la « remontée » de l'air est ce reset, pas une régénération.
+- **[FAIT]** **P3-10-07 est validé en conditions réelles** : la noyade répétée est bien interceptée avec un vrai joueur, un vrai compagnon et une vraie poche d'eau. Cela complète le test synthétique `Air=-19`.
+- **[INCONNU]** Le comportement sous d'autres sources de dégâts (chute, feu, suffocation, TNT) n'est pas couvert par ce test et reste hors du périmètre P3-10-07.
+- **[FAIT]** P3-10-06 reste ouvert : aucun double `INTERACTED` n'a été observé sur ces clics, mais l'outil de debug déclenche lui-même un `INTERACTED` par clic via `interactFirst`.
+- **[FAIT]** Aucun code, jar, dépendance ou version modifié ; seuls `RAPPORT.md` et `CURRENT_STATE.md` changent. `git diff --check` passe. Aucun commit, staging, push, fetch, merge, rebase ou changement de branche ; état distant **[INCONNU]**.
 
-- **Preuve** : `miyabi debug profile b01d3675-9e2c-4467-9446-28af70f16017` affiche `dernière pos : dim 0 (550, 168, -343)` alors que `/miyabi debug nearby 32` donne l'entité 47 à `(550, 161, -343)` (capture du 30/11, 01:07).
-- **Cause** : `CompanionLifecycle.markDormant` n'écrit `lastKnown` qu'au déchargement du chunk (l. 719-723) ; les seuls autres écrivains sont la création (`CompanionSpawn` l. 91), la mort (l. 350), le despawn admin (l. 365) et le rangement (`storeAtHome` l. 416). Aucune mise à jour au tick.
-- **Conséquence** : `isAtHome()` (l. 428-436) compare le foyer à une position d'invocation identique au foyer ; `GO_HOME` choisit `Action.STORE` immédiat et ne programme jamais les 200 ticks. Le compte à rebours (`rangement GO_HOME : dans ~NNN tick(s)`) n'est pas observable dans cet état.
-- **Portée** : T4-05 et T4-08 ; le reste du cycle de vie n'est pas affecté.
+## Addendum A4 — 2026-12-02 — P3-10-06 corrigé, outil de debug silencieux et `CompanionTrace` retiré
 
-#### B2 — Ticket Forge `Teleport` de taille 9 recouvrant `[34,−22]` **[FAIT pour l'effet, INCONNU pour la source]**
+- **[DÉCISION]** Demande utilisateur : l'outil de debug ne doit plus émettre `INTERACTED` ; un clic droit ne doit produire qu'un seul événement (P3-10-06) ; retirer `CompanionTrace` ; vérifier les deux en jeu, puis faire une revue à froid et mettre le rapport à jour.
+- **[FAIT]** Nouveau `InteractionGate` (paquet `entity`) : une instance par entité, `Map<UUID, Long>` du dernier tick par joueur, `allow(playerId, tick)` refuse le deuxième appel du même joueur au même tick. Joueur nul ou tick négatif refusé. Quatre tests unitaires (`InteractionGateTest`).
+- **[FAIT]** `EntityCompanion.interact` : si le joueur tient `ItemMiyabiDebugger` en main, la méthode retourne `false` sans publier ; sinon elle publie seulement si `InteractionGate` accepte le couple joueur/tick. Le retour `false` conserve l'usage vanilla de l'objet tenu.
+- **[FAIT]** `CompanionTrace` supprimé ; ses appels ont été retirés de `SimulationHandler` et `NeedsSystem` ; le paquet `debug` n'existe plus. `grep` sur `src` et sur le jar final : aucune occurrence de `CompanionTrace`, `TRACE-P310` ou `testinteract`.
+- **[FAIT]** Harnais temporaire `miyabi debug testinteract <normal|debugger>` : crée un `FakePlayer`, un compagnon réel et un profil, met attention/confort à 500, puis appelle deux fois `interact` dans le même tick. Construit dans un jar de test et exécuté sur le serveur dédié, puis retiré du source et du jar final.
+- **[FAIT]** Mode `normal` : profil `fac828a8-a185-41d0-896a-37f247d269ee`, entité 1614 ; après une passe de 20 ticks, **attention 746, confort 523**. Un seul événement a été appliqué (+250 attention, +25 confort depuis 500, moins la dérive de simulation) ; un double événement aurait donné environ 999/548.
+- **[FAIT]** Mode `debugger` : profil `0724b513-ca55-44fd-b1aa-39677478e56e`, entité 1616 ; après la même passe, **attention 488, confort 493**, soit la seule dérive de simulation. Aucun événement n'a été publié ; si le skip avait échoué, l'attention serait montée à environ 746.
+- **[FAIT]** Les deux compagnons de test ont été retirés par `debug despawn` (état `ADMIN`) ; `debug stats` est ensuite passé de 16 à 18 profils, dont 7 `ADMIN`, sans entité ni revendication pour ces deux profils.
+- **[FAIT]** `./gradlew test spotlessCheck --offline --rerun-tasks` : **171 tests, 0 échec, 0 erreur, 0 ignoré**, `spotlessCheck` vert ; `./gradlew build --offline` : `BUILD SUCCESSFUL`.
+- **[FAIT]** Jar final : `build/libs/miyabicompanions-1b07957-master+1b079575e0-dirty.jar`, **127 448 octets**, SHA-256 `8d5376d144cf5efdebcbf62402c8bf20649f8f0952882741210e166c4cee94df`, `InteractionGate.class` présent, aucun `CompanionTrace` ni `testinteract`.
+- **[FAIT]** Jar final installé dans `server-t4-t6/server/mods/miyabicompanions-p3-10.jar`, dans `dist/` et dans l'instance Prism (`.../GT New Horizons 2.9.2/.minecraft/mods`) ; l'ancien jar client de 133 968 octets est sauvegardé dans `.minecraft/miyabi-backups/miyabicompanions-p3-10-avant-interactions-20261202-0133.jar`. Les trois copies portent le même SHA-256.
+- **[FAIT]** Serveur final : `Done (11.550s)!` à 01:33:19, Java PID 7660, port 25565 en écoute ; `miyabi debug stats` répond ; `miyabi debug testinteract normal` renvoie l'usage général, ce qui confirme que la commande de harnais n'est plus enregistrée.
 
-- `dump_chunkloaders 0` : `#300fd8b2 | Owner | Data | [33, -21] (size: 9) | Teleport` recouvre `[34, -22]`, le chunk du foyer.
-- `/chunks unload` retire le ticket ServerUtilities (`#73a94b1c`, size 1) mais **pas** celui-ci.
-- Il est recréé à chaque démarrage (identifiants successifs `#4e45f6b6`, `#0cfb06cc`, `#300fd8b2`).
-- **Conséquence** : `ChunkEvent.Unload` ne se produit jamais sur ce chunk, donc B1 ne peut pas être levé par un déchargement naturel.
-- **Test** : `setworldspawn 550 168 100` n'a pas déplacé le ticket à chaud. **[INCONNU]** : ticket du spawn recréé au démarrage, ou bloc de chunk loading résiduel près du foyer.
+### Revue à froid
 
-#### B3 — `Config` ne réécrit pas la valeur normalisée **[FAIT]**
+1. **[FAIT]** `InteractionGate` est propre à chaque entité ; sa map n'est jamais purgée, mais sa taille est bornée par le nombre de joueurs ayant interagi et elle disparaît avec l'entité. Aucun accès concurrent : les interactions sont traitées sur le thread serveur.
+2. **[FAIT]** `isHoldingDebugger` ne consulte que la main principale (`getCurrentEquippedItem`). Avec Backhand, un debugger placé en main secondaire pourrait encore laisser passer un `INTERACTED` ; ce cas n'est pas couvert et aucune dépendance Backhand n'a été ajoutée. **[HYPOTHÈSE]** Le chemin principal réellement utilisé par l'outil est la main principale.
+3. **[FAIT]** L'ordre vanilla `interactFirst` → utilisation de l'item est inchangé : l'outil reste utilisable, seul l'événement est supprimé.
+4. **[FAIT]** `attackEntityFrom` (annulation de `DamageSource.drown`) et la flottabilité de P3-10-07 sont inchangés ; aucune régression de noyade n'a été introduite par cet addendum.
+5. **[FAIT]** Aucun `CompanionTrace` ni trace résiduelle dans le code ou le jar ; le harnais ne subsiste que dans la sauvegarde de l'ancien jar de test.
 
-- **Preuve** : `S:ownerOfflinePolicy=BOGUS` toujours présent après démarrage (`Done` à 01:00:42 puis 01:15:34).
-- **Cause** : `configuration.hasChanged()` ne voit pas l'affectation de la variable statique ; `configuration.save()` n'est pas appelé.
-- **Conséquence** : T4-09 échoue sur son critère de réécriture ; le commentaire de `Config.java` (l. 54-55) et le runbook T4-09 sont faux.
-- **Correctif** : proposé (écrire la valeur normalisée dans la `Property` avant `save()`), autorisé par l'utilisateur, **reporté** à la prochaine session.
+- **[INCONNU]** Le test réel par clic client/Backhand n'a pas été refait : aucun joueur n'était connecté (0/20). Le harnais valide deux appels serveur dans le même tick avec un `FakePlayer`, pas le paquet client réel ; la confirmation du double appel par un vrai clic reste à faire.
+- **[FAIT]** Aucun changement de version ou de dépendance. Aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
 
-#### B4 — Fichier de données non réécrit à chaque déconnexion **[FAIT]**
+## Addendum A5 — 2026-12-02 — Rejet client du compteur de chunks corrigé, tests reportés, serveur arrêté
 
-- `world-t4/data/miyabi_companions.dat` : `mtime` du 30/11 00:17:15 malgré plusieurs déconnexions. Persistance uniquement aux sauvegardes du monde (`WorldSavedData`).
-- Ce n'est pas un défaut de code, mais une limite pour l'horodatage des preuves.
+- **[DÉCISION]** Demande utilisateur : « on me dit mod rejections miyabi chunk counter ; règle ça et coupe le serveur ; c'est pas grave on fera les tests plus tard, consigne tout cela dans les fichiers. »
+- **[FAIT]** Symptôme : `Dreeper160` est déconnecté à 01:53:55, 01:54:02 et 02:07:19. Journal serveur : `Attempting connection with missing mods [JourneyMapServer, miyabichunkcounter] at CLIENT`, puis `Rejecting connection CLIENT: [FMLMod:miyabichunkcounter{1.0}]` et `lost connection: ... Mod rejections [FMLMod:miyabichunkcounter{1.0}]`.
+- **[FAIT]** Cause : `miyabi-chunk-counter.jar` est un `@Mod` enregistré sur le serveur mais absent du client. En 1.7.10, FML compare les deux listes de mods à la connexion ; un mod serveur absent côté client est un rejet tant que le mod n'accepte pas de version distante différente. Le jar installé (2 147 octets, SHA-256 `e05887d597a23e483b16d9df7573fcf4b4a618a86edc887da8ca3a57412ccb11`) ne déclarait que `modid`, `name` et `version`.
+- **[FAIT]** Correctif : `@Mod(modid = "miyabichunkcounter", name = "Miyabi Chunk Counter", version = "1.0", acceptableRemoteVersions = "*")` dans `build/tmp/p3-10-chunk-counter/src/com/miyabi/diag/ChunkCounterMod.java`. `acceptableRemoteVersions = "*"` indique à `FMLNetworkHandler` que ce mod tolère un client dont la liste ne le contient pas : c'est l'équivalent 1.7.10 d'un « mod serveur uniquement ». `serverSideOnly` n'existe pas dans l'annotation de Forge 10.13.4.1614 (vérifié par `javap`), d'où ce choix.
+- **[FAIT]** Recompilé avec JDK 8 (`javac 1.8.0_512`), classpath `forge-1.7.10-10.13.4.1614-1.7.10-universal.jar` + `minecraft_server.1.7.10.jar` (séparateur `;` sous Windows), `-source 8 -target 8`, puis `jar cfm` avec `mcmod.info`. Nouveau jar **2 171 octets**, SHA-256 `4d3dc75d16d856999bc34e81b20298934ec5afcc561b5b2e8b3ae676584fd271`. `javap -v` confirme la présence de `acceptableRemoteVersions` dans le bytecode.
+- **[FAIT]** Le jar corrigé n'a pas été réinstallé : le compteur a été retiré de `server-t4-t6/server/mods/` (seul `miyabicompanions-p3-10.jar` y reste). Il est conservé dans `build/tmp/p3-10-chunk-counter/miyabi-chunk-counter.jar` pour la campagne ultérieure.
+- **[INCONNU]** L'absence effective de rejet n'a pas été rejouée : aucun client ne s'est reconnecté après la correction. La preuve s'arrête à l'annotation présente dans le bytecode et au jar retiré du serveur.
+- **[FAIT]** `JourneyMapServer` figurait aussi dans la liste `missing mods` mais n'apparaît pas dans la ligne `Rejecting` ; il n'appartient pas à ce projet et n'a pas été modifié.
+- **[DÉCISION]** Tests reportés : P3-10-06 (clic droit réel, main + offhand) et P3-10-10 (deux fenêtres de 5 minutes) ne sont **pas exécutés** dans cette intervention ; l'utilisateur les fera plus tard.
+- **[FAIT]** Compteur : `[CHUNK-COUNTER] ready` puis total **630** atteint à 01:52:09 ; les heartbeats de 01:52:23 à 02:10:23 affichent tous `total=630`, soit **aucun chargement de chunk pendant environ 18 minutes** sans joueur ni déplacement. Ce n'est pas une mesure P3-10-10 : la fenêtre active (téléportation puis compagnon) n'a pas eu lieu.
+- **[FAIT]** Arrêt du serveur : la console du processus n'était pas reliée à l'entrée standard (`stop` et `list` ont été recopiés dans le log sans être exécutés, `enable-rcon=false`). Le processus Java 15716 a été arrêté par l'outil de processus du chat ; plus aucun `java` 15716, port 25565 libre. Aucune ligne `Stopping server` ni `Saving worlds` : ce n'est **pas** un arrêt propre par la console. Le monde n'avait plus de joueur depuis 02:07 et aucune sauvegarde en attente n'était identifiable ; le risque résiduel est **[HYPOTHÈSE]** faible.
+- **[FAIT]** Aucun code de `src/main` modifié, aucune dépendance, aucune version. Seuls `RAPPORT.md`, `CURRENT_STATE.md` et le dossier de diagnostic `build/tmp/p3-10-chunk-counter/` changent.
+- **[FAIT]** Git : branche `master`, HEAD `1b07957`, arbre non propre ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; état distant **[INCONNU]**.
 
-#### B5 — Déconnexion émise par `stop` : politique non appliquée **[INCONNU]**
+## Addendum A6 — 2026-12-02 — P3-10-06 validé en jeu, P3-10-10 partiel (chunk de spawn)
 
-- Au `stop` de 01:32, le propriétaire était connecté à `(550,168,100)`, à 443 blocs du compagnon ; le profil est resté `NONE` (pas de passage `OWNER_OFFLINE`), alors que `GO_HOME` + `isAtHome` vrai aurait dû donner `STORE`.
-- Hypothèse : la déconnexion émise par l'arrêt du serveur n'applique pas la politique, ou l'ordre des événements diffère. Non vérifié.
+- **[DÉCISION]** L'utilisateur exécute les deux cas demandés sur le serveur `world-p3-10` avec le jar `8d5376d1…` : P3-10-06 (clic droit réel) et P3-10-10 (compteur de chunks). Il rapporte le premier concluant — l'attention et le confort montent comme prévu — et avoir déplacé son personnage à environ 500 blocs du compagnon, puis attendu 5 minutes.
+- **[FAIT]** P3-10-06, rapport utilisateur : un clic droit à mains vides fait monter l'attention et le confort, sans crash ni double événement signalé. Le delta attendu est **+250 attention / +25 confort** ; le harnais A4 avait mesuré **746/523** depuis 500/500. **Limite** : aucune valeur avant/après n'a été transmise et le relevé tardif ne permet pas de reconstituer le delta (décroissance). Le cas est **OK sur rapport utilisateur**, pas sur relevé chiffré.
+- **[FAIT]** Client : un seul jar Miyabi dans l'instance Prism, `miyabicompanions-p3-10.jar`, SHA-256 `8d5376d144cf5efdebcbf62402c8bf20649f8f0952882741210e166c4cee94df`, identique au serveur et à `dist/`. Aucun compteur côté client.
+- **[FAIT]** P3-10-10, méthode : compteur `miyabichunkcounter` (`acceptableRemoteVersions="*"`, jar 2 171 octets, SHA-256 `4d3dc75d…`) installé côté serveur uniquement ; heartbeat toutes les 1 200 ticks (60 s) et log tous les 100 chargements. Aucun chunk loader utilisé.
+- **[FAIT]** P3-10-10, relevés : `total=630` à 12:42:16 avant connexion ; 700/800/900 à 12:42:38-39 (chunks autour du joueur qui se connecte) ; 1 138 à 12:46:00 → 1 157 à 12:52:00, soit **+19 en 6 min** près du compagnon ; à 12:52:06 la téléportation du joueur vers `675.698, 70.0, 71.449` porte le total de 1 157 à 1 500 en 16 s (**environ +343**, clairement imputables au déplacement) ; 1 521 à 12:53:01 → 1 539 à 13:01:01, soit **+18 en 8 min** à environ 594 blocs du compagnon ; prolongé jusqu'à 13:05:01, le total atteint 1 549, soit **+28 en 12 min**, toujours sans pic.
+- **[FAIT]** P3-10-10, simulation active pendant la fenêtre éloignée : `lastNeedsTick` passe de **614 895** (13:00:40) à **615 715** (13:01:21), soit **+820 ticks en 41 s** (20 ticks/s). Le compteur ne montre aucun chargement supplémentaire attribuable à `SimulationHandler` ou `SimulationPilot`.
+- **[FAIT]** Contrôle direct à 13:05:51 : `miyabi debug lifecycle 0d626e40-…` affiche `entité vivante : entité 1431 dim 0`, `chunk lastKnown : chargé` et `lastNeedsTick 621 095`. Le chunk du compagnon est donc bien chargé alors que le propriétaire est à environ 594 blocs.
+- **[HYPOTHÈSE]** Le compagnon est au foyer `(251, 114, -344)`, chunk `(15, -22)`, qui correspond au **chunk de spawn** du monde. Le serveur vanilla garde ce chunk chargé, ce qui explique l'activité continue de la simulation alors que le propriétaire est à 594 blocs ; aucun chunk loader n'a été utilisé.
+- **[FAIT]** Conséquence : l'étape 4 du protocole (« éloigner le propriétaire pour décharger le chunk ») **n'est pas remplie**. Le compteur ne montre aucun chargement imputable au mod, mais le chunk du compagnon est resté chargé ; **P3-10-10 est PARTIEL / NON CONCLUANT** pour la moitié « chunk déchargé » et ne peut pas être déclaré OK.
+- **[PROPOSITION]** Pour clore P3-10-10 : invoquer un compagnon **hors du chunk de spawn** (par exemple à la position actuelle du joueur), vérifier que `lastNeedsTick` avance, déplacer le propriétaire à plus de 128 blocs, attendre 5 min, vérifier que `lastNeedsTick` se fige et que le compteur reste au bruit de fond. Aucun code ni redémarrage supplémentaire n'est nécessaire ; le compteur est déjà en place.
+- **[FAIT]** Aucun code de `src/main`, aucune dépendance, aucune version modifiés par ces tests. Seuls `RAPPORT.md`, `CURRENT_STATE.md` et `TEST_PROTOCOL_P3_10.md` changent (consignation). Le compteur de diagnostic reste dans `server-t4-t6/server/mods/` pour la fenêtre complémentaire ; il devra être retiré ensuite.
+- **[FAIT]** Le serveur est toujours en cours d'exécution ; `Dreeper160` est en ligne (`There are 1/20 players online` à 13:00:40). Il n'a pas été arrêté pour ne pas déconnecter le joueur.
+- **[FAIT]** Git : branche `master`, HEAD `1b07957`, arbre non propre ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; état distant **[INCONNU]**.
 
-#### B6 — Synchronisation humain/console contre un délai de 200 ticks **[FAIT]**
+## Addendum A7 — 2026-12-02 — P3-10-10 clos : simulation inactive hors chunk, compteur au bruit de fond
 
-- Essai 1 : déconnexion 01:08:14, relevé 01:08:34 (+20 s) → délai écoulé, profil `OWNER_OFFLINE`.
-- Essai 2 : déconnexion 01:19:21, relevé 01:19:26 (+5 s) → profil déjà `OWNER_OFFLINE` à cause de B1 (rangement immédiat), pas du délai.
-- Contournement utilisé : surveillance de `latest.log` (détection < 1 s). Ce n'est pas un défaut du mod.
+- **[DÉCISION]** Demande utilisateur du 2026-12-02 : exécuter la fenêtre complémentaire de P3-10-10 avec un compagnon **hors du chunk de spawn**, après la fenêtre non concluante de 12:42–13:01 (A6), puis consigner le résultat. Aucun jar à modifier : le comportement à valider est déjà dans le jar `8d5376d1…`.
+- **[FAIT]** Reprise de session : le serveur `world-p3-10` s'était arrêté brutalement vers 14:40 (`Can't keep up! Did the system time change, or is the server overloaded? ... skipping 72601 tick(s)`), sans ligne `Stopping server`, sans `crash-reports`, `session.lock` présent. Redémarrage à **19:02:50**, `Done (8.389s)!`, port 25565 en écoute, PID Java 16492, JVM 1.8.0_512, options `-Xms6G -Xmx6G` inchangées. Aucun code, jar, configuration ni monde modifiés par ce redémarrage ; il prolonge la session de test déjà autorisée.
+- **[FAIT]** Client : `Dreeper160` se connecte à **19:25:42** (entité 18151) à `(672.234, 73.0, 75.872)`. Journal : `Attempting connection with missing mods [JourneyMapServer, miyabichunkcounter] at CLIENT` — attendu, le compteur reste côté serveur ; **aucune** ligne `Rejecting` cette fois.
+- **[FAIT]** Jar : trois copies identiques — client Prism `GT New Horizons 2.9.2`, `server-t4-t6/server/mods` et `dist/` — `miyabicompanions-p3-10.jar`, **127 448 octets**, SHA-256 `8d5376d144cf5efdebcbf62402c8bf20649f8f0952882741210e166c4cee94df`. **Aucune modification de jar n'a été nécessaire.**
+- **[HYPOTHÈSE]** `dist/miyabicompanions-p3-10.jar.sha256` est périmé : il contient `ba7e3786…` (build du 00:18) alors que le jar en place est `8d5376d1…` (01:32). Ce n'est pas une divergence client/serveur ; le fichier de contrôle reste à régénérer.
+- **[FAIT]** Invocation à **19:26:30** : `miyabi spawn Dreeper160` → `Miyabi Companions : compagnon invoqué pour Dreeper160`. Nouveau profil `ae1ebde8-49a5-46d5-90de-f715464c873c`, propriétaire `b7944779-8098-3f12-b544-82a1b32a256c`, foyer `(672, 73, 75)`, chunk `(42, 4)`, entité 21242, état `NONE`.
+- **[FAIT]** Simulation active dans le chunk chargé : `lastNeedsTick` **651 717** à 19:26:56 → **652 077** à 19:27:14, soit **+360 ticks en 18 s** (20 ticks/s).
+- **[FAIT]** Déplacement du joueur d'environ 500 blocs, **sans téléportation et sans chunk loader**, en restant en ligne.
+- **[FAIT]** Relevé d'arrivée à **19:30:00** : `état UNLOAD`, `revendication : aucune`, `entité vivante : aucune`, `chunk lastKnown : non chargé`, `lastNeedsTick` **654 057**.
+- **[FAIT]** Relevé à **19:35:17**, après **5 min 17 s** : valeurs identiques — `UNLOAD`, aucune revendication, aucune entité, chunk non chargé, `lastNeedsTick` toujours **654 057**. Le tick de simulation n'a pas avancé d'une unité.
+- **[FAIT]** Compteur `[CHUNK-COUNTER]` : **1 214** (19:26:58), 1 231 (19:29:09), 1 300 (19:29:45), 1 600 (19:30:49), **1 617** (19:30:53), 1 653 (19:31:52), 1 655 (19:32:53), 1 658 (19:33:55), **1 660** (19:34:55). Après la traîne de fin de déplacement (1 617 → 1 653), le rythme tombe à **+2 / +3 / +2 par minute**, sans pic.
+- **[FAIT]** Le chunk du compagnon `(42, 4)` est à environ **600 blocs** du foyer de spawn `(251, 114, -344)` = chunk `(15, -22)`. La condition « chunk déchargé » est donc réellement remplie, contrairement à la fenêtre de A6.
+- **[FAIT]** L'ancien compagnon `0d626e40-5f1c-40b5-a826-d13e4837df6d` est réapparu à `(251, 114, -344)` avec la revendication de l'entité 18154 ; son chunk est le chunk de spawn, resté chargé. Il n'est pas le sujet du test et n'ajoute aucun chargement (chunk déjà en mémoire).
+- **[FAIT]** Conclusion : **P3-10-10 est OK**. La simulation ne charge pas de chunk et ne tick plus hors chunk ; les chargements observés s'expliquent par le joueur, le chunk de spawn et le bruit de fond.
+- **[FAIT]** **P3-10-06 reste OK sur rapport utilisateur** (A6), sans valeurs chiffrées avant/après ; cet addendum ne le modifie pas.
+- **[HYPOTHÈSE]** Le bruit de fond de 2–3 chunks/min vient de l'activité ambiante du monde (spawn, entités, autres mods). Le compteur n'identifie pas le chunk chargé : l'attribution repose sur `chunk lastKnown : non chargé` et sur le gel de `lastNeedsTick`, pas sur le compteur seul.
+- **[INCONNU]** Le comportement au-delà de 5 minutes, après reconnexion du propriétaire loin du foyer, ou avec plusieurs compagnons déchargés simultanément, n'est pas mesuré ici.
+- **[FAIT]** Aucun code de `src/main`, aucune dépendance, aucune version modifiés. Seuls `RAPPORT.md`, `CURRENT_STATE.md` et `TEST_PROTOCOL_P3_10.md` changent (A7 et fiche de preuve §11).
+- **[FAIT]** Le compteur de diagnostic reste installé dans `server-t4-t6/server/mods/` pour les cas suivants ; il devra être retiré avant la mesure de performance P3-10-11 pour ne pas polluer la mesure, donc avant un redémarrage qui déconnectera le joueur.
+- **[FAIT]** Le serveur est toujours en cours d'exécution, `Dreeper160` en ligne. Aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
 
-#### B7 — `setworldspawn` modifié pendant les tests **[FAIT]**
+### Revue à froid
 
-- Spawn passé de `(256, 64, −343)` à `(550, 168, 100)` à 01:42:15 pour tester B2.
-- Valeur d'origine retrouvée dans `server/backups/2026-11-30-00-04-07.zip` (`world-t4/level.dat`, `SpawnX/Y/Z = 256/64/−343`).
-- **Restauration effectuée** le 30/11 à 01:51 par édition hors ligne de `world-t4/level.dat` (`nbtlib`), serveur arrêté ; relecture `SpawnX/Y/Z = 256/64/−343`. Copie de l'état modifié conservée dans `server-t4-t6/level.dat.before-spawn-restore`.
+1. **[FAIT]** Le gel de `lastNeedsTick` est la preuve directe : `SimulationHandler.pass` ne visite que les entités chargées (`findLoadedEntity`), donc une entité absente du monde chargé n'est jamais simulée.
+2. **[FAIT]** Le compteur ne mesure que le nombre de chargements, pas leur origine ; la conclusion ne s'appuie pas sur lui seul, mais sur le couple « profil `UNLOAD` + tick figé + `chunkExists` faux ».
+3. **[HYPOTHÈSE]** Le chunk de spawn reste un cas particulier documenté en A6 : un compagnon qui s'y trouve continue de ticker, ce qui n'infirme pas le résultat pour un chunk ordinaire.
 
-#### État à la fin de la session
+## Addendum A8 — 2026-12-02 — P3-10-11 mesuré sur 16 compagnons ; cramming écarté, invocation groupée identifiée
 
-- Serveur arrêté (`stop` à 01:49:59, `Done (31.138s)!` puis arrêt complet). Configuration fichier : `S:ownerOfflinePolicy=STAY` (politique en mémoire à l'arrêt : `STAY`).
-- Profil `b01d3675` : `NONE`, entité 47, foyer `(550, 168, −343)`, dernière pos `(550, 168, −343)`.
-- `setworldspawn` : restauré à `(256, 64, −343)` dans `world-t4/level.dat`.
-- Aucun code modifié ; aucun commit, push ni staging.
-- Corrections proposées pour la prochaine session : B3 (`Config`), B1 (`lastKnown`), B2 (ticket de chunk), puis reprise de T4-08 et T4-09.
+- **[DÉCISION]** Demande utilisateur : consigner P3-10-11, en précisant la limite des trois échantillons, puis enchaîner sur P3-10-13.
+- **[FAIT] Contexte** : lors de la première tentative (19:51:29), 16 commandes `miyabi spawn Dreeper160` envoyées dans **le même tick** ont produit 16 entités (280921–280936), toutes vivantes à 19:51:33 (`NONE=17`) et toutes retirées à **19:51:34** avec `entité … retirée : profil dans l'état DEATH ; aucune projection vivante attendue`.
+- **[FAIT] Chaîne de la mort** : `EntityCompanion.attackEntityFrom` (`EntityCompanion.java:218-226`) n'annule que `DamageSource.drown` ; toute autre source passe à `super`. La mort déclenche `LivingDeathEvent` → `CompanionLifecycle.onDeath` → `markDormant(DEATH)` (`CompanionLifecycle.java:337-355`), puis `reconcile` retire l'entité au tour suivant (`CompanionLifecycle.java:600-607`).
+- **[FAIT] Cramming écarté** : la console répond `[20:11:10] No game rule called 'maxEntityCramming' is available` ; aucune occurrence de `cram` dans `config/hodgepodge.cfg`, `config/archaicfix.cfg` ni `config/hodgepodgeEarly.properties`. La règle n'existe qu'à partir de 1.11 et n'est pas rétroportée par ce pack.
+- **[FAIT] Ce n'est pas la position** : les 8 survivants du lot précédent étaient tous à `y=64`, répartis sur `x 736→741` et `z 681→685` ; aucun foyer ni aucune dernière position en contrebas. Le compagnon isolé invoqué au même endroit (`71819f8f…`) était à `sécurité 800 / peur 15` après 60 s.
+- **[FAIT] Dépendance au tick, pas au nombre** : 16 dans un tick → 16 morts ; 4 par tick → lots 1 et 4 vivants, lots 2 et 3 morts (8 retraits à 20:07:47, entités 474143–474146 et 477574–477577) ; **1 par tick** (8 invocations de 20:12:03 à 20:13:09) → **aucune mort** et les 16 compagnons ont tenu toute la fenêtre de mesure.
+- **[HYPOTHÈSE]** Les entités créées au même point dans le même tick se repoussent avant que la physique ne les sépare ; celles qui se retrouvent dans un bloc subissent `inWall` en boucle et perdent leurs 20 PV. L'annulation de `drown` ne couvre pas cette source.
+- **[INCONNU]** La source exacte des dégâts : `CompanionTrace`, qui journalisait `DAMAGE type=… amount=…`, a été retiré en A4 ; aucun log de dégâts n'existe plus. Un jar de diagnostic séparé serait nécessaire pour la prouver.
+- **[FAIT] Méthode de mesure** : `/forge tps` (moyenne des 100 derniers ticks), 3 échantillons par phase à ~2 min 30 d'intervalle, sans déplacement du joueur.
+- **[FAIT] Référence** (0 compagnon à proximité, 20:01:37 → 20:06:48) : `Dim 0` **9.071 / 7.263 / 9.145 ms** ; `Overall` **15.001 / 9.493 / 12.033 ms** ; TPS 20.000. Moyennes : **8,20 ms** (`Dim 0`) et **10,76 ms** (`Overall`).
+- **[FAIT] Avec 16 compagnons** (20:13:09 → 20:18:43) : 20:13:33 `Dim 0` 23.322 / `Overall` 27.870 ms ; 20:16:07 7.050 / 9.174 ms ; 20:18:43 9.084 / 11.678 ms ; TPS 20.000 partout. Moyennes hors pic : **8,07 ms** (`Dim 0`) et **10,43 ms** (`Overall`).
+- **[FAIT]** Le premier échantillon est **exclu** : il est pris pendant le burst d'invocation, concomitant d'un `Can't keep up! Did the system time change, or is the server overloaded? Running 11458ms behind, skipping 229 tick(s)` vers 20:13.
+- **[FAIT] Les 16 étaient réellement simulés** : pour `2585688d-db01-4d64-a2ae-a2b041e50f12`, `lastNeedsTick` passe de **701 777** (20:09:46) à **712 477** (20:19:03), soit **+10 700 ticks**.
+- **[FAIT]** Aucune dégradation mesurable avec 16 compagnons : les moyennes stabilisées sont identiques à la référence à la précision de la mesure ; le TPS n'est jamais descendu de 20.000.
+- **[HYPOTHÈSE] Limites** : **3 échantillons par phase**, chacun portant sur les 100 derniers ticks (≈ 5 s) — la résolution est grossière et ne capture pas un pic court ; un compagnon reste chargé au chunk de spawn dans les deux phases (conservateur) ; mesure limitée à 5 min ; les 16 compagnons étaient répartis sur ~6 blocs, pas empilés.
+- **[FAIT] Conclusion : P3-10-11 est OK**, avec les réserves ci-dessus.
+- **[FAIT] Nettoyage** : les 16 compagnons ont été retirés par `miyabi debug despawn` (un par un). Après retrait : `revendications 1`, `NONE=1` (`0d626e40…` au chunk de spawn), `ADMIN=24`, `DEATH=31`, `profils 61`.
+- **[FAIT]** Aucun code de `src/main`, aucune dépendance, aucune version modifiés. Seuls `RAPPORT.md`, `CURRENT_STATE.md` et `TEST_PROTOCOL_P3_10.md` changent (consignation).
+- **[FAIT]** Serveur toujours en cours, `Dreeper160` en ligne. Aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
 
----
+## Addendum A9 — 2026-12-02 — P3-10-13 : permissions et configuration vérifiées (hors bornes sauté)
 
-# INT-20261130-01 — Campagne T4 : T4-01, T4-02 et T4-03 sur serveur dédié hors-ligne
+- **[DÉCISION]** Demande utilisateur : `deop` de `Dreeper160` immédiat, puis les deux variantes de configuration avec redémarrage, **en sautant le test de valeur hors bornes** qui coûtait un redémarrage supplémentaire. Conséquence acceptée : le point « valeur hors bornes normalisée par Forge » du protocole reste **non vérifié**.
+- **[FAIT] Permission exigée par le code** : `CommandMiyabi.getRequiredPermissionLevel()` retourne **2** (`CommandMiyabi.java:116-120`), avec le commentaire « 2 = OP : la commande crée ou retire des entités, donc elle modifie le monde ».
+- **[FAIT] `deop` effectif** : commande console vers 20:26 ; `server-t4-t6/server/ops.json` ne contient alors plus que `dreeper160friend` (`ab617a78-…`, niveau 2). `Dreeper160` (`b7944779-…`) en est absent.
+- **[FAIT] Refus non-OP** : après reconnexion, le joueur tape `/miyabi debug stats` et reçoit, mot pour mot, `you do not have the permission to execute this command` (libellé client anglais de `commands.generic.permission`).
+- **[FAIT] Console** : les commandes `miyabi debug lifecycle …`, `miyabi debug stats`, `miyabi debug despawn …` et `miyabi spawn …` ont toutes été exécutées depuis la console pendant la session. `miyabi debug nearby` envoyé depuis la console répond `[20:23:00] Miyabi Companions : commande réservée à un joueur.`
+- **[FAIT] Variante 1 — `enableNeedWarnings=false`** : fichier réécrit, `I:needWarningIntervalTicks` laissé à `6000`. Arrêt propre à **20:26:39** (dernier journal : désenregistrement des dimensions Galacticraft), relance à **20:27:07** avec la ligne de lancement relevée par WMI sur l'instance précédente, **`Done (10.077s)!` à 20:31:47**. Config chargée : `enableNeedWarnings=false`, intervalle `6000`.
+- **[FAIT] Conditions réunies pendant la variante 1** : `miyabi debug lifecycle 0d626e40-…` donne `attention 0` à **20:26:11** puis à **20:45:43**, et `lastNeedsTick` progresse de **721 037** à **737 368** ; le propriétaire est en ligne. Aucun message `Miyabi : … réclame votre attention.` reçu par le joueur pendant la fenêtre de 6 minutes (rapport utilisateur).
+- **[FAIT] Variante 2 — `enableNeedWarnings=true` + `needWarningIntervalTicks=0`** : arrêt propre à **20:46:00**, relance à **20:46:40**, **`Done (10.072s)!` à 20:50:51**. Config chargée : `true` / `0`. Compagnon `0d626e40-…` à `attention 0` à 20:51:17. Rapport utilisateur : « un message quasi toutes les secondes ».
+- **[FAIT] Sémantique confirmée** : `SimulationHandler.java:263-265` appelle `notifyOwner` dès que `attention <= NeedType.CRITICAL_THRESHOLD` ; la garde `if (!Config.enableNeedWarnings) return;` est la **première instruction** de `notifyOwner` (`SimulationHandler.java:303-305`), donc la variante 1 coupe l'envoi **avant** toute réservation d'intervalle. `NeedNotificationService.shouldNotify` (`NeedNotificationService.java:78-86`) refuse quand `0 <= elapsed < intervalTicks` : avec `intervalTicks = 0`, la condition est toujours fausse et **chaque passe** autorise un message. La valeur `0` **désactive donc l'anti-rafale**, elle ne le règle pas.
+- **[FAIT] Retour aux défauts** : `enableNeedWarnings=true`, `needWarningIntervalTicks=6000` réécrits ; arrêt demandé vers 21:03:50, processus Java terminé avant 21:04:55, relance vers 21:05:00, **`Done (12.828s)!` à 21:09:16**.
+- **[FAIT] `op` restauré** : `[21:09:44] Opped Dreeper160` ; `ops.json` contient de nouveau `Dreeper160` (`b7944779-…`, niveau 2) et `dreeper160friend`.
+- **[INCONNU] OP en jeu non encore observé dans cette session** : le joueur était OP avant le `deop`, mais aucune commande tapée en jeu avec le statut OP n'a été relevée ici. Un `/miyabi debug stats` après la restauration reste à confirmer.
+- **[FAIT] Effet de bord du redémarrage** : le lancement a journalisé des erreurs de chargement de mods (`ClassNotFoundException: gregtech.common.blocks.BlockOres`, une `NullPointerException`) ; le serveur atteint `Done` et exécute les commandes. **[INCONNU]** leur origine et leur présence dans les démarrages antérieurs (lignes du journal repliées, comparaison textuelle non fiable).
+- **[FAIT]** Aucun code de `src/main`, aucune dépendance, aucune version modifiés ; seule la configuration du serveur de test a été changée puis restaurée.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A10 — 2026-12-02 — OP en jeu confirmé, P3-10-13 clos
+
+- **[FAIT]** Après `op Dreeper160` (`[21:09:44] Opped Dreeper160`, `ops.json` à niveau 2), le joueur signale que `/miyabi debug stats` **fonctionne de nouveau** en jeu. Le point laissé **[INCONNU]** en A9 est donc levé.
+- **[FAIT]** Les deux côtés de la permission sont désormais observés : refus non-OP (A9) et acceptation OP (ci-dessus), sur le même serveur, la même commande, le même joueur.
+- **[FAIT] P3-10-13 est clos et OK**, à une réserve près : le point « valeur hors bornes dans le `.cfg` normalisée par Forge » n'a **pas** été testé (sauté sur décision utilisateur, A9) et reste **non vérifié**.
+- **[FAIT]** Configuration du serveur de test laissée aux défauts (`enableNeedWarnings=true`, `needWarningIntervalTicks=6000`) ; `Dreeper160` OP niveau 2.
+- **[FAIT]** Aucun code modifié ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A11 — 2026-12-02 — Les journaux console capturés sont plafonnés à ~50 Ko (correction de A9)
+
+- **[FAIT]** Les trois journaux de console de la session (`codebuff-process-JXuRZv`, `-8iQk3B`, `-VSsfwN` sous `C:/Users/Ulrich/AppData/Local/Temp/`) atteignent tous exactement **50 027 octets** : la capture ne conserve que la **fin** du flux.
+- **[FAIT] Conséquence** : les lignes du démarrage (`ClassNotFoundException: gregtech.common.blocks.BlockOres`, la `NullPointerException`, les `Can't keep up` de 20:13) disparaissent du fichier en quelques minutes. Un `grep` négatif sur ce journal **ne prouve pas** l'absence d'une ligne.
+- **[FAIT] Correction de A9** : la « comparaison impossible » invoquée en A9 n'a pas pour cause le repli des lignes à ~100 colonnes, mais ce **plafonnement**. Le repli existe aussi, mais il n'empêche pas un `grep` sur un mot court.
+- **[PROPOSITION]** Pour les mesures à venir : copier l'extrait utile dans un fichier conservé **au moment où il apparaît**, ou limiter la fenêtre observée, plutôt que de compter sur le journal après coup.
+- **[FAIT] Serveur actif au moment de cet addendum** : processus Java PID **11940** (démarré 21:04:58), port 25565 en écoute, `Dreeper160` connecté à **21:21:47**, configuration aux défauts.
+- **[FAIT] Compteur de diagnostic encore installé** : `server-t4-t6/server/mods/miyabi-chunk-counter.jar` est toujours présent et journalise (`[21:22:46] [CHUNK-COUNTER] heartbeat total=920`). Il devra être retiré à l'arrêt suivant, avec accord de l'utilisateur.
+- **[FAIT]** Aucun code modifié ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A12 — 2026-12-02 — P3-10-12 : migration 11/11 OK, refus du schéma 2 non observable avec f78ad5d
+
+- **[DÉCISION]** Demande utilisateur : arrêter le serveur, retirer le compteur de chunks, puis enchaîner sur P3-10-12 (copies du monde et des `.dat`, ancien jar `f78ad5d`, second port, « test de la déconnexion du joueur »).
+- **[FAIT] Contradiction signalée** : dans `TEST_PROTOCOL_P3_10.md`, **P3-10-12 s'intitule « Migration et retour arrière »** (V3-J9 / V3-J10) et sa procédure ne contient **aucune** étape de déconnexion du joueur. La déconnexion n'est donc pas un point de ce cas et **n'a pas été testée ici**.
+- **[FAIT] Compteur retiré** : `server-t4-t6/server/mods/miyabi-chunk-counter.jar` déplacé vers `build/tmp/p3-10-chunk-counter/removed/` ; `mods/` ne contient plus que `miyabicompanions-p3-10.jar`.
+- **[FAIT] Copie de migration** : `world-t4` (58 Mo) → `world-p3-12`, `session.lock` retiré. `.dat` de référence : **673 octets**, SHA-256 `ec20cafa…`. `server.properties` passé à `server-port=25566` / `level-name=world-p3-12` (sauvegarde `server.properties.bak-p3-12`).
+- **[FAIT] Démarrage sur la copie avec le jar courant** (`miyabicompanions-p3-10.jar`, SHA-256 `8d5376d1…`) : **`Done (25.312s)!` à 21:50:15**.
+- **[FAIT] `miyabi debug stats`** : `profils 11 | legacy 0 | revendications 1 | file 0`, `NONE=1 | UNLOAD=2 | DEATH=5 | ADMIN=3` (11 au total).
+- **[FAIT] `miyabi debug profiles`** : **11 profils**, tous possédés par `b7944779-8098-3f12-b544-82a1b32a256c` (`Dreeper160`), `legacy non`, `claim` conservée pour `0d626e40…` (entité 353). Aucun profil perdu.
+- **[FAIT] Valeurs par défaut d'un profil migré** (`4423320e-…`) : `schéma 2`, `variante 0`, `état UNLOAD`, `drapeaux 0x00000000`, besoins **800 / 800 / 700 / 600 / 800**, humeur par défaut (`calme 50`, `curiosité 40`), `lastNeedsTick 0 | lastMoodTick 0`, foyer et dernière position **conservés** (`-275, 67, -255`).
+- **[FAIT] Écriture après arrêt** : le `.dat` passe de **673 à 923 octets** (mtime 21:52:08, SHA-256 `df370cdf…`) — migration effectivement persistée en schéma 2.
+- **[FAIT] Retour arrière** : copie `world-p3-12b` (même `.dat`, 923 o, `df370cdf…`), jar **`f78ad5d`** installé (SHA-256 `8facba39…`, 19 236 o), toujours sur `server-port=25566`, `level-name=world-p3-12b`.
+- **[FAIT] FML a bloqué le démarrage** : `Found a missing id from the world miyabicompanions:debugger` (bloc/objet absent de l'ancien jar). `/fml confirm` envoyé ; FML a créé la sauvegarde `world-p3-12b-20261202-220725.zip` puis a continué. **`Done (407.472s)!` à 22:11:42**. Le journal note aussi `This world was saved with mod miyabicompanions version 1b07957… and it is now at version f78ad5d`.
+- **[FAIT] Aucun écrasement du `.dat`** : après démarrage complet, exécution de commande et arrêt propre, le fichier est **inchangé** (923 octets, SHA-256 `df370cdf…`, mtime 21:52) — l'ancien jar n'y a pas touché.
+- **[FAIT] Mais aucun refus contrôlé n'a été observé** : `f78ad5d` ne contient que **11 classes**, sans `CompanionProfile`, `CompanionProfileNbt` ni `ProfileMigrations` ; sa commande est réduite à `/miyabi <spawn [joueur] | despawn [rayon]>`, sans sous-commande `debug`. Il est **antérieur à la persistance des profils** : il n'ouvre donc jamais le fichier, et le « refus proprement le schéma 2 » attendu par le protocole ne peut pas se produire. **La prémisse du protocole est fausse pour ce jar.**
+- **[PROPOSITION]** Le plus ancien jar disponible qui connaît les profils est `miyabicompanions-76c9301-…jar` (**28 classes**, dont `CompanionProfile`, `CompanionProfileNbt`, `ProfileMigrations`). C'est lui qui pourrait porter le test « ancien lecteur face à un schéma 2 ». Il n'est pas nommé par le protocole : **décision utilisateur requise** avant de le tester.
+- **[FAIT] Restauration** : `mods/` ne contient plus que `miyabicompanions-p3-10.jar` (SHA-256 `8d5376d1…`), `server.properties` restauré depuis `server.properties.bak-p3-12` (`server-port=25565`, `level-name=world-p3-10`, `online-mode=false`), serveur principal redémarré.
+- **[FAIT] Éléments conservés** : `world-p3-12`, `world-p3-12b` et la sauvegarde FML `world-p3-12b-20261202-220725.zip` (≈ 176 Mo au total) restent en place comme preuves.
+- **[FAIT]** Aucun code de `src/main` modifié ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A13 — 2026-12-02 — P3-10-14 : test headless de 3 jours ajouté et vert
+
+- **[DÉCISION]** Autorisation utilisateur explicite d'écrire le test JUnit headless de P3-10-14 (72 000 ticks, deux profils suivi/ignoré, `FED` et `SLEPT` à t=0 puis toutes les 24 000 ticks, `INTERACTED` toutes les 6 000 ticks).
+- **[FAIT] Fichier ajouté** : `src/test/java/com/miyabi/companions/sim/LongRunSimulationTest.java` (nouveau, **4 tests**). Aucun fichier de `src/main` modifié, aucune dépendance ajoutée.
+- **[FAIT] Scénario** : pas de **20 ticks** (`NeedsSystem.PASS_TICKS`), `t` de 0 à **72 000** inclus, soit **3 601 passes** par profil. Profil **suivi** : `ownerUuid` fixe, `ownerNearby = true`, `FED` + `SLEPT` aux ticks 0 / 24 000 / 48 000 / 72 000, `INTERACTED` tous les 6 000 ticks. Profil **ignoré** : mêmes besoins initiaux, aucun événement, `ownerNearby = false`.
+- **[FAIT] Invariants vérifiés à chaque passe** : besoins dans `0–1000`, intensités d'émotion dans `0–100`, valence dans `−100–100`, arousal dans `0–100`.
+- **[FAIT] Effets ciblés vérifiés à chaque événement** : `FED` fait remonter la satiété d'au moins **+300** (nominal +400), `SLEPT` l'énergie d'au moins **+500** (nominal +600), `INTERACTED` l'attention d'au moins **+150** (nominal +250). La tolérance de **2 points** couvre la décroissance appliquée dans la même passe, l'événement étant traité avant elle.
+- **[FAIT] Résultats** : profil suivi — les **cinq** besoins terminent **≥ 350** ; zéro `IGNORED_LONG_TIME`. Profil ignoré — **exactement un** `IGNORED_LONG_TIME`, besoins finaux **0 / 0 / 0 / 0 / 800** (sécurité intacte), donc `pollIgnoredLongTime` n'a pas produit de rafale.
+- **[FAIT] Dominance et déterminisme** : l'émotion dominante porte bien l'intensité maximale pour les deux profils ; deux exécutions successives à séquence fixe donnent des tableaux de besoins et d'émotions **identiques** (`assertArrayEquals`), même dominante et même nombre d'alertes.
+- **[FAIT] Exécution** : `./gradlew --console=plain test --tests "com.miyabi.companions.sim.LongRunSimulationTest"` → **BUILD SUCCESSFUL**, `tests="4" skipped="0" failures="0" errors="0" time="0.418"` (`build/test-results/test/TEST-com.miyabi.companions.sim.LongRunSimulationTest.xml`).
+- **[FAIT] Suite complète** : `./gradlew --console=plain test` → **BUILD SUCCESSFUL in 16s**, **19 suites**, **175 tests**, **0 échec**, **0 erreur**. Le protocole mentionnait 167 tests à sa rédaction ; la suite a grossi depuis, dont ces 4.
+- **[HYPOTHÈSE] Limites** : le test est purement headless (c'est son objet) et ne prouve ni le rendu, ni la persistance NBT (couverts par `CompanionProfileNbtTest`), ni le comportement en jeu ; il ne mesure pas de TPS. Il ne teste qu'un pas de 20 ticks, pas d'autres cadences.
+- **[FAIT]** Le jar distribué (`dist/`) **n'est pas reconstruit** : seule la suite de tests change.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A14 — 2026-12-02 — P3-10-15 traité, fiche de clôture rédigée, P3-10 non clos
+
+- **[DÉCISION]** Demande utilisateur : préparer la fiche de clôture de P3-10, traiter P3-10-15 (journaux, absence de spam, arrêt propre) et lister les constats R3-01 à R3-09 encore ouverts avec ce qui manque.
+- **[FAIT] Fiche créée** : `P3_10_CLOTURE.md` — synthèse des 16 cas, traitement de P3-10-15, tableau des neuf constats avec leur état et leurs manques, état des six critères du §8, six réserves, et cinq décisions nécessaires.
+- **[FAIT] P3-10-15 — journaux** : `server-t4-t6/server/logs/fml-server-latest.log` (5 289 137 o) contient **49** lignes avec `Exception`, **aucune** ne cite `com.miyabi` ; **une seule** occurrence de `com.miyabi` dans tout le journal, hors erreur ; aucun fichier dans `crash-reports/`. Le chargement du mod est tracé (`ServerStarting - Miyabi Companions took 0.022s`).
+- **[FAIT] Trace attendue** : `[22:18:12] ERROR [fml.ModTracker]: This world was saved with mod miyabichunkcounter which appears to be missing` — conséquence du retrait du compteur (A12), référence résiduelle dans `level.dat`, sans effet constaté.
+- **[FAIT] P3-10-15 — spam** : mécanisme `SimulationHandler.notifyOwner` (garde `enableNeedWarnings`, ligne 303) + `NeedNotificationService.shouldNotify` (1 message par propriétaire et par besoin toutes les 6 000 ticks). Preuve différentielle de P3-10-13 : intervalle `0` → ~1 message/s, défaut `6000` → aucun message en 6 min avec `attention 0`. **Limite** : les messages de chat ne sont pas journalisés, donc pas de comptage instrumental.
+- **[FAIT] P3-10-15 — arrêt propre** : `stop` envoyé vers 22:40:55, `exit.json` = **`{"exitCode":0}`**, fin de journal = désenregistrement des dimensions Galacticraft, **aucune exception après le `stop`**. Serveur relancé ensuite.
+- **[INCONNU] R3-02 — mesure non concluante** : le `.dat` de `world-p3-10` est resté à **3 490 o / mtime 21:27:02** pendant les 23 minutes d'exécution (22:18 → 22:41) **et après l'arrêt**, alors que la sauvegarde automatique est à 900 ticks par défaut. Mais **aucun joueur n'était connecté** pendant cette fenêtre : la simulation a pu ne pas tourner. Une mesure avec joueur en ligne reste nécessaire.
+- **[FAIT] Constats — état** : **R3-01 fermé** (D-P3-3, A2) ; **R3-02 accepté** comme coût connu ; **R3-03 accepté** (interaction sociale, Phase 3) ; **R3-06 N/A** (aucun moyen d'annulation). **Restent ouverts : R3-04** (message de `debug event`), **R3-05** (`debug simulate`), **R3-07** (purge des tampons), **R3-08** (politique de tampon plein), **R3-09** (réservation du throttle avant envoi).
+- **[FAIT] Critères du §8** : 2 et 3 satisfaits ; 1 **non satisfait** (P3-10-12 partiel) ; 4 **non satisfait** (5 constats ouverts) ; 5 satisfait avec réserve (journaux plafonnés à 50 Ko, empreintes consignées) ; 6 satisfait (aucun commit, tests sur copies).
+- **[FAIT] Conclusion : P3-10 n'est pas clos.** Cinq décisions sont demandées dans `P3_10_CLOTURE.md` §6 : tester `76c9301` ou acter le partiel de P3-10-12 ; mesurer R3-02 joueur en ligne ; statuer sur R3-04, R3-05, R3-07, R3-08 et R3-09.
+- **[FAIT]** Aucun code de `src/main`, aucune dépendance, aucune version modifiés ; seul un document est ajouté (`P3_10_CLOTURE.md`).
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A15 — 2026-12-02 — P3-10-12 complété : refus contrôlé du schéma 2 par `76c9301`
+
+- **[DÉCISION]** Demande utilisateur : tester le jar `76c9301` sur une copie de `world-p3-12`, port 25566, pour vérifier qu'il refuse proprement le schéma 2 sans écraser le `.dat`, puis restaurer le serveur principal et consigner.
+- **[FAIT] Copie** : `world-p3-12` → `world-p3-12c` ; `.dat` de départ **923 octets**, SHA-256 `df370cdf…`, mtime 22:51:02. `session.lock` retiré.
+- **[FAIT] Jar testé** : `miyabicompanions-76c9301-feat-phase1-entity-lang+76c93014d2-dirty.jar`, SHA-256 `8a9f7d12…`, **28 classes**, avec `CompanionProfile`, `CompanionProfileNbt` et `ProfileMigrations` — le plus ancien jar disponible qui sait lire les profils.
+- **[FAIT]** `server.properties` passé à `server-port=25566` / `level-name=world-p3-12c` (sauvegarde `server.properties.bak-p3-12` conservée).
+- **[FAIT]** FML a de nouveau demandé `/fml confirm` pour `miyabicompanions:debugger` (bloc absent de `76c9301`) ; confirmation envoyée sur cette copie jetable.
+- **[FAIT] Refus contrôlé obtenu** :
+  - `java.lang.IllegalArgumentException: unsupported schema version: …` levée dans `CompanionProfileNbt.readData` (`CompanionProfileNbt.java:186`) ;
+  - rattrapée par `CompanionWorldData`, qui journalise `[22:55:22] ERROR [miyabicompanions]: Miyabi Companions : CompanionWorldData n'est pas lisible ; cycle de vie désactivé pour ne pas écraser le fichier.` ;
+  - le serveur **démarre quand même** : `Done (102.496s)!` à 22:55:24. Ce n'est donc ni un crash ni une perte silencieuse.
+- **[FAIT] Aucun écrasement** : après arrêt propre, le `.dat` de `world-p3-12c` est **identique** — 923 octets, SHA-256 `df370cdf…`, mtime 22:51:02 (heure de la copie) ; `exit.json` = **`{"exitCode":0}`**.
+- **[FAIT] Conclusion : P3-10-12 est désormais complet** — migration 11/11 avec le jar courant (A12) **et** refus contrôlé du schéma 2 par un jar antérieur (ci-dessus), sans écrasement. La réserve d'A12 est levée.
+- **[FAIT] Restauration** : `mods/` ne contient plus que `miyabicompanions-p3-10.jar` (SHA-256 `8d5376d1…`), `server.properties` restauré (`server-port=25565`, `level-name=world-p3-10`), serveur principal relancé.
+- **[HYPOTHÈSE] Limite** : le refus est porté par `76c9301`, **pas** par `f78ad5d` (11 classes, sans lecteur de profils — A12). Le protocole nommait `f78ad5d` ; la preuve existe, mais avec un autre jar que celui qu'il cite.
+- **[FAIT]** Aucun code de `src/main` modifié ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A34 — 2026-12-03 — GeckoLib déclaré obligatoire, distribution `dist/` et procédure d'installation
+
+- **[DÉCISION]** Utilisateur : déclarer GeckoLib comme dépendance obligatoire dans `@Mod`, déposer le jar et son sha256 dans `dist/` avec la procédure d'installation client/serveur, puis commit, push et merge dans « main ».
+- **[FAIT] `MiyabiCompanions.java`** : ajout de `dependencies = "required-after:geckolib3"` à l'annotation `@Mod`, avec un commentaire expliquant la conséquence (refus explicite de FML au lieu d'un `NoClassDefFoundError` au chargement de `EntityCompanion`). Aucun autre changement dans le fichier.
+- **[FAIT] modid vérifié** : `mcmod.info` du jar GeckoLib — `modid = geckolib3`, version interne `v3.0.0-master.25+9af9be15e0`, licence MIT.
+- **[FAIT] Déclaration vérifiée dans le binaire** : `javap -v` sur le `MiyabiCompanions.class` **extrait du jar produit** donne `#13 = Utf8 dependencies` et `#14 = Utf8 required-after:geckolib3`, rattachés à `Lcpw/mods/fml/common/Mod;`. La chaîne est donc bien dans l'annotation effectivement publiée.
+- **[FAIT] `dist/`** :
+  - `geckolib-unofficial-1.7.10-1.0.4.jar` — **4 238 778 o**, sha1 `49df2514bc0a58f4e8781d7484730d38615d67ae` (identique au jar validé par le spike), sha256 `36d9d0471bfb55271f0d6649b586fe99608dad61261fac4065c008276021fe23` ;
+  - `miyabicompanions-1b07957.jar` — **131 656 o**, sha1 `b686ad2ad088a65d5dacd1c39a2f1774ee1ee58c`, sha256 `1c1f65e46a1c3ba23ce30dcdf6ab0547078e76fd786319dc842480562a718263`, 90 entrées ;
+  - un fichier `.sha256` par jar, au format `sha256sum -c` ;
+  - **`dist/INSTALLATION.md`** : cible, table des deux jars et de leurs empreintes, procédures client et serveur, vérification d'intégrité, symptômes/causes, règle de mise à jour, notes (GeckoLib non embarqué, `p3-10` obsolète, licence).
+- **[FAIT]** L'ancien `miyabicompanions-p3-10.jar` (127 448 o) est **conservé** dans `dist/` mais explicitement marqué **obsolète** dans `INSTALLATION.md` : il est antérieur à l'intégration GeckoLib.
+- **[FAIT] Build** : `./gradlew build --offline` après modification → **`BUILD SUCCESSFUL in 56s`**, 27 tâches, `:spotlessCheck`, `:checkstyle*`, `:test` (180 tests) et `:assemble` verts.
+- **[FAIT] Non vérifié** : l'effet réel de `required-after:geckolib3` au chargement par FML (aucun `runClient` ni `runServer` lancé pour ce changement) ; le jar `dist/` n'a **pas** été installé dans l'instance Prism ni sur le serveur 25565. La preuve est statique (bytecode + `mcmod.info`), pas comportementale.
+- **[FAIT] Contradiction signalée** : le dépôt **n'a pas de branche `main`** — branches locales et distantes : `master` (HEAD distant), `chore/review-tooling`, `feat/phase1-entity-lang`, `pre-alpha/phase2-2026-11-30`, toutes déjà fusionnées dans `master`. Le « merge avec main » demandé est donc interprété comme **master**, branche par défaut du dépôt ; aucune branche `main` n'a été créée.
+- **[FAIT] Git** : commit et push effectués dans cette intervention sur `master` (détail en §G de l'entrée et addendum de consignation du push).
+
+## Addendum A33 — 2026-12-03 — Rendu placeholder vérifié en `runClient` ; `spotlessApply` et `build` verts
+
+- **[DÉCISION]** Utilisateur : lancer `runClient` pour vérifier le rendu du compagnon avec le modèle placeholder (face, ombre, `idle`/`walk`), puis corriger le formatage `spotless` pour que `./gradlew build` passe au vert.
+- **[FAIT] Formatage** : `./gradlew spotlessApply --offline` → code de sortie **0**. Les deux fichiers signalés en A32 (`CommandMessages.java`, `LongRunSimulationTest.java`) sont désormais conformes ; aucune autre modification.
+- **[FAIT] Build** : `./gradlew build --offline` → **`BUILD SUCCESSFUL in 1m 2s`**, 27 tâches (10 exécutées) ; `:spotlessCheck`, `:checkstyleMain`, `:checkstyleTest`, `:test` et `:assemble` passent. Les **180 tests** sont rejoués dans ce build : le reformatage n'a rien cassé.
+- **[FAIT] Jar** : `build/libs/miyabicompanions-1b07957-master+1b079575e0-dirty.jar`, **131 620 o**, sha1 **`ea366a958ae08e363ae00f451cece5c1014c99c5`**. Il perd **10 octets** par rapport à A32 (`55eb4e9a…`, 131 630 o) : les `LineNumberTable` des `.class` se décalent au reformatage ; aucune sémantique modifiée, ce que confirment les tests.
+- **[FAIT] `runClient`** : lancé à **14:20** sur `run/client`, **5 mods** (`FML`, `Forge`, `Minecraft`, `Miyabi Companions`, `GeckoLib`), ressources rechargées, `OpenAL initialized` ; monde **« New World »** chargé à 14:22:50 ; deux `/summon` réussis (`Object successfully summoned`, 14:25:13 et 14:25:26) ; **aucune** `Exception` ni `Caused by` dans `run/client/logs/latest.log` jusqu'à 14:26:46.
+- **[FAIT] Observations utilisateur** (rapport direct, **aucune capture d'écran**) :
+  - **`idle`** : « il bouge légèrement comme s'il respirait » → le JSON d'animation est lu et joué sur le vrai `EntityCompanion` ;
+  - **visage** : du **bon côté**, les yeux suivent le regard → la convention −Z de Bedrock/Blockbench est correcte, aucune rotation corrective n'est nécessaire ;
+  - **ombre** : visible sous le compagnon (cercle sombre) ;
+  - **`walk`** : les jambes balancent au déplacement (poussée ou coup) puis retour au calme → contrôleur `movement` et fondu de 4 ticks fonctionnels.
+- **[CORRECTION d'A32]** L'**[HYPOTHÈSE]** d'A32 — « `GeoEntityRenderer` ne dessine pas d'ombre, `shadowSize` pourrait être sans effet » — est **infirmée par l'observation**. Le `doRender` de GeckoLib n'appelle ni `RendererLivingEntity.doRender` ni aucune méthode d'ombre (vérifié par `javap`) : le **chemin exact** qui produit l'ombre reste **[INCONNU]**. Aucune action nécessaire : le résultat attendu est là.
+- **[FAIT]** Aucun fichier de `src/main` modifié par la vérification elle-même (seul `spotlessApply` a reformaté deux fichiers) ; aucune dépendance, aucune version, aucun changement d'architecture.
+- **[FAIT] Non vérifié** : rendu dans **GTNH 2.9.2** (client de dev à 5 mods seulement) ; coût de rendu ; comportement sur un serveur dédié avec un joueur réel ; export Blockbench sur le vrai modèle.
+- **[FAIT] Git** : branche `master`, HEAD `1b07957`, arbre non propre ; aucun commit, staging, push, fetch, pull, merge, rebase ou tag ; état distant **[INCONNU]**.
+
+## Addendum A32 — 2026-12-03 — Rendu GeckoLib branché avec un modèle placeholder
+
+- **[DÉCISION]** Utilisateur : le modèle Blockbench n'est pas terminé ; **on utilise en attendant un modèle placeholder** rendu par GeckoLib. La cible reste le modèle définitif : il suffira de remplacer les fichiers d'assets.
+- **[FAIT] Assets créés** (aucun n'existait) :
+  - `src/main/resources/assets/miyabicompanions/geo/entity/companion.geo.json` — Bedrock `1.12.0`, 7 os (`root`, `body`, `head`, `arm_left`/`arm_right`, `leg_left`/`leg_right`), 6 cubes, **mêmes UV que l'ancien `ModelBase`** (texture 64 × 32) et `mirror` sur les membres gauches ;
+  - `src/main/resources/assets/miyabicompanions/animations/entity/companion.animation.json` — Bedrock `1.8.0`, `idle` (4 s : respiration + balancement des bras) et `walk` (1 s : opposition bras/jambes) ;
+  - texture **inchangée** : `src/main/resources/assets/miyabicompanions/textures/entity/companion.png` (64 × 32, 225 o).
+- **[FAIT] `EntityCompanion` (code commun)** : `implements IAnimatable`, champ `AnimationFactory`, un contrôleur `movement` (transition 4 ticks) qui joue `walk` si `AnimationEvent.isMoving()`, sinon `idle`. Aucun import client, conformément à AGENTS §6.
+- **[FAIT] `ModelCompanion` (client)** : `extends AnimatedGeoModel<EntityCompanion>`, trois `ResourceLocation` vers les assets ci-dessus, et suivi du regard de l'os `head` dans `setLivingAnimations` (après `super`, donc non écrasé par le tick ; `netHeadYaw`/`headPitch` convertis en radians, unité de `GeoBone`). L'os `head` n'est volontairement pas animé dans le JSON.
+- **[FAIT] `RenderCompanion` (client)** : `extends GeoEntityRenderer<EntityCompanion>` ; `shadowSize = 0,35` ; **échelle 0,75 appliquée dans `renderEarly`** via le `GlStateManager` du paquet interne `net.geckominecraft`, car `GeoEntityRenderer` redéfinit `doRender` et **n'appelle pas `preRenderCallback`** (vérifié par `javap`). Hitbox inchangée : 0,5 × 0,9375.
+- **[FAIT] `dependencies.gradle`** : `devOnlyNonPublishable` inchangé ; ajout de `testImplementation(rfg.deobf(...))` **du même artefact** (pas une nouvelle dépendance), car `:compileTestJava` échouait : `cannot access IAnimatable — class file for software.bernie.geckolib3.core.IAnimatable not found` (`CompanionLifecycleStateTest` instancie `EntityCompanion`).
+- **[FAIT] Vérifications** : `python -m json.tool` OK sur les deux JSON ; `./gradlew compileJava` → `BUILD SUCCESSFUL` ; `./gradlew test --offline` → **180 tests, 0 échec, 0 erreur, 0 ignoré** ; `./gradlew assemble` → `BUILD SUCCESSFUL`, jar `miyabicompanions-1b07957-master+1b079575e0-dirty.jar`, **131 630 o**, sha1 **`55eb4e9a74c405ec35dcfad41cf6f96ed9f1cffe`**, 90 entrées, les trois assets présents, **0 classe `software/bernie`** embarquée.
+- **[FAIT] `spotlessCheck`** : les deux fichiers modifiés cette fois sont conformes. **Restent deux violations préexistantes**, hors périmètre et non corrigées : `src/main/java/com/miyabi/companions/command/CommandMessages.java` et `src/test/java/com/miyabi/companions/sim/LongRunSimulationTest.java` (formatage seul, aucune sémantique). `./gradlew build` reste donc rouge tant que `spotlessApply` n'a pas été passé sur ces deux fichiers.
+- **[FAIT] Non vérifié** : `runClient` **n'a pas été lancé** ; le modèle n'a **pas** été vu en jeu, `idle`/`walk` **pas** observées, la direction du regard **pas** confirmée visuellement.
+- **[HYPOTHÈSE]** Le modèle regarde vers **-Z** (convention Bedrock/Blockbench, identique au modèle Java) : la face de la texture doit apparaître côté regard. Si elle se retrouve dans le dos, une seule valeur à changer (rotation de `root` à 180°).
+- **[HYPOTHÈSE]** `GeoEntityRenderer` ne dessine pas d'ombre (`renderShadow` absent de son `doRender`) : `shadowSize` est renseigné, mais l'ombre au sol pourrait avoir disparu par rapport à l'ancien rendu.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A31 — 2026-12-03 — Procédure d'export Blockbench → GeckoLib 1.7.10
+
+- **[FAIT] Nouveau document `BLOCKBENCH_EXPORT.md`** (10 sections) : formats de fichier, chemins d'assets, texture, nommage des os, squelette de branchement code, vérification en `runClient`, symptômes/causes, configuration Blockbench. **Aucun modèle créé, aucun fichier Java ajouté.**
+- **[FAIT] Signatures vérifiées par `javap`** sur le jar 1.0.4 : `AnimatedGeoModel<T extends IAnimatable> extends GeoModelProvider<T>` (méthodes abstraites `getModelLocation(T)`, `getTextureLocation(T)`), `IAnimatableModelProvider<E>.getAnimationFileLocation(E)`, renderer `software.bernie.geckolib3.renderers.geo.GeoEntityRenderer`, `AnimationData.addAnimationController(AnimationController)`, `AnimationBuilder.addAnimation(String, Boolean)`.
+- **[FAIT] Formats confirmés** : géométrie `format_version` **1.12.0** (`minecraft:geometry` → `description` + `bones`), animations **1.8.0** (`animations` → clés de temps en secondes, `loop`). Ces deux versions sont celles écrites par Blockbench et celles qui ont rendu au spike (A25).
+- **[FAIT] Chemins validés au spike** : `assets/miyabicompanions/geo/…`, `…/animations/…`, `…/textures/entity/…`. Les sous-dossiers `geo/entity/` sont marqués **[HYPOTHÈSE]** : GeckoLib 3 utilise le chemin renvoyé par `getModelLocation`, pas une convention de dossier.
+- **[HYPOTHÈSE]** Hotswap par **F3+T** après correction d'un modèle (annoncé par 1.0.4, non testé au spike).
+- **[FAIT] Contradiction documentaire signalée** : `TOOLS.md` §2.1 affirmait encore « GeckoLib écarté, animations à écrire à la main ». Ce texte date du 28 novembre ; il a reçu un encadré daté renvoyant vers `BLOCKBENCH_EXPORT.md`, **sans réécriture du passage d'origine**.
+- **[FAIT] Git** : branche `master`, HEAD `1b07957`, arbre non propre ; `BLOCKBENCH_EXPORT.md` non suivi, `TOOLS.md` et `RAPPORT.md` modifiés. Aucun commit, staging, push, fetch, pull, merge, rebase ou tag ; état distant **[INCONNU]**.
+
+## Addendum A30 — 2026-12-03 — Preuve de compilation contre l'API GeckoLib, runClient de dev, arrêt du serveur 25565
+
+- **[FAIT] Sonde temporaire** : `src/main/java/com/miyabi/companions/debug/GeckoLibProbe.java` créée, important `IAnimatable`, `AnimationBuilder`, `AnimationController`, `AnimationData` et instanciant `new AnimationBuilder().addAnimation("idle", true)`.
+- **[FAIT] Compilation** : `./gradlew compileJava` → **BUILD SUCCESSFUL in 12s**, EXIT=0, tâche `:compileJava` **réellement exécutée** (pas UP-TO-DATE), classe `build/classes/java/main/com/miyabi/companions/debug/GeckoLibProbe.class` produite. L'API GeckoLib est donc **résolue et compilable depuis le code de Miyabi** — la réserve de A29 sur le classpath est levée.
+- **[FAIT] Sonde supprimée** : fichier et paquet `debug/` retirés, `./gradlew assemble` → BUILD SUCCESSFUL, aucune classe `Probe` restante dans `build/classes`, et jar produit `miyabicompanions-1b07957-master+1b079575e0-dirty.jar` de sha1 **`29a9c2a181945d6ad0424d4e43bfe45cc8ad30eb`** — **identique** à l'état sans sonde : aucun résidu livré.
+- **[FAIT] `./gradlew runClient`** (client de dev, Java 8, 01:12:48 → 01:13) : démarrage complet jusqu'au menu principal (`Sound engine started`), `miyabicompanions` initialisé (`Hello World`, version `1b07957-master+1b079575e0-dirty`), `geckolib3` présent dans la liste de mods de FML, et **`run/client/config/geckolib3.cfg` créé à 01:13** — preuve que le `preInit` de GeckoLib s'exécute réellement dans l'environnement de dev, donc que la dépendance Gradle est sur le classpath d'exécution.
+- **[FAIT] Client de dev arrêté** après vérification des logs : `process_stop` n'a terminé que le shell `gradlew` ; les deux JVM enfants ont ensuite été arrêtées (PID 16900 = client FML, PID 14612 = wrapper), vérifié par `Get-CimInstance Win32_Process`. Aucun crash, aucune `Exception` fatale dans `/tmp/runclient.log`. Les daemons Gradle sont laissés en place.
+- **[FAIT] Serveur principal arrêté** (demande utilisateur) : PID 18980 sur le port 25565. `taskkill /PID` (non forcé) a envoyé un signal de fin resté sans effet après ~65 s (JVM console, aucun handler) ; `taskkill /F /PID 18980` a terminé le processus, **port 25565 libéré**. ⚠️ **Limite** : `TerminateProcess` ne déclenche pas les shutdown hooks — la sauvegarde finale du monde `world-p3-10` n'a **pas** été exécutée ; seul l'autosave périodique est garanti. Backups disponibles dans `server-t4-t6/backups*`.
+- **[FAIT]** Aucun fichier Java du mod conservé, `dependencies.gradle` inchangé depuis A29.
+- **[FAIT] Git** : branche `master`, HEAD `1b07957`, arbre non propre ; aucun commit, staging, push, fetch, pull, merge, rebase ou tag ; état distant **[INCONNU]**.
+
+## Addendum A29 — 2026-12-03 — Intégration GeckoLib via CurseMaven et documentation de distribution
+
+- **[FAIT] `dependencies.gradle`** : une ligne ajoutée, avec commentaires —
+  `devOnlyNonPublishable(rfg.deobf("curse.maven:geckolib-unofficial-1-7-10-989311:7074949"))`.
+  Aucun jar dans `libs/` ; `repositories.gradle` **non modifié** (vide) car GTNHGradle fournit CurseMaven via `includeWellKnownRepositories = true` (`gradle.properties`).
+- **[FAIT] Résolution** : `./gradlew dependencies --configuration compileClasspath` (EXIT=0) affiche `+--- curse.maven:geckolib-unofficial-1-7-10-989311:7074949`. L'artefact est mis en cache dans `~/.gradle/caches/modules-2/files-2.1/curse.maven/geckolib-unofficial-1-7-10-989311/7074949/`.
+- **[FAIT] sha1 vérifié** : `sha1sum` du jar résolu = **`49df2514bc0a58f4e8781d7484730d38615d67ae`**, taille **4 238 778 octets** — identiques au jar utilisé pendant le spike (A25). Le binaire validé et le binaire de build sont le même fichier.
+- **[FAIT] Compilation** : `./gradlew assemble --console=plain` → **BUILD SUCCESSFUL in 17s**, EXIT=0 (`compileJava` et `jar` UP-TO-DATE : aucune source modifiée, seule la classe de compilation change).
+- **[FAIT] Non-embarquement** : jar produit `build/libs/miyabicompanions-1b07957-master+1b079575e0-dirty.jar`, sha1 **`29a9c2a181945d6ad0424d4e43bfe45cc8ad30eb`**, 84 entrées, **0 entrée `software/bernie`**, **0 entrée `geckolib`**. Ce sha1 est **identique** à celui du jar distribué avant l'ajout de la dépendance : la modification ne change pas un octet du livrable.
+- **[FAIT] `COMPATIBILITY.md`** : §2.3 (ligne GeckoLib Unofficial → spike GO), §3.4 (renvoi vers la distribution) et **nouvelle §3.5 « GeckoLib Unofficial 1.7.10 — distribution client + serveur »** : coordonnées, sha1, taille, licence MIT, origine, installation client et serveur, commande de vérification `sha1sum`, repli hors-ligne (`libs/`), preuve de non-embarquement, interdits (ne pas modifier le pack GTNH, ne pas republier).
+- **[NON VÉRIFIÉ]** : aucun code de `src/main` n'importe encore GeckoLib — la compilation ne prouve donc pas que le vrai code utilisera l'API du jar (le spike l'a prouvé dans un projet séparé, A25). `./gradlew test` **n'a pas été relancé** : le jar produit est bit-identique à celui du build précédent (même sha1), aucune classe n'a changé.
+- **[HYPOTHÈSE]** Le build dépend désormais du réseau pour résoudre la dépendance (CurseMaven). Non testé hors ligne ; repli documenté en `COMPATIBILITY.md` §3.5.
+- **[FAIT] Git** : branche `master`, HEAD `1b07957`, arbre non propre ; `dependencies.gradle` et `COMPATIBILITY.md` modifiés par cette intervention. Aucun commit, staging, push, fetch, pull, merge, rebase ou tag ; état distant **[INCONNU]**.
+
+## Addendum A28 — 2026-12-03 — P3-DEC-01 : plafond 130 FPS tenu avec 16 entités
+
+- **[FAIT]** Précision utilisateur : avec **vsync activé et max framerate à 130**, le client restait à **130 FPS stables** avec les 16 entités GeckoLib rendues. Complément de A27, qui avait établi que 130 et 242 n'étaient pas comparables.
+- **[FAIT] Interprétation** : un plafond tenu en permanence signifie que le client ne descend **jamais** sous 130 FPS, soit une frame **≤ 7,7 ms** ; en illimité il atteint **242 FPS** (≈ 4,1 ms). Aucune chute perceptible n'a donc été observée dans la scène de test.
+- **[FAIT] Critère go « aucune régression visible » satisfait** au sens de l'expérience utilisateur : le plafond n'est jamais abandonné. Le **coût marginal exact** du rendu GeckoLib reste **[INCONNU]** (pas de mesure à 0 entité dans les mêmes réglages) — ce n'est pas bloquant, la cible chiffrée « ≤ 1 ms pour 16 compagnons » étant prévue en Phase 9 sur le vrai modèle.
+- **[FAIT] Documentation** : `P3_DEC_01_DECISION.md` §6.3 (ligne performance avec les deux réglages) et §6.4 (critère passé à « OK (plafond tenu) — coût marginal non chiffré », conclusion à trois réserves reformulée) ; `CURRENT_STATE.md`.
+- **[FAIT]** Aucun commit, staging, push, fetch, merge ou rebase ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A27 — 2026-12-03 — Correction de A26 : les mesures FPS ne sont pas comparables
+
+- **[CORRECTION]** L'utilisateur précise que la mesure de **130 FPS** avait été prise **vsync activé avec un maximum de 130 FPS**, et la mesure de **242 FPS** **vsync désactivé, FPS illimités**. Les deux chiffres ne sont donc **pas comparables**, et A26 a eu tort de les présenter comme une progression ni comme « 2 entités à 130 / 16 entités à 242 ».
+- **[FAIT]** Ce qui reste vrai : avec 16 entités GeckoLib rendues, le client atteint **242 FPS illimités**, soit ≈ **4,1 ms par frame** — un budget confortable pour ce contenu.
+- **[INCONNU]** Le **coût marginal** du rendu GeckoLib n'est pas chiffré : aucune mesure n'a été faite à conditions égales (même réglage vsync/limite, scène sans entité puis avec 16). Un delta reste à mesurer pour satisfaire pleinement le critère « aucune régression de performance ».
+- **[FAIT] Documentation corrigée** : `P3_DEC_01_DECISION.md` §6.3 et §6.4 — la ligne performance passe de « OK » à **« Partiel — GO avec réserve »**, et la conclusion porte désormais **trois** réserves (export Blockbench non exercé, distribution à documenter, coût de rendu non chiffré). Le **verdict GO** est maintenu : aucun des critères n'est invalidé, mais la performance est un go **sous réserve de mesure**.
+- **[PROPOSITION]** Mesure propre : serveur de spike relancé, entités tuées, client en **vsync off / illimité**, relever les FPS **sans entité** puis **avec 16**, et consigner le delta.
+- **[FAIT]** Aucun commit, staging, push, fetch, merge ou rebase ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A26 — 2026-12-03 — P3-DEC-01 : spike GO (animation et performance confirmées)
+
+- **[FAIT]** Retour utilisateur en jeu : « en regardant de près la tête bouge effectivement » → **animation `idle` confirmée** (rotation de l'os `head`).
+- **[FAIT] Performance** : **242 FPS** avec **16 entités** `spikegecko.spike` rendues simultanément (référence antérieure : 130 FPS avec 2 entités, mesure prise pendant une phase de chargement). Aucune régression visible ; critère go du §10.5 satisfait.
+- **[FAIT] Verdict P3-DEC-01 : GO** — consigné dans `P3_DEC_01_DECISION.md` §6.4, avec le tableau des six critères : serveur OK, rendu OK, animation OK, performance OK, licence OK, fallback OK ; **une réserve** : la chaîne d'export Blockbench n'a pas été exercée (les JSON ont été écrits à la main dans les formats Blockbench).
+- **[FAIT] Documentation** : `RISKS.md` R-40 passe à **couvert** ; `ROADMAP.md` (point de décision Phase 4 et bloc d'état Phase 3) ; `CURRENT_STATE.md`.
+- **[FAIT] Ce que le spike n'a pas fait** : aucun ajout à `dependencies.gradle` du projet Miyabi, aucune modification de `src/main` hors du projet jetable. L'intégration au projet (dépendance, distribution client + serveur, procédure d'export) reste **à autoriser**.
+- **[FAIT]** Serveur de spike arrêté proprement après le test ; serveur principal (25565) intact.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge ou rebase ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A25 — 2026-12-03 — Spike P3-DEC-01 : rendu GeckoLib confirmé en jeu
+
+- **[FAIT]** Test sur le serveur de spike (25567), client GTNH 2.9.2 de l'utilisateur. Deux entités `spikegecko.spike` invoquées en (2, 71, 0) : `Object successfully summoned` à 00:44:00 et 00:46:09.
+- **[FAIT] Mods chargés côté client** : `config/geckolib3.cfg` créé par GeckoLib dans l'instance ; connexion acceptée par un serveur qui exige `spikegecko` (FML 1.7.10 refuse un client sans le mod).
+- **[FAIT] Modèle rendu** : captures d'écran fournies par l'utilisateur — corps et tête visibles, texture appliquée (damier rouge/beige), hitbox en F3+B, **plaque de nom « Spike »** et ligne WAILA « Spike GeckoLib ». La géométrie à deux os (`body`, `head`) est donc interprétée correctement par GeckoLib 1.7.10.
+- **[FAIT] Incidents sans rapport** : le joueur a été tué par un `Giant Zombie` à 00:43:06 (monde en Easy, mobs GTNH) ; l'instance a été mise en créative et le joueur opéré (`Opped Dreeper160`, 00:43:29) pour permettre les tests.
+- **[HYPOTHÈSE] Animation `idle`** : non vérifiée — une capture fixe ne prouve pas une rotation de la tête. À confirmer visuellement ou par deux captures à des instants différents.
+- **[INCONNU] Performance 16 entités** : non mesurée, alors que le critère go du §10.5 de `PHASE3_PREPARATION.md` l'exige.
+- **[FAIT]** Aucun fichier du dépôt modifié hormis la documentation (`P3_DEC_01_DECISION.md` §6.3, `RAPPORT.md`). Serveur principal (25565) intact.
+- **[FAIT]** Aucun commit, staging, push, fetch, merge ou rebase ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A24 — 2026-12-03 — .gitignore, étape 3 préparée (mod jetable hors dépôt), GeckoLib installé côté client
+
+- **[AUTORISATION]** Utilisateur : ajouter `p3-dec-01-spike/` au `.gitignore`, préparer l'étape 3 (projet Gradle jetable **hors dépôt**, entité minimale, modèle Blockbench 2 os, animation idle, sans toucher au projet Miyabi), et installer GeckoLib dans son instance Prism.
+- **[FAIT] `.gitignore`** : entrée `p3-dec-01-spike/` ajoutée ; `git status` ne montre plus ce répertoire (810 Mo).
+- **[FAIT] Instance Prism** : GeckoLib copié dans `…/instances/GT New Horizons 2.9.2/.minecraft/mods/geckolib-unofficial-1.7.10-1.0.4.jar` (sha1 `49df2514…`, 4 238 778 o) — l'instance contenait 247 fichiers dans `mods/` avant ajout. **Aucun autre fichier de l'instance modifié.**
+- **[FAIT] Projet jetable** : `C:/Users/Ulrich/Documents/Projet par défaut/p3-dec-01-spike-mod`, **hors du dépôt** — conventions GTNH copiées (`build.gradle.kts`, `settings.gradle.kts`, `repositories.gradle`, `gradle.properties` adapté : modid `spikegecko`, modGroup `com.miyabi.spike`), GeckoLib locale en `devOnlyNonPublishable(rfg.deobf(...))`. **Aucun fichier du projet Miyabi modifié** pour cette étape.
+- **[FAIT] Code du spike** : `SpikeMod`, `SpikeEntity extends EntityMob implements IAnimatable` (AnimationFactory + AnimationController, `idle` en boucle, transition 2 ticks), `SpikeModel extends AnimatedGeoModel`, `SpikeRenderer extends GeoEntityRenderer`, `ClientProxy`/`CommonProxy`. API vérifiée par `javap` sur le jar GeckoLib (pas de `GeoEntity` dans ce port 1.7.10).
+- **[FAIT] Ressources** : `geo/spike.geo.json` (os `body` + `head`), `animations/spike.animation.json` (`idle` 2 s, tête 0°→15°→0°), texture PNG 64×64 générée par script local sans dépendance, `mcmod.info`, `lang/en_US.lang`.
+- **[FAIT] Build** : `./gradlew assemble -x spotlessCheck -x checkstyleMain` → **BUILD SUCCESSFUL in 2m 47s** ; jar `spikegecko-NO-GIT-TAG-SET.jar` **8 470 o**, 25 entrées (classes `SpikeMod`, `SpikeEntity`, `SpikeModel`, `SpikeRenderer`, proxies, `Tags` + assets `geo`, `animations`, `textures`, `lang`, `mcmod.info`).
+- **[FAIT] Installation** : jar copié dans `p3-dec-01-spike/server/mods/spikegecko.jar` et dans l'instance Prism `mods/spikegecko.jar`, sha1 **`3184d8c2…`** identique des deux côtés.
+- **[INCONNU] Test visuel non exécuté** : il faut lancer le client GTNH, charger un monde et `/summon spikegecko.spike`. **Aucune preuve de rendu n'est revendiquée.**
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge ou rebase ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A23 — 2026-12-02/03 — COMPATIBILITY.md et spike P3-DEC-01 étape 1 : GO serveur
+
+- **[AUTORISATION]** Utilisateur : mettre `COMPATIBILITY.md` à jour (GeckoLib officiel rejeté / Unofficial retenu sous réserve de spike) puis lancer l'étape 1 du spike.
+- **[FAIT] `COMPATIBILITY.md`** : §2.3 distingue désormais **GeckoLib (officiel) — Rejeté** et **GeckoLib Unofficial 1.7.10 — retenu sous réserve du spike** (1.0.4, 6 oct. 2025, MIT, client + serveur, 4 238 778 o, absent de GTNH 2.9.2, serveur vérifié, client non testé) ; §3.4 corrigé en conséquence.
+- **[FAIT] Jar** : `geckolib-unofficial-1.7.10-1.0.4.jar`, **4 238 778 o**, sha1 **`49df2514bc0a58f4e8781d7484730d38615d67ae`**, récupéré depuis le CDN CurseForge (Modrinth n'héberge que 1.0.3). `mcmod.info` : modid `geckolib3`, version `v3.0.0-master.25+9af9be15e0` ; **aucun mixin**, un Access Transformer `META-INF/geckolib_at.cfg` (2 règles).
+- **[FAIT] Dispositif** : copie jetable `p3-dec-01-spike/server` (735 Mo, mods + config + libraries, **hors** `world*`, `logs`, `backups`), monde neuf `world-spike`, **port 25567**, 4 Go de tas, `eula.txt` copié depuis le serveur existant (pas de nouvelle acceptation). Le serveur principal (port 25565, PID 18980) n'a **pas** été arrêté ni modifié ; son `mods/` ne contient toujours pas GeckoLib.
+- **[FAIT] Chargement** : FML identifie **297 mods** contre **296** sur le serveur principal ; `Identified a mod of type ... (software.bernie.example.GeckoLibMod)`, `Located mcmod.info`, `Enabling mod geckolib3`, Access Transformer appliqué (2 règles), `geckolib3` présent dans la liste `LoadedMods` de GTNHMixins.
+- **[FAIT] Absence de conflit** : zéro erreur ou avertissement rattaché à `geckolib3` ; aucune trace de mixin GeckoLib. Les avertissements `mixin` observés (`RenderBlocks`, `Minecraft`, `TextureAtlasSprite`) sont **préexistants** et normaux côté serveur (classes client). L'avertissement `org.joml-joml-1.10.8.jar failed to read` est lui aussi présent sur le serveur principal (témoin vérifié).
+- **[FAIT] Démarrage** : **`Done (43.819s)!`** à **00:04:52**, port 25567 en écoute. Arrêt propre à 00:05:48 (`Stopping server`, `Saving worlds`), port libéré.
+- **[FAIT] Verdict étape 1** : **GO** — consigné dans `P3_DEC_01_DECISION.md` §6.1. **Ce qui n'est pas prouvé** : rendu client, lecture d'animation, coût par frame, conflits côté client.
+- **[FAIT]** Aucune dépendance ajoutée au projet, `dependencies.gradle` intact, aucun fichier de `src/main` modifié.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge ou rebase ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**. `p3-dec-01-spike/` (≈ 735 Mo + jar) est **non suivi** et n'est pas ignoré par Git.
+
+## Addendum A22 — 2026-12-02 — P3-DEC-01 tranché : option A (GeckoLib Unofficial)
+
+- **[DÉCISION]** Utilisateur : « allons-y pour A si cela semble plus efficace ». **Option A retenue** : GeckoLib Unofficial **1.0.4** devient le pipeline de modèle et d'animation visé, **sous réserve du spike go/no-go**.
+- **[FAIT] Documentation** : `P3_DEC_01_DECISION.md` — statut passé à **[DÉCISION]**, §8 coché et complété par le motif et les conséquences (§8.1) ; `RISKS.md` §G.1 — R-40 passe de « ouvert » à « décision prise, verrou maintenu jusqu'au spike » ; `ROADMAP.md` — statut du point de décision Phase 4 et bloc d'état Phase 3 ; `CURRENT_STATE.md` mis à jour.
+- **[FAIT] Aucune installation** : aucun jar téléchargé, aucun ajout à `dependencies.gradle`, aucun fichier de `src/main` modifié, aucun spike lancé. La décision est une intention documentée, pas une intégration.
+- **[FAIT] Conséquence** : le **spike du §6** devient la prochaine étape obligatoire ; sans go, aucune ligne de Phase 4 n'est écrite et le repli automatique est **C+** (maison + convertisseur Bedrock → `AnimationClip`).
+- **[FAIT] Distribution à prévoir au go** : `geckolib-unofficial-1.7.10-1.0.4.jar`, **4 238 778 o**, MIT, client **et** serveur, version épinglée par sha1.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge ou rebase ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A21 — 2026-12-02 — STAB-02 clos, synthèse et recommandation ajustée P3-DEC-01
+
+- **[DÉCISION]** Utilisateur : synthèse courte des trois options (coût 3 ans, risque, effort immédiat), **STAB-02 clos** dans `ROADMAP.md`, et recommandation tenant compte du fait que le modèle 3D existe déjà et que les animations restent à définir.
+- **[FAIT] STAB-02 CLOS** (`ROADMAP.md` §« Tickets de stabilisation — Phase 2 ») : critère rempli — schéma 2 livré (P3-02), migration réelle **11/11** sur copie (A12), refus contrôlé d'un schéma futur sans écrasement (A15), et cinq tests de migration dans `CompanionProfileNbtTest` (`schemaOneProfileIsMigratedWithDefaultsAndPreservedFields`, `elevenProfilesSurviveSchemaOneMigration`, `migrationDoesNotOverwriteExistingSchemaTwoFields`, `syntheticMigrationFrom1To2RunsAndBumpsSchema`, `malformedProfilesListIsRejectedBeforeMigration`).
+- **[FAIT] `P3_DEC_01_DECISION.md`** : nouvelle **§0 Synthèse** (effort immédiat / coût 3 ans / risque principal, avec la variante **C+**) et **§5 ter Ajustement** — le fait que Blockbench soit de toute façon dans la chaîne déplace le choix sur le **format d'animation** (Bedrock JSON vs `AnimationClip`).
+- **[FAIT] Recommandation ajustée** : **A (GeckoLib Unofficial)** pour un mod privé à ~5 joueurs, sous réserve du spike ; **C+ (maison + convertisseur Bedrock→AnimationClip)** si distribution publique ou exigence zéro dépendance ; **C** si les animations restent simples. La recommandation du §5 (C) reste au dossier comme position initiale, explicitement remplacée par le §5 ter.
+- **[FAIT]** Aucune dépendance, aucun téléchargement, aucun fichier de `src/main` modifié.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge ou rebase ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A20 — 2026-12-02 — P3-11 clos, `RISKS.md` à jour, chiffrage P3-DEC-01
+
+- **[DÉCISION]** Utilisateur : marquer P3-11 clos, mettre `RISKS.md` à jour, et chiffrer le coût de distribution et de maintenance de chaque option de `P3_DEC_01_DECISION.md`.
+- **[FAIT] P3-11 clos** : `PHASE3_PREPARATION.md` §9 ligne P3-11 → « Clos le 2 déc. 2026 (A20) » ; mention dans le bloc d'état Phase 3 de `ROADMAP.md`. La documentation de fin de Phase 3 est cohérente : fiche de clôture P3-10, `RISKS.md` §G.1, `ROADMAP.md`, `CURRENT_STATE.md`.
+- **[FAIT] `RISKS.md` §G.1** (nouvelle sous-section) : état à la clôture des risques R-39 à R-43 et R-30/R-31/R-32. Couverts : R-39 (migration réelle + refus contrôlé), R-41 (72 000 ticks), R-42 (aucun paquet), R-43 (table d'effets unique, saturation vérifiée). **Ouvert et bloquant : R-40** (verdict GeckoLib non rendu). Non évaluables avant les Phases 4 et 9 : R-30, R-31, R-32.
+- **[FAIT] Chiffrage P3-DEC-01** (§5 bis, avec sources) : jar **4 238 778 o**, MIT, client + serveur ; version **1.0.4 du 6 octobre 2025** ; historique 1.0.1 → 1.0.4 (4 versions en 19 mois, 18 mois entre 1.0.3 et 1.0.4) ; dépôt de 68 commits, un seul mainteneur ; 185 633 téléchargements CurseForge. Coûts estimés **[HYPOTHÈSE]**, hypothèses explicites (5 joueurs, 2 mises à jour de pack/an, 1 de la bibliothèque/an).
+- **[FAIT] Résultat du chiffrage** : sur trois ans, A ≈ 5–5,5 j, B ≈ 7 j, C ≈ 7,5 j. **A est plus rapide de 1 à 2 jours en année 1** ; l'option C coûte ce délai en échange de 4 Mio et 25 min d'installation par joueur en moins, d'aucune dépendance non contrôlée et d'aucun risque de conflit de mixins. La recommandation C a donc été explicitement requalifiée : elle ne repose **pas** sur le coût.
+- **[FAIT]** Aucune dépendance Gradle, aucun téléchargement de jar, aucun spike, aucun fichier de `src/main` modifié.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge ou rebase ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A19 — 2026-12-02 — R3-02 accepté, P3-10 clos, fiche P3-DEC-01
+
+- **[DÉCISION]** Utilisateur : accepter R3-02 tel quel, clore P3-10 dans les documents, préparer la fiche de décision P3-DEC-01 **sans rien installer**.
+- **[DÉCISION] R3-02 accepté tel quel** : le `.dat` est réécrit à chaque sauvegarde automatique (900 ticks) quand un joueur est connecté — mesure A16 : 6 réécritures en 3 min 41 s, 3 490–3 493 o, intervalles 41/45/47/43/45 s, aucune corruption. Coût assumé : environ 1 900 écritures de 3,5 Ko par jour de jeu. Aucune optimisation n'est entreprise : le gain n'est pas démontré et le risque de régression sur la persistance serait introduit sans nécessité. **À rouvrir** si STAB-01 révèle une croissance du `.dat` ou si le nombre de profils actifs augmente fortement.
+- **[FAIT] P3-10 CLOS** : `P3_10_CLOTURE.md` passe à **CLOS le 2 décembre 2026**, critère 4 du §8 **SATISFAIT** (8 constats tranchés, 1 N/A), §6 entièrement soldé, nouvelle section « 7. Clôture » ; `ROADMAP.md` (Phase 3) ; `PHASE3_PREPARATION.md` §9 ligne P3-10.
+- **[FAIT] Fiche P3-DEC-01** : `P3_DEC_01_DECISION.md` (nouvelle) — contraintes, quatre options (GeckoLib Unofficial, pipeline maison, maison + Blockbench, LLibrary/AnimationAPI écarté), coûts estimés, coût caché de la distribution, tableau avantages/inconvénients, recommandation **[PROPOSITION] option C** (conserver `ModelBase` + `AnimationClip`, Blockbench seulement comme outil d'export), protocole de spike go/no-go si l'option A est choisie, hiérarchie d'os proposée et liste des 12 clips à produire plus tard.
+- **[FAIT]** Aucune dépendance Gradle, aucun téléchargement, aucun jar installé, aucun spike lancé, aucun fichier de `src/main` modifié pour la fiche.
+- **[FAIT] État d'exécution** : le serveur de test reste lancé avec le jar A18 (`29a9c2a1…`) sur le port 25565 ; il n'a pas été redémarré pendant cette intervention.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge ou rebase ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A18 — 2026-12-02 — Jar reconstruit et messages vérifiés sur serveur
+
+- **[AUTORISATION]** Demande utilisateur : reconstruire le jar, redémarrer le serveur, vérifier en jeu les nouveaux messages de `debug event` et `debug simulate`, puis consigner.
+- **[FAIT] Arrêt propre** : `stop` consigné, port 25565 libre à **23:21:27**.
+- **[FAIT] Reconstruction** : `./gradlew --console=plain assemble` → `BUILD SUCCESSFUL` ; jar `build/libs/miyabicompanions-1b07957-master+1b079575e0-dirty.jar`, **128 555 o**. Le jar précédent (`6c56da33…`) est conservé dans `build/tmp/p3-17-jar-backup/`. Installé dans `mods/miyabicompanions-p3-10.jar`, **sha1 `29a9c2a1…`**.
+- **[FAIT] Redémarrage** : `Done (12.082s)!` à **23:26:48**, port 25565 en écoute, aucun `/fml confirm` demandé (le jar contient le bloc `debugger`).
+- **[FAIT] Message R3-04 — variante sans entité chargée** (console, 23:27:53, profil `968e92de…`) :
+  `Miyabi Companions : événement FED (1) publié ; en attente du chargement d'une entité revendiquée (aucune passe avant).`
+  L'ancien jar annonçait « appliqué à la prochaine passe (≤ 20 ticks) » : le défaut est bien corrigé en exécution.
+- **[FAIT] Message R3-05** (console, 23:27:56, même profil, 6 000 ticks) :
+  `Miyabi Companions : 6000 tick(s) simulés (avance directe, sans passe ni restauration passive) ; profil modifié.`
+- **[FAIT] État du monde pendant le test** : `list` → **0/20 joueurs** ; `debug profiles` → **61 profils, tous « claim aucune »**. La variante « entité chargée » (« appliqué à la prochaine passe ≤ 20 ticks ») **n'a donc pas pu être observée** : elle demande un joueur à portée d'un compagnon.
+- **[HYPOTHÈSE]** L'affichage console montre les accents en mojibake (`ÚvÚnement`) : artefact de la page de codes du terminal Windows, pas du mod. Non vérifié côté client, aucun joueur connecté.
+- **[FAIT] Preuve** : `C:/Users/Ulrich/AppData/Local/Temp/codebuff-process-JCurkg/stdout.log`, lignes 23:27:53 et 23:27:56.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge ou rebase ; branche `master`, HEAD `1b07957` ; état distant **[INCONNU]**.
+
+## Addendum A17 — 2026-12-02 — Constats R3 tranchés et corrigés
+
+- **[AUTORISATION]** Demande utilisateur explicite : appliquer les recommandations de `R3_DECISIONS.md` (R3-04 A, R3-05 B, R3-08 B **avec leurs tests**, R3-07 C et R3-09 B consignés), puis mettre à jour `ROADMAP.md` et la fiche de clôture.
+- **[FAIT] R3-04 (option A)** : nouveau `CommandMessages` (pur, sans Minecraft) ; `debug event` n'annonce une passe que si `SimulationHandler.isEntityLoaded(profileUuid)` est vrai, sinon « en attente du chargement d'une entité revendiquée (aucune passe avant) ». `SimulationHandler.isEntityLoaded` s'appuie sur `findClaimedEntity`.
+- **[FAIT] R3-05 (option B)** : `debug simulate` répond désormais « N tick(s) simulés (avance directe, sans passe ni restauration passive) ; … » (`CommandMessages.simulated`). La commande est conservée ; le test headless de 3 jours reste la référence pour une vraie passe.
+- **[FAIT] R3-08 (option B)** : `SimulationPilot.buffer` abandonne l'événement **le plus ancien** quand le tampon de 256 est plein, et conserve le plus récent ; `onEventOverflow` reçoit l'événement **abandonné** (javadoc corrigée).
+- **[FAIT] R3-07 (option C)** et **R3-09 (option B)** : acceptés sans code. La purge des tampons devient un **prérequis de la commande de suppression de profil (Phase 4)** ; le créneau de throttle reste réservé avant l'envoi (échec non observé, 5 min de silence au pire).
+- **[FAIT] Tests** : `CommandMessagesTest` (4 tests : message avec entité, sans entité, simulation explicite, profil inchangé) et `SimulationPilotTest.fullBufferDropsTheOldestEventAndKeepsTheNewest` (256 `INTERACTED` puis un `DANGER` : 1 abandon, `DANGER` appliqué, sécurité 800 → 400).
+- **[FAIT] Résultat** : `./gradlew --console=plain test` → **180 tests, 20 suites, 0 échec** (`BUILD SUCCESSFUL`).
+- **[FAIT] Documentation** : `R3_DECISIONS.md` reçoit le tableau des décisions prises ; `ROADMAP.md` (Phase 3) reçoit l'état au 2 décembre 2026 ; `P3_10_CLOTURE.md` passe à **PRÊT À CLORE** (critère 4 satisfait sauf R3-02, seul arbitrage restant) ; `CURRENT_STATE.md` mis à jour.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+## Addendum A16 — 2026-12-02 — Fiche de décision R3 et mesure de R3-02
+
+- **[DÉCISION]** Demande utilisateur : préparer une fiche de décision pour R3-04, R3-05, R3-07, R3-08 et R3-09 (options, coût, recommandation, sans rien modifier) et mesurer R3-02 en relevant le mtime du `.dat` autour d'une sauvegarde automatique.
+- **[FAIT] Fiche créée** : `R3_DECISIONS.md` — pour chaque constat : rappel du constat, tableau d'options avec coût et effet, recommandation motivée, ligne de décision à cocher. Aucun code, aucune configuration modifiés.
+- **[FAIT] Recommandations proposées** : **R3-04 → A** (message de `debug event` conditionné à l'entité revendiquée chargée, ~30 min) ; **R3-05 → B** (documenter la portée de `debug simulate`, ~25 min) ; **R3-07 → C maintenant**, purge explicitement reportée en prérequis de la Phase 4 (0 puis ~1 h) ; **R3-08 → B** (jeter l'événement le plus ancien, ~30 min) ; **R3-09 → B** (accepter et documenter, 0). Total des recommandations : environ **1 h 25**.
+- **[FAIT] Mesure R3-02** : échantillonnage du fichier `world-p3-10/data/miyabi_companions.dat` toutes les 5 s pendant 10 min, joueur connecté à **23:06:33**. Réécritures observées : **23:07:30, 23:08:11, 23:08:56, 23:09:43, 23:10:26, 23:11:11** — intervalles **41 / 45 / 47 / 43 / 45 s**, soit la sauvegarde automatique de **900 ticks**. Taille constante **3 490 o**.
+- **[FAIT] R3-02 est donc confirmé par la mesure** : le `WorldSavedData` est marqué dirty à chaque passe (horodatages), et le fichier est réécrit à chaque sauvegarde automatique — environ **1 900 écritures de 3,5 Ko par jour** de jeu avec un joueur en ligne. Aucune corruption, aucune croissance anormale.
+- **[FAIT]** Avant la connexion du joueur, le même fichier est resté à `mtime 21:27:02` pendant plus de deux minutes de serveur : sans joueur, la simulation ne produit pas de modification persistée (ou pas de passe). C'est cohérent avec le comportement attendu.
+- **[PROPOSITION]** Deux suites possibles, à trancher : accepter ce coût comme limite v1 documentée, ou cesser de marquer dirty lorsque seuls `lastNeedsTick`/`lastMoodTick` changent (purge périodique des horodatages). La seconde option demande une mesure de gain avant revendication.
+- **[FAIT]** Aucun code de `src/main` modifié ; seule la documentation change (`R3_DECISIONS.md` créé, `P3_10_CLOTURE.md` mis à jour).
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
+
+# INT-20261201-05 — Revue à froid du Lot 3 et protocole P3-10
 
 ## Périmètre de revue
 
-- **Objet** : exécuter les cas T4-01 (`STAY`), T4-02 et T4-03 (`GO_HOME`) du runbook sur le serveur GTNH 2.9.2 Java 8 en `online-mode=false`, consigner les preuves, les écarts de méthode et les limites.
-- **Fichiers modifiés** : `RAPPORT.md` (entrée et index), `reports/INT-20261129-15.md` (archivage verbatim de la sixième entrée). Aucun fichier Java, ressource, build ou dépendance.
-- **Hors périmètre** : T4-04 à T4-09, T5, T6, code du mod, `config/miyabicompanions.cfg`, `server.properties`, `ops.json`, commit/push/fetch/staging.
-- **Point d'attention** : T4-03 a été exécuté sans second joueur, avec un chunk loader Railcraft (Admin Anchor) ; le runbook autorise explicitement cette substitution. Un seul relevé intermédiaire du compte à rebours a été capturé.
+- **[DÉCISION]** Demande utilisateur du 2026-12-01 : revue à froid du Lot 3 **avant** les tests en jeu, puis préparation du protocole P3-10, avec autorisation demandée avant tout lancement de monde ou de serveur.
+- **[DÉCISION]** L'utilisateur indique que **Cline est retiré du projet** et ne fera plus de revue. Cette décision remplace les attentes de `AGENTS.md` §1 et §10 pour la suite ; `AGENTS.md` n'a pas été modifié dans cette intervention.
+- **[FAIT]** Fichiers relus : `SimulationPilot`, `NeedNotificationService`, `SimulationHandler`, `CompanionEventBus`, `NeedsSystem`, `EmotionSystem`, `CommandMiyabi`, `ProfileDump`, `Config`, `EntityCompanion`, `CommonProxy`, les tests `sim` et `ProfileDumpTest`, `PHASE3_PREPARATION.md` (§5.5, §5.6, §7, tickets P3-07 à P3-10), `CURRENT_STATE.md` et `TEST_PROTOCOL_LOTS_3_6.md` (format).
+- **[FAIT]** Aucun fichier Java, ressource, dépendance ou build n'est modifié par cette revue. Seuls `TEST_PROTOCOL_P3_10.md`, `RAPPORT.md`, `CURRENT_STATE.md` et l'archive `reports/INT-20261130-03.md` changent.
+- **[FAIT]** Hors périmètre : correction des constats, installation du jar, serveur, monde, client, EULA, tests en jeu, commit/push/fetch/staging.
+- **[FAIT]** Cette revue est une **auto-revue** : l'agent est l'auteur du code. Elle ne remplace pas une revue indépendante, désormais non planifiée après le retrait de Cline.
 
 ## A. Informations générales
 
-| Élément | Valeur |
-|---|---|
-| Date | 2026-11-30 (session ouverte le 2026-11-29 à 22:50) |
-| Objectif | Valider T4-01, T4-02 et T4-03 en conditions réelles sur serveur dédié |
-| Branche Git | `feat/phase1-entity-lang`, HEAD `76c9301` |
-| État Git avant | Arbre non propre : 12 fichiers suivis modifiés, `RUNBOOK_T4_SERVEUR_DEDIE.md`, `TEST_PROTOCOL_LOTS_3_6.md` et `reports/*.md` non suivis ; aucun staging |
-| État Git après | Idem, plus `RAPPORT.md` et `reports/INT-20261129-15.md` ; aucun commit, push, fetch, merge, rebase ni changement de branche |
-| Autorisation | explicite : campagne T4 sur le serveur dédié, lecture console pour T4-02 et T4-03, enchaînement sur T4-04 ; EULA et lancement autorisés dans `INT-20261129-20` |
-| Environnement | Windows, Java 8 Temurin `1.8.0_512`, GTNH 2.9.2, serveur `online-mode=false`, `world-t4`, `view-distance=8`, 324 mods côté client, jar Miyabi `76c9301-feat-phase1-entity-lang+76c93014d2-dirty` |
+- **[FAIT]** Date : 2026-12-01 ; Windows ; cible Java 8 / GTNH 2.9.2 ; Gradle 9.7.1 ; build hors ligne.
+- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre ; aucun élément indexé.
+- **[FAIT]** `./gradlew test spotlessCheck --rerun-tasks --offline` : **167 tests, 17 suites, 0 échec, 0 erreur, 0 ignoré**, `BUILD SUCCESSFUL`.
+- **[FAIT]** `./gradlew build --offline` : `BUILD SUCCESSFUL`, 27 tâches à jour.
+- **[FAIT]** Jar de référence : `build/libs/miyabicompanions-1b07957-master+1b079575e0-dirty.jar`, 121 833 octets, SHA-256 `d480cc8706939a0383bcbc79fe710bbccc555c926bcf250bfb3a20e9808ffc9f`, `major version: 52`.
+- **[FAIT]** Aucun serveur, monde, client, EULA, installation de jar, commit, push, fetch, merge, rebase ou changement de branche.
 
 ## B. Résumé des travaux
 
-1. **T4-01 (`STAY`)** : premier essai hors des chunks de spawn à `(-278, 67, -255)` — le chunk s'est déchargé, profil `UNLOAD`, essai **non concluant**. Second essai au chunk de spawn `(251, 114, -343)` avec le profil `0d626e40-5f1c-40b5-a826-d13e4837df6d` et l'entité `1446171` : après déconnexion, profil `NONE`, entité vivante et revendiquée, chunk chargé, propriétaire hors ligne ; après reconnexion, même entité, propriétaire en ligne. **Validé**, avec la réserve que le chunk était maintenu par le spawn, pas par un second joueur. **[FAIT]**
-2. **T4-02 (`GO_HOME`, au foyer)** : configuration passée à `GO_HOME` (délai 200), redémarrage `Done (9.539s)!` à 23:33:44. Compagnon à 1,4 bloc du foyer. Déconnexion à `23:36:46` ; lecture à `23:37:04` : `OWNER_OFFLINE`, aucune entité, aucune revendication, dernière position = foyer, chunk chargé. **Validé**. **[FAIT]**
-3. **T4-03 (`GO_HOME`, loin du foyer)** : plateforme 5×5 à Y=160 (x 548–552, z −344…−340), invocation à Y=168, chute à Y=161, foyer Y=168, distance 7,1 blocs. Un Admin Anchor Railcraft en `(552, 161, −344)` maintient le chunk `(34, −22)` chargé après la déconnexion, conformément à l'alternative « chunk loader » du runbook. Déconnexion à `00:09:41` ; lecture à `00:09:46` : `NONE`, entité `124451` vivante, `rangement GO_HOME : dans 77 tick(s)` ; lecture à `00:10:06` : `OWNER_OFFLINE`, aucune entité, dernière position = `(550, 168, −343)`, `rangement GO_HOME : aucun`. `stats` : 6 profils, 0 revendication, 0 rangement en attente, 0 propriétaire en ligne. **Validé**. **[FAIT]**
-4. **Chunk loader** : le mod `Railcraft` fournit les anchors ; l'Admin Anchor est posable par `setblock 552 161 -344 Railcraft:machine.alpha 4`. Il a maintenu le chunk chargé alors que le propriétaire était à ~300 blocs (spawn). **[FAIT]**
-5. **Documentation** : entrée `INT-20261130-01` ajoutée, entrée `INT-20261129-15` archivée verbatim dans `reports/`. **[FAIT]**
+- **[FAIT]** Relecture statique complète des composants du Lot 3 et de leurs tests, avec vérification des chemins réels : producteurs, bus, tampon, passe, marquage dirty, notification, commandes, persistance et arrêt.
+- **[FAIT]** Vérification des imports : aucun `net.minecraft.client` ni `cpw.mods.fml.client` dans `sim`, `data`, `persistence`, `lifecycle` ou `entity`. Aucun paquet réseau, aucun `loadChunk`/`ChunkEvent` dans `sim` ou `SimulationHandler`.
+- **[FAIT]** La suite hors ligne reste verte : les constats ci-dessous ne sont pas des régressions de compilation ou de tests purs, mais des points d'acceptation, de sécurité ou de couverture.
+- **[FAIT]** Aucun défaut bloquant de compilation, de bytecode ou d'enregistrement Forge n'a été trouvé par lecture. **La campagne P3-10 peut être préparée**, mais trois points P1 doivent être arbitrés avant de clore P3-07/P3-09 : portée de la notification, écriture dirty à chaque passe, contrôle du propriétaire sur `INTERACTED`.
+- **[FAIT]** Le protocole `TEST_PROTOCOL_P3_10.md` est créé : préflight, 15 cas, matrice V3-J, harnais chunk/performance, test headless de 3 jours à ajouter, critères d'arrêt et porte d'autorisation. Il n'exécute aucun test.
 
 ## C. Modifications du code
 
-Aucune. Aucun fichier Java, ressource, build ou dépendance n'est modifié. Les seuls changements sont documentaires (`RAPPORT.md`) et l'archivage `reports/INT-20261129-15.md`. Le serveur de test et son monde `world-t4` ne sont pas versionnés.
+Aucune modification de code Java, de ressource, de build ou de dépendance. Les changements sont documentaires :
+
+- `TEST_PROTOCOL_P3_10.md` : nouveau protocole de validation du Lot 3.
+- `RAPPORT.md` : présente entrée ; archivage verbatim de `INT-20261130-03` dans `reports/INT-20261130-03.md`.
+- `CURRENT_STATE.md` : bandeau et état de la Phase 3.
 
 ## D. Architecture et sécurité
 
-- **Server-authoritative** : les transitions observées (`NONE` → `OWNER_OFFLINE`, compte à rebours, retrait d'entité, libération de revendication) sont décidées et exécutées côté serveur ; aucun paquet client ni code client n'intervient.
-- **Cycle de vie** : la déconnexion applique la politique configurée à tous les profils non terminaux du propriétaire ; la reconnexion remet les profils `OWNER_OFFLINE` en file. Aucun doublon d'entité observé sur les profils suivis.
-- **Chunk loader** : l'Admin Anchor est un bloc Railcraft côté serveur ; il ne dépend d'aucune classe client. Il remplace le second joueur pour maintenir le chunk chargé, sans modifier le mod.
-- **Mode hors-ligne** : `online-mode=false` et UUID hors-ligne restent réservés au serveur de test local ; aucune exposition publique.
+- **[FAIT]** Le pilote, le service de notification et le bus restent dans `sim` et ne référencent aucun type Minecraft, Forge, client, réseau ou chargement de chunk.
+- **[FAIT]** `SimulationHandler` est le seul adaptateur Forge ; il ne lit que des entités déjà chargées (`findLoadedEntity`), le temps du monde et la liste des joueurs. Il n'appelle aucun chargement de chunk et n'écrit aucun paquet.
+- **[FAIT]** La notification est adressée par UUID de propriétaire ; aucun message n'est envoyé à un autre joueur.
+- **[FAIT]** Le serveur reste décideur : les commandes sont OP 2, les valeurs sont bornées, et une donnée de simulation n'est pas acceptée depuis le client.
+- **[FAIT]** Les constats R3-01 à R3-09 sont documentés en F ; aucun correctif n'est appliqué sans autorisation.
 
 ## E. Tests et vérifications
 
-Commandes utilisées : `miyabi debug lifecycle <uuid>`, `miyabi debug stats`, `miyabi debug profiles`, `miyabi spawn Dreeper160`, `tp Dreeper160 <x> <y> <z>`, `setblock <x> <y> <z> Railcraft:machine.alpha 4`.
-
-| Cas | Méthode | Relevé | Verdict |
+| Commande | Résultat | Ce que cela prouve | Ce que cela ne prouve pas |
 |---|---|---|---|
-| T4-01 | `STAY`, chunk de spawn | `NONE`, entité `1446171` vivante et revendiquée, chunk chargé, propriétaire hors ligne puis de retour | **OK** (réserve : chunk de spawn) |
-| T4-02 | `GO_HOME`, compagnon à 1,4 bloc du foyer | `OWNER_OFFLINE`, aucune entité, dernière position = foyer, chunk chargé | **OK** |
-| T4-03 | `GO_HOME`, distance 7,1 blocs, Admin Anchor | `NONE` + entité vivante + `dans 77 tick(s)` à +5 s ; `OWNER_OFFLINE` + aucune entité + position = foyer à +25 s | **OK** |
+| `./gradlew test spotlessCheck --rerun-tasks --offline` | `BUILD SUCCESSFUL`, 167 tests, 17 suites, 0 échec | les systèmes purs et les tests existants passent sur l'arbre courant | le comportement Forge en jeu |
+| `./gradlew build --offline` | `BUILD SUCCESSFUL`, 27 tâches | le jar se remappe et s'assemble | le chargement dans GTNH |
+| `javap -verbose` sur `SimulationPilot` | `major version: 52` | bytecode Java 8 | l'exécution sur la JVM du jeu |
+| `grep` des imports client dans `sim`/`data`/`persistence`/`lifecycle`/`entity` | aucun résultat | absence statique de dépendance client directe | les dépendances transitives et le runtime |
+| `git diff --check` | exit 0 | pas d'erreur d'espacement dans le diff | la sémantique |
 
-- **T4-01, premier essai** : déconnexion à `23:12:30` hors des chunks de spawn ; lecture : profil `4423320e-8600-4b17-8bc2-1539a63ae99c` en `UNLOAD`, chunk non chargé. Ce n'est pas un échec de `STAY` : le chunk n'était pas maintenu. **[FAIT]**
-- **T4-01, second essai** : déconnexion `23:22:35`, lecture `23:23:32` ; reconnexion `23:24:48`, lecture `23:25:11`. Même entité `1446171`, une revendication, deux profils. **[FAIT]**
-- **T4-03, tentatives manquées** : déconnexions à `23:50:06` et `23:56:04`, lectures à `23:50:39` et `23:57:11` (33 s et 67 s après) : l'échéance de 10 s était déjà écoulée, `OWNER_OFFLINE` observé sans compte à rebours. Ces tentatives ne valident pas T4-03 ; elles confirment seulement le rangement final. **[FAIT]**
-- **T4-03, tentative valide** : profil `b01d3675-9e2c-4467-9446-28af70f16017`, entité `124451`, foyer `(550, 168, −343)`, dernière position `(549, 161, −344)` (distance 7,14). Déconnexion `00:09:41`, lectures `00:09:46` et `00:10:06`. **[FAIT]**
-- **Statistiques finales** : `profils 6 | legacy 0 | revendications 0 | file 0` ; `propriétaires en ligne 0 | rangements GO_HOME en attente 0` ; `NONE=0 | UNLOAD=0 | OWNER_OFFLINE=3 | DEATH=3 | ADMIN=0`. **[FAIT]**
-- **Sauvegardes ServerUtilities** : une sauvegarde a suspendu l'écriture du monde à `00:04:10` et s'est terminée à `00:04:47` (`Backup done in 00:39`, 19,2 Mo). Des stalles de ticks jusqu'à 66 s ont été observées (`Can't keep up!`). Les mesures de délai en ont été perturbées. **[FAIT]**
+- **[FAIT]** Le jar est celui décrit en A ; son empreinte a été calculée pendant la revue.
+- **[FAIT]** Non exécuté : serveur, monde, client, commandes en jeu, notification réelle, clic droit, dégâts, compteur de chunks, performance 16 compagnons, simulation de 3 jours, migration sur copie. Le protocole les décrit ; ils restent **NON TESTÉS**.
+- **[FAIT]** Aucun test unitaire ne couvre `SimulationHandler`, `EntityCompanion.interact` ou le parsing des nouvelles commandes. C'est un trou de couverture à combler en P3-10 ou par des tests dédiés.
 
 ## F. Problèmes et limites
 
-- **Pas de second joueur** : le téléphone n'était pas connecté ; T4-03 utilise un chunk loader Railcraft, autorisé par le runbook. La preuve reste valable pour le compte à rebours et le rangement, mais elle ne couvre pas le cas « second joueur présent ».
-- **Un seul relevé intermédiaire** : `77 tick(s)` à +5 s au lieu d'environ 100. L'écart est cohérent avec le rattrapage de ticks après les stalles, mais la latence exacte de la transition n'est pas mesurée au tick près. **[HYPOTHÈSE]**
-- **Trois compagnons de test en `DEATH`** (`968e92de`, `d072f0cd`, `261d8bfc`), à Y≈87–89 : ils ont quitté la plateforme flottante 5×5 sans garde-corps pendant que le propriétaire était au spawn et ont chuté. Ce n'est pas un critère T4, mais cela pollue l'état du monde de test et mérite peut-être un cas dédié (comportement d'errance). **[FAIT]**
-- **Champ `nom` vide** (`nom : ""`) pour tous les profils observés. À investiguer hors T4. **[FAIT]**
-- **Monde de test non propre** : six profils pour le même propriétaire, trois en `DEATH`, un Admin Anchor posé. Aucun nettoyage effectué.
-- **Non vérifié** : T4-04 à T4-09, T5, T6, la persistance des échéances `GO_HOME` (T4-08), le comportement avec un second joueur réel.
+### Constats P1 — à arbitrer avant clôture
+
+1. **R3-01 — Notification limitée à l'attention, alors que P3-09 parle « par besoin ».** **[FAIT]** `SimulationHandler.pass` n'appelle `notifyOwner` que si `ATTENTION <= 200`, et `notifyOwner` construit toujours un message d'attention. `NeedNotificationService` est pourtant générique. D-P3-3 dit « notification d'attention » ; le tableau des tickets P3-09 dit « 1 notification / besoin / 5 min ». **Décision nécessaire** : attention seule (conforme à D-P3-3) ou tous les besoins (élargissement). Le protocole P3-10-08 E consigne le comportement actuel sans le déclarer conforme.
+2. **R3-02 — Dirty à chaque passe à cause des horodatages.** **[FAIT]** `NeedsSystem.advance` et `EmotionSystem.advance` retournent `changed || timestampChanged` ; `SimulationPilot.tick` combine les deux ; `SimulationHandler.pass` appelle `markChanged` dès que le résultat est vrai. Comme `lastNeedsTick` et `lastMoodTick` changent à chaque passe, `markChanged` est appelé toutes les 20 ticks, ce qui marque le `WorldSavedData` dirty et peut provoquer une réécriture du `.dat` à chaque sauvegarde automatique. Le plan P3-07 demandait « seulement si une valeur a changé » ; F3-05 n'est donc pas refermé. Ce n'est pas un crash, mais un point d'I/O et d'acceptation. À mesurer en P3-10-09 (mtime du `.dat`).
+3. **R3-03 — `INTERACTED` accepté de n'importe quel joueur.** **[FAIT]** `EntityCompanion.interact(EntityPlayer)` ignore l'identité du joueur et `SimulationHandler.publishInteracted` ne vérifie pas le propriétaire. Un non-propriétaire peut donc restaurer attention/confort. Si l'interaction doit être réservée au propriétaire, c'est un défaut d'autorité ; sinon, le documenter comme interaction sociale. Le protocole P3-10-06 le teste si un second compte est disponible.
+
+### Constats P2 — à documenter ou corriger plus tard
+
+4. **R3-04 — `debug event` annonce « prochaine passe ≤ 20 ticks » même sans entité chargée.** **[FAIT]** `publish` vérifie seulement les données et le profil ; le tampon accepte l'événement, mais `pass` ignore les profils sans entité revendiquée. L'événement peut donc attendre indéfiniment. Le message devrait être conditionné à une entité chargée, ou préciser « dès qu'une entité revendiquée sera chargée ».
+5. **R3-05 — `debug simulate` n'est pas une passe réelle.** **[FAIT]** `SimulationPilot.simulate` appelle `needs.advance` et `emotions.advance` avec une liste vide ; il n'applique ni `pass`, ni restauration passive, ni événements en attente, ni notification. Près du début du monde, `start=1` peut réappliquer la même fenêtre si la commande est répétée. Il ne remplace donc pas la simulation de 3 jours ; un test headless dédié reste à écrire (P3-10-14).
+6. **R3-06 — Dégâts annulés et `DANGER`.** **[FAIT]** `SimulationHandler.onLivingHurt` ne consulte pas `event.isCanceled()` ; **[HYPOTHÈSE]** un autre mod peut annuler le dégât après notre handler, mais l'événement `DANGER` est déjà publié. Risque de baisse de sécurité sans dégât réel. À vérifier si un moyen d'annulation est disponible.
+7. **R3-07 — Nettoyage des états transitoires.** **[FAIT]** `SimulationPilot.pending` et `NeedsSystem.ignoredAlerted` ne sont pas purgés quand un profil est supprimé ; `reset` n'est appelé qu'au déchargement du monde. Sur une longue session avec des spawns/despawns, les entrées peuvent s'accumuler. Impact faible, mais à prévoir.
+8. **R3-08 — Le tampon plein refuse l'événement le plus récent.** **[FAIT]** `buffer` vérifie `size >= 256` avant d'ajouter et ignore le nouvel événement. Sous flood, un `DANGER` récent peut être perdu alors qu'un ancien `FED` reste en file. Politique à trancher (drop oldest, priorité danger, ou refus global).
+9. **R3-09 — Réservation du throttle avant l'envoi.** **[FAIT]** `NeedNotificationService.shouldNotify` enregistre `now` avant que `SimulationHandler` n'appelle `addChatMessage`. Si l'envoi échoue, le créneau est consommé et le message est bloqué 6 000 ticks. Impact faible ; journalisé. `needWarningIntervalTicks=0` signifie « aucune limitation », pas « désactivé » ; utiliser `enableNeedWarnings=false` pour désactiver.
+
+### Couverture et documentation
+
+- **[FAIT]** Aucun test unitaire de `SimulationHandler`, des commandes `debug needs/event/simulate` ou du clic droit. La campagne P3-10 doit les couvrir.
+- **[FAIT]** Le test headless de 3 jours du §7.2 n'existe pas encore ; le protocole le décrit comme P3-10-14 et rappelle qu'il exige une autorisation de code distincte.
+- **[FAIT]** `CommandMiyabi.getCommandUsage` liste `needs|event|simulate` mais pas la syntaxe `needs restore` ; défaut de découvrabilité mineur.
+- **[FAIT]** Le retrait de Cline laisse `AGENTS.md` §1/§10 et les sections H historiques inchangés ; aucune revue externe n'est planifiée. L'utilisateur arbitre.
 
 ## G. Git
 
-- Branche : `feat/phase1-entity-lang`, HEAD `76c9301`.
-- Arbre non propre avant et après ; fichiers suivis modifiés : `.gitignore`, `ARCHITECTURE.md`, `CURRENT_STATE.md`, `NETWORK_DESIGN.md`, `RAPPORT.md`, `dependencies.gradle`, `CommonProxy.java`, `Config.java`, `CommandMiyabi.java`, `EntityCompanion.java`, `ItemKeepsake.java`, `CompanionSpawn.java` ; non suivis : `RUNBOOK_T4_SERVEUR_DEDIE.md`, `TEST_PROTOCOL_LOTS_3_6.md`, `reports/*.md`.
-- Aucun staging, commit, push, fetch, merge, rebase ni changement de branche. `git diff --check` : aucune erreur (code de sortie 0).
+- **[FAIT]** Branche `master`, HEAD `1b07957` ; arbre non propre ; aucun élément indexé.
+- **[FAIT]** Fichiers touchés : `TEST_PROTOCOL_P3_10.md` (nouveau, non suivi), `RAPPORT.md`, `CURRENT_STATE.md`, `reports/INT-20261130-03.md` (nouvelle archive). Aucun fichier Java.
+- **[FAIT]** Aucun staging, commit, push, fetch, pull, merge, rebase, tag ou changement de branche. État distant **[INCONNU]** sans fetch.
+
+## H. Revue externe
+
+- **[DÉCISION]** Cline est **retiré** du projet par l'utilisateur le 2026-12-01 ; aucune revue Cline ne sera attendue pour P3-10. Les sections H des entrées antérieures restent des traces historiques et ne sont pas réécrites.
+- **[INCONNU]** Aucune revue indépendante de remplacement n'est planifiée. `AGENTS.md` cite encore Cline ; il n'a pas été modifié sans demande explicite.
+- **Questions à trancher avant clôture** :
+  1. Notification d'attention seule (D-P3-3) ou tous les besoins (P3-09) ?
+  2. `INTERACTED` réservé au propriétaire ou ouvert à tous ?
+  3. Le dirty à chaque passe est-il accepté comme coût de persistance, ou faut-il le corriger avant P3-10 ?
+  4. `debug simulate` reste-t-il un outil de diagnostic, ou doit-il refléter une passe réelle ?
+  5. Faut-il mettre à jour `AGENTS.md` pour retirer Cline et définir le nouveau circuit de revue ?
+
+### Addendum A1 — 2026-12-01 — Arbitrage des constats P1 et retrait de Cline
+
+- **[DÉCISION]** L'utilisateur autorise l'exécution de P3-10 après arbitrage des constats P1, et demande la mise à jour de `AGENTS.md` pour retirer Cline.
+- **[DÉCISION] R3-01** : pour la Phase 3, la notification reste **limitée à l'attention**, conformément à D-P3-3. La formule « 1 notification / besoin / 5 min » du ticket P3-09 est interprétée comme la clé de throttle, pas comme l'obligation de notifier les cinq besoins. Aucun élargissement avant la Phase 4.
+- **[DÉCISION] R3-02** : le dirty à chaque passe est **accepté comme coût de persistance connu** pour P3-10 ; les horodatages sont des données persistantes et la sauvegarde reste bornée par le mécanisme vanilla. La fréquence réelle sera mesurée en P3-10-09 ; une correction ne sera faite qu'après mesure et autorisation.
+- **[DÉCISION] R3-03** : `INTERACTED` reste **ouvert à tout joueur** en Phase 3 ; il s'agit d'une interaction sociale, sans transfert de propriété. Un contrôle propriétaire pourra être décidé en Phase 4.
+- **[DÉCISION]** Les constats R3-04 à R3-09 restent des limites P2/P3 documentées ; le protocole les vérifie lorsqu'il le peut, sans correction avant la campagne.
+- **[FAIT]** `AGENTS.md` est mis à jour : Cline est retiré des sections 1, 2, 3, 9 et 10 ; l'auto-revue est explicitement non indépendante ; CodeRabbit/ChatGPT restent en lecture seule et l'utilisateur décide.
+- **[FAIT]** Le protocole P3-10 est complété par les décisions ci-dessus ; aucun code Java n'est modifié par cet arbitrage.
+
+### Addendum A2 — 2026-12-01 — Démarrage de P3-10
+
+- **[FAIT]** Préflight : serveur GTNH 2.9.2 Java 8 dans `server-t4-t6/server`, port 25565 libre, EULA déjà acceptée, 6 Go alloués.
+- **[FAIT]** Ancien jar serveur `miyabicompanions-i9.jar` sauvegardé dans `server-t4-t6/backups-p3-10/` ; `server.properties` sauvegardé ; monde `world-t4` copié en `world-p3-10` (58 Mo, `session.lock` retiré) ; `level-name=world-p3-10`.
+- **[FAIT]** Jar du Lot 3 installé : `mods/miyabicompanions-p3-10.jar`, 121 833 octets, SHA-256 `d480cc8706939a0383bcbc79fe710bbccc555c926bcf250bfb3a20e9808ffc9f`.
+- **[FAIT]** Démarrage : `Forge Mod Loader has successfully loaded 296 mods`, version `1b07957-master+1b079575e0-dirty`, puis `Done (10.310s)!` ; port 25565 en écoute (PID Java 9148). Avertissement initial `Can't keep up ... 2350ms behind` consigné, non interprété comme un échec.
+- **[FAIT]** Configuration effective : `enableNeedWarnings=true`, `needWarningIntervalTicks=6000`, `ownerOfflinePolicy=GO_HOME`.
+- **[FAIT]** `/miyabi debug stats` répond : 11 profils, 0 legacy, 1 revendication, 0 file, 0 propriétaire en ligne, états `NONE=1 | UNLOAD=2 | OWNER_OFFLINE=0 | DEATH=5 | ADMIN=3`. `/miyabi debug profiles` répond ; `.dat` de `world-p3-10` présent (923 octets).
+- **[FAIT]** Aucune exception `ERROR`/`FATAL` du mod dans le journal de démarrage consulté.
+- **[FAIT]** Jar client remplacé dans l'instance Prism `GT New Horizons 2.9.2` : ancien `miyabicompanions-i9.jar` (SHA-256 `8a9f7d12…`) déplacé dans `.minecraft/miyabi-backups/miyabicompanions-avant-p3-10-8a9f7d12.jar` ; `miyabicompanions-p3-10.jar` installé (121 833 octets, SHA-256 `d480cc87…`, identique au serveur). Un seul jar Miyabi dans `mods/`. Prism était ouvert mais Minecraft n'était pas lancé ; le nouveau jar sera chargé au prochain démarrage du client.
+- **[INCONNU]** Aucun client n'est connecté à l'heure de cet addendum : les cas P3-10-03 à P3-10-12 et P3-10-14 ne sont ni exécutés ni validés. Le serveur reste en attente de connexion.
+
+### Addendum A3 — 2026-12-01 — P3-10 partiel : deux KO P0 et incident de téléport
+
+- **[FAIT]** Connexion du client avec le jar `d480cc87…` : `Dreeper160` se connecte à 20:28:44, `joined the game` ; `/list` répond **1/20**. Le serveur subit des avertissements `Can't keep up` répétés (2,0 s à 92,3 s de retard), ainsi qu'une sauvegarde ServerUtilities de 16,2 s à 20:38:37 ; les mesures de temps sont donc à interpréter avec cette réserve.
+- **[FAIT]** P3-10-01 et P3-10-02 **OK** : `debug stats` donne `cycle de vie actif | données écrivables oui`, 11 puis 12 profils ; un compagnon neuf est créé pour `Dreeper160` (profil `47f42174-4d7f-4190-af74-a802f8967bac`, entité 1217056). La fiche complète affiche les cinq besoins, les huit émotions, les neuf traits, `lastNeedsTick`/`lastMoodTick` non négatifs, le schéma 2 et la revendication cohérente, sans `null`.
+- **[FAIT]** P3-10-03 **OK** : `satiety 500` accepté ; `1001` et `-1` refusés par les bornes (`at most 1000`, `at least 0`) ; `restore +100` donne 600 ; `restore -2000` refusé par la borne de la commande (`at least -1000`) ; `restore -1000` depuis 500 donne **0** sans exception. Les autres besoins n'ont pas été modifiés par la restauration ciblée, mais leur décroissance et la sécurité passive continuent entre deux lectures.
+- **[FAIT]** P3-10-04 **OK pour les six événements testés** : `FED` (satiété 500→898, confort 500→548), `SLEPT` (énergie 500→996, confort 500→698), `INTERACTED` (attention 500→748, confort 500→523), `SOCIALIZED` (attention 500→647), `RETURNED_HOME` (confort 500→647, attention 500→595, sécurité 500→713), `DANGER` (sécurité 500→107, peur 28→71). Les écarts de quelques points sont dus à la décroissance et à la restauration passive entre les commandes ; aucun second comptage n'a été observé. Pour le profil non chargé `4423320e-…`, l'événement `FED` est accepté par la commande (« prochaine passe ») mais le profil reste inchangé (`lastNeedsTick 0`, aucune revendication) : **R3-04 confirmé**.
+- **[FAIT]** P3-10-05 **OK avec réserve** : à 900/800, l'attention reste à 900 et la sécurité à 800 ; la sécurité passive augmente bien de +1 par passe hors danger. La mesure de l'attention passive a été perturbée par la chute du compagnon et les téléports ; elle n'est pas isolée proprement. Satiété, énergie et confort continuent de décroître, sans restauration passive.
+- **[KO] [P0] P3-10-06 — un clic court produit deux `INTERACTED`.** Après remise à `attention 0 / confort 0`, un clic bref donne à 20:41:51 `attention 539 / confort 47` : deux applications de +250/+25, moins la décroissance. Le premier essai (500/500 → 993/995) était compatible avec un clic maintenu ou plusieurs clics. Une injection `debug event INTERACTED` unique n'ajoute qu'une fois +250/+25 : le tampon et `SimulationPilot` ne sont pas en cause. Cause probable : `EntityCompanion.interact` appelé deux fois par le client/serveur ou deux paquets de clic ; **non instrumenté**, donc **[HYPOTHÈSE]** à confirmer par un compteur temporaire ou une trace.
+- **[KO] [P0] P3-10-07 — dégâts et collision.** Un coup de poing avec `safety 500 / peur 32` amène la sécurité à **74** et la peur à **83** ; le compagnon passe de `y=73` à `y=72`, reste vivant mais subit des dégâts de suffocation répétés. Il a été retiré par `debug despawn` à 20:44:31 (profil `47f42174-…` en `ADMIN`) pour arrêter les dégâts. La cause exacte (knockback dans un plafond bas, position dans un bloc, taille 0,5×0,9375) n'est pas déterminée ; **à instrumenter avant correction**. Le cas ne prouve pas à lui seul un défaut du mod, mais le comportement observé est bloquant pour P3-10.
+- **[FAIT] Incident opérateur — décès du joueur.** Pour revenir près du compagnon, l'agent a exécuté `/tp Dreeper160 750 87 -342` à 20:44:51. Le point était hors de la plateforme : `Dreeper160` a chuté et est mort à 20:45:09 (`fell from a high place`), tombe OpenBlocks à **(750, 60, -343)**. Le joueur s'est déconnecté à 20:45:36 ; le `/tell` de prévenance a échoué (`That player cannot be found`). **Cet incident est une erreur de l'agent, pas un défaut du mod.** Le serveur reste allumé et le monde `world-p3-10` est conservé ; l'inventaire est dans la tombe, à récupérer après reconnexion.
+- **[FAIT]** Un second compagnon `524a82cc-e26d-4f4c-8ef1-4491ca29d262`, créé à 20:44:51 près du joueur, est passé `DEATH` à 20:45:01 (entité 1394433 retirée). Sa mort coïncide avec la chute du joueur et n'est pas diagnostiquée séparément ; elle ne doit pas être comptée comme un test de dégâts.
+- **[FAIT]** `Dreeper160` s'est reconnecté à 20:45:47 à `(248.5, 117.0, -344.5)` ; le message d'excuse et les coordonnées de la tombe lui ont été envoyés à 20:47:19 (`You whisper to Dreeper160: ...`). Le serveur est à **1/20** joueur. La tombe n'a pas encore été récupérée.
+- **[FAIT]** État final observé : 13 profils, **0 revendication**, **0 propriétaire en ligne**, états `NONE=0 | UNLOAD=0 | OWNER_OFFLINE=3 | DEATH=6 | ADMIN=4` ; `.dat` de `world-p3-10` : 1 103 octets, SHA-256 `fa26cffd85d23898cc8992d0d035c9dd83f1a64c4604a7b072e4e8a4ea2ee644`. Aucune exception `com.miyabi` ni crash-report relevé pendant la session.
+- **[FAIT]** Cas non exécutés : P3-10-08 à P3-10-15, y compris la persistance/redémarrage, le compteur de chunks, la performance 16 compagnons, la migration et le headless. P3-10-14 exige toujours une autorisation de code distincte.
+- **[FAIT]** Aucun fichier Java, ressource, build ou dépendance modifié pendant cette session ; seuls `RAPPORT.md` et `CURRENT_STATE.md` sont mis à jour. Branche `master`, HEAD `1b07957`, arbre non propre ; aucun staging, commit, push, fetch, merge ou rebase.
+
+**Périmètre de revue** : confirmer le double appel de `EntityCompanion.interact` (compteur temporaire ou trace), qualifier la collision/suffocation après knockback, puis décider si P3-10-06 et P3-10-07 sont corrigés avant de reprendre les cas restants. L'incident de téléport est opérateur et ne relève pas du code du mod.
+
+### Addendum A4 — 2026-12-01 — P3-10-08 (anti-rafale) et P3-10-09 (persistance) : OK
+
+- **[FAIT]** `Dreeper160` se reconnecte à **21:09:12** ; `/list` répond **1/20** à 21:15:12. Le compagnon `0d626e40-…` est rechargé et revendiqué automatiquement : entité **428**, dimension 0, profil `NONE`, propriétaire en ligne, `revendications 1`, `file 0`.
+- **[FAIT] P3-10-08, procédure B (anti-rafale) : OK.** Deux messages reçus par le joueur, le premier vers **21:09** (peu après la connexion) et le second vers **21:14**, soit **5 minutes**, sans message intermédiaire. La cadence serveur est mesurée à **20,0 ticks/s** (`lastNeedsTick` 326 636 à 21:15:12 → 329 036 à 21:17:12, soit 2 400 ticks en 120 s) : **6 000 ticks = 300 s = 5 min**. L'écart observé correspond donc exactement à la fenêtre de `NeedNotificationService`. Message diffusé : `Miyabi : Votre compagnon réclame votre attention.` (nom de profil vide).
+- **[FAIT]** Procédure C cohérente sans test dédié : aucun message n'a pu partir avant la connexion (propriétaire hors ligne, `notifyOwner` sort avant `shouldNotify`), et le premier message part dès la connexion — le throttle n'a donc pas été réservé hors ligne. Procédures A (partielle : contenu et destinataire observés), D (deux compagnons) et E (autres besoins) **non exécutées** ; l'absence de message à un autre joueur n'est pas testable avec un seul compte.
+- **[FAIT] P3-10-09 (persistance) : OK.** Avant l'arrêt, à 20:58:08 : satiété 14 / énergie 0 / confort 113 / attention 193 / sécurité 800, `lastNeedsTick` 314 901. Après redémarrage, à 21:05:31 : 8 / 0 / 108 / 185 / 800, `lastNeedsTick` 315 341. L'écart de **440 ticks** explique la décroissance (139 / 208 / 104 / 167 points par 10 000 ticks) ; aucune valeur n'est revenue à un défaut, le schéma reste 2, le propriétaire, le foyer `(251,114,-344)` et l'humeur sont conservés. Après reconnexion, `lastNeedsTick` 326 636 puis 329 036 : la continuité se poursuit sans remise à zéro. Aucun doublon de profil (13 profils, états `NONE=1 | UNLOAD=2 | OWNER_OFFLINE=0 | DEATH=6 | ADMIN=4`).
+- **[FAIT]** `.dat` : 1 106 octets / SHA-256 `475bd3f5…` après l'arrêt ; 1 099 octets après redémarrage, réécrit à **21:15:35** (`b9f3eedc…`) puis à **21:16:20** (`42d7da22…`), à taille constante, alors que le joueur est AFK depuis 21:14:18 et qu'aucun besoin ne peut plus décroître : **R3-02 confirmé et mesuré** (dirty à chaque passe, réécriture à chaque sauvegarde automatique de 900 ticks), coût accepté par la décision du 2026-12-01.
+- **[FAIT]** Observation : à 21:17:12, besoins **0 / 0 / 0 / 0 / 800**, humeur dominante TRISTESSE (56). Le compagnon est au foyer, à environ 500 blocs du joueur : aucune restauration passive d'attention (proximité 16 blocs) et, l'attention restant à 0, un message repart **toutes les 5 minutes**. C'est le comportement prévu par D-P3-3 et le throttle ; ce n'est pas un KO, mais une limite d'usage à réévaluer en Phase 4.
+- **[FAIT]** Deux KO P0 restent ouverts : **P3-10-06** (double `INTERACTED` pour un clic) et **P3-10-07** (suffocation après knockback). Aucune correction n'a été tentée ; elle exige une autorisation distincte.
+- **[FAIT]** Aucun fichier Java, ressource, build ou dépendance modifié ; seuls `RAPPORT.md` et `CURRENT_STATE.md` sont touchés. Branche `master`, HEAD `1b07957`, arbre non propre ; aucun staging, commit, push, fetch, merge ou rebase ; état distant **[INCONNU]**.
+
+**Périmètre de revue** : vérifier la déduction « 6 000 ticks = 5 min » à 20,0 ticks/s, la continuité des valeurs entre 20:58:08, 21:05:31 et 21:17:12, et que la réécriture du `.dat` observée correspond bien à la sauvegarde automatique et non à une action. Les cas 06 et 07 restent à instrumenter avant toute correction.
+
+### Addendum A5 — 2026-12-01 — Instrumentation P3-10-06/07 : causes établies, aucune correction appliquée
+
+**A. Informations générales**
+
+- **[FAIT]** Date : 2026-12-01. Demande : instrumenter le double `INTERACTED` (P3-10-06) et la suffocation après knockback (P3-10-07), puis proposer la correction sans l'appliquer. Autorisation de code limitée à l'instrumentation temporaire.
+- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre ; aucun staging, commit, push, fetch, merge ou rebase ; état distant **[INCONNU]**.
+- **[FAIT]** Serveur dédié GTNH 2.9.2, Forge 10.13.4.1614, Java 8, monde `world-p3-10`, joueur `Dreeper160`.
+
+**B. Résumé des travaux**
+
+- **[FAIT]** Instrumentation temporaire `src/main/java/com/miyabi/companions/debug/CompanionTrace.java` : traces de `interact` (avec pile), `publish`/`apply`, `attackEntityFrom`, `knockBack`, `onLivingUpdate`, `setPositionAndUpdate`, état des blocs autour de l'entité.
+- **[FAIT]** Build `./gradlew spotlessApply --offline` puis `./gradlew build --offline` : **BUILD SUCCESSFUL**, 167 tests, bytecode 52. Jar instrumenté `miyabicompanions-1b07957-master+1b079575e0-dirty.jar`, 129 487 octets, SHA-256 `a4f4758d579358499d950a0d5dd17aaaf7c2489df237fc1154efb79e6db33a88` ; ancien jar sauvegardé dans `server-t4-t6/jars/miyabicompanions-p3-10-before-trace.jar`, jar instrumenté dans `server-t4-t6/server/mods/miyabicompanions-p3-10.jar`.
+- **[FAIT] P3-10-06 — cause exacte.** Un clic droit à 22:37:33 produit **deux** `EntityCompanion.interact` au tick 413457, même entité 20469, même joueur, même position : deux `PUBLISH INTERACTED` et quatre `APPLY` (attention 610→860 puis 860→1000, confort 698→723 puis 723→748). Les deux piles passent par `NetHandlerPlayServer.func_147340_a` et par Backhand 1.8.18 `wrapOperation$zdp000$backhand$checkOffhandInteract`, aux lignes **1995** (main hand) puis **1991** (off hand). Backhand 1.8.18 est présent dans GTNH 2.9.2 ; son client parcourt les deux mains sur un clic d'entité. **[HYPOTHÈSE]** deux paquets `C02PacketUseEntity` (main puis off), le nombre exact de paquets n'a pas été tracé ; le changement de branche prouve le changement d'état de main. Ce n'est pas un défaut du tampon ni de `SimulationPilot`.
+- **[FAIT] P3-10-07 — cause exacte.** Le second test, à 22:56:20–22:56:29, donne **`DamageSource.drown` (noyade)**, `amount=2.00`, `sourceEntity=null`, `eyeBlock=id=9,name=tile.water,meta=3`, `inside=false`, `collH=true collV=true`, position `(752.250,87.000,-340.250)`, profil `232335ff-d951-4c74-8321-ac22dcf695d9`, entité 290571. Santé 20→18→16→…→2 ; mort à 22:56:32 (`entité 290571 retirée : profil dans l'état DEATH`). Chaque dégât publie `DANGER` d'intensité 20 ; sécurité 800→640→480→320→160→0. **La qualification « suffocation » du A3 n'est pas confirmée : le test reproductible donne `drown` ; pour l'incident initial, le bloc d'origine n'est plus présent, donc le type exact reste [HYPOTHÈSE] (noyade probable).** Le compagnon n'a pas d'IA de natation, reste immergé et l'air s'épuise.
+- **[FAIT]** Le premier test, en air libre à `(752.5,87,-342.5)`, n'a pas reproduit : `DAMAGE type=player`, `KNOCKBACK afterMotion=(-0.400,0.361,0.017)`, `inside=false`, aucun `inWall`/`drown` ; il prouve seulement que le KO dépend du milieu.
+- **[FAIT]** Profil d'incident `47f42174-4d7f-4190-af74-a802f8967bac` : dernière position `(708,72,-351)`, foyer `(709,93,-352)`, besoins confort 13 / sécurité 87 / peur 83, état `ADMIN`. Inspection lecture seule de `r.1.-1.mca`, chunk (44,-22), section Y=4 : à `(708,72,-351)` le bloc est **air**, herbe en y=71, feuilles en y=74-75. La sauvegarde a été écrite à 22:44, après l'incident ; le bloc/fluide d'origine (probablement de l'eau) n'y est plus. **[HYPOTHÈSE]** le compagnon était dans une poche d'eau à y=72, d'où la noyade, puis l'eau a été retirée ou a changé.
+- **[FAIT]** Le compagnon de test `37b0d4ab-bcea-44d1-8854-95551123c4dd` (entité 20469) a été retiré à 22:49:05 (`entité 20469 retirée ; profil ... ADMIN`). Le compagnon `232335ff...` est mort par noyade ; son profil est `DEATH`. L'instrumentation est **toujours installée** sur le serveur.
+
+**C. Modifications du code**
+
+- **[FAIT]** Nouveau : `src/main/java/com/miyabi/companions/debug/CompanionTrace.java` (instrumentation temporaire, à retirer).
+- **[FAIT]** Modifiés : `EntityCompanion.java` (appels de trace et overrides temporaires `attackEntityFrom`, `knockBack`, `onLivingUpdate`, `setPositionAndUpdate`), `SimulationHandler.java` (`reset` au chargement, trace `publish`), `NeedsSystem.java` (traces avant/après pour `INTERACTED` et `DANGER`).
+- **[FAIT]** Aucune correction fonctionnelle ; aucune logique de jeu changée. `CompanionTrace` ne modifie aucun état et journalise uniquement des faits.
+
+**D. Architecture et sécurité**
+
+- **[FAIT]** Instrumentation uniquement serveur (`!worldObj.isRemote`) ; aucune classe client, aucun paquet réseau, aucune dépendance nouvelle, aucun appel sortant.
+- **[FAIT]** Les traces contiennent identifiants, positions, blocs, ticks et piles ; aucun secret. Elles vont dans `logs/fml-server-latest.log`, pas dans `latest.log`.
+- **[FAIT]** La compatibilité Backhand est constatée ; aucune dépendance à Backhand n'est ajoutée au mod.
+
+**E. Tests et vérifications**
+
+- **[FAIT]** `./gradlew spotlessApply --offline` puis `./gradlew build --offline` : BUILD SUCCESSFUL, 167 tests, bytecode 52 ; jar instrumenté de 129 487 octets, SHA-256 `a4f4758d...`, contenant `CompanionTrace.class`.
+- **[FAIT]** Serveur arrêté proprement, redémarré avec le jar instrumenté : `Done (9.631s)!`, port 25565 en écoute ; traces dans `logs/fml-server-latest.log`.
+- **[FAIT]** Double clic : deux `INTERACT` au tick 413457, deux `PUBLISH`, quatre `APPLY` ; preuve du doublon.
+- **[FAIT]** P3-10-07 : lignes `DAMAGE #1/#2/#3/#5/#10 type=drown amount=2.00` (les autres sont filtrées par `DAMAGE_LOG_EVERY=5`), `eyeBlock=water`, mort à 22:56:32 ; preuve du type exact.
+- **[FAIT]** Ce que ces tests prouvent : le double appel et le type `drown`. Ce qu'ils ne prouvent pas : le nombre exact de paquets, le bloc/fluide exact de l'incident initial (sauvegarde modifiée), l'absence de régression (aucune correction appliquée).
+
+**F. Problèmes et limites**
+
+- **[PROPOSITION] P3-10-06** : ajouter dans `EntityCompanion.interact` un garde transitoire par couple (UUID du joueur, `worldObj.getTotalWorldTime()`), conserver `return false`, ne rien persister en NBT. Non appliqué ; autorisation distincte requise.
+- **[PROPOSITION] P3-10-07** : le type exact étant `drown`, ajouter une flottabilité serveur (remontée douce en eau) et/ou annuler `DamageSource.drown` dans `attackEntityFrom` pour les compagnons. Choix de conception à valider ; non appliqué.
+- **[FAIT]** L'instrumentation doit être retirée après accord ; le jar instrumenté est encore installé. Le profil `232335ff...` est `DEATH` ; le profil `47f42174` reste `ADMIN`.
+- **[FAIT]** Aucun test de non-régression après correction, puisque aucune correction n'est appliquée.
+
+**G. Git**
+
+- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre ; fichiers d'instrumentation modifiés/non suivis ; aucun staging, commit, push, fetch, merge, rebase ; état distant **[INCONNU]**. `RAPPORT.md` et `CURRENT_STATE.md` modifiés par cet addendum, non commités.
+
+**H. Revue externe ou décision de l'utilisateur**
+
+- **[FAIT]** Aucun reviewer externe actif ; l'utilisateur est le décideur final. Aucune autorisation de correction fonctionnelle n'a été donnée. Les corrections P3-10-06 et P3-10-07 restent **[PROPOSITION]**.
+
+**Compte rendu pédagogique Java**
+
+- **[FAIT]** `DamageSource.drown` est un singleton statique de `DamageSource` ; dans `EntityLivingBase`, l'air (300 ticks = 15 s) se vide, puis `attackEntityFrom(DamageSource.drown, 2.0F)` est appelé toutes les 20 ticks. `isInWater()` et `eyeBlock=water` expliquent le cas ; `inside=false` écarte `inWall`.
+- **[FAIT]** La correction doit rester serveur (`!worldObj.isRemote`) ; `motionY` est un `double` ; le dedupe utilise `UUID` et `long`, disponibles en Java 8 ; aucun NBT, aucune dépendance nouvelle. Backhand 1.8.18 est un mod GTNH existant ; le double appel vient du client main/offhand.
+- **[FAIT]** Build Java 8 (`bytecode 52`), 167 tests, GTNH 2.9.2 ; aucune correction fonctionnelle appliquée.
+
+**Périmètre de revue**
+
+- Vérifier les deux piles Backhand et l'absence de dédoublonnage ; vérifier les lignes `DAMAGE type=drown`, la position et l'eau ; confirmer que la qualification « suffocation » du A3 doit être remplacée par `drown` pour le mécanisme reproduit, l'incident initial restant [HYPOTHÈSE] ; statuer sur le dedupe P3-10-06 et sur la flottabilité/immunité `drown` P3-10-07 avant toute application.
+
+---
+
+# INT-20261201-04 — Lot 3 : pilote serveur, fiche de debug, injection et notification
+
+## Périmètre de revue
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-01 : après la revue du Lot 2, autorisation du **Lot 3 complet**, tickets P3-07 (pilote, chargement, flush), P3-08 (fiche de debug et injection OP) et P3-09 (notification chat).
+- **[FAIT]** Fichiers créés : `src/main/java/com/miyabi/companions/sim/SimulationPilot.java`, `sim/NeedNotificationService.java`, `lifecycle/SimulationHandler.java`, `src/test/java/com/miyabi/companions/sim/SimulationPilotTest.java`, `sim/NeedNotificationServiceTest.java`.
+- **[FAIT]** Fichiers modifiés : `CompanionEventBus`, `NeedsSystem`, `NeedSource`, `ProfileDump`, `CommandMiyabi`, `Config`, `EntityCompanion`, `CommonProxy`, `ProfileDumpTest`, `CompanionEventBusTest`, `NeedsSystemTest`.
+- **[FAIT]** Hors périmètre : Lot 4 (validation en jeu et simulation de 3 jours), HUD, GeckoLib, paquets réseau, serveur, monde, client, EULA, commit/push/fetch/staging.
+- **[FAIT]** Aucun fichier de la Phase 2 n'est modifié hors des points d'intégration listés ; le schéma NBT et le format du `.dat` restent inchangés.
+
+## A. Informations générales
+
+- **[FAIT]** Date : 2026-12-01 ; Windows ; cible Java 8 / GTNH 2.9.2 ; Gradle 9.7.1 ; build hors ligne.
+- **[FAIT]** Branche `master`, HEAD `1b07957` ; arbre non propre avant et après ; aucun élément indexé.
+- **[FAIT]** Avant le Lot 3 : 146 tests, 15 suites. Après : **167 tests, 17 suites, 0 échec, 0 erreur, 0 ignoré**.
+- **[FAIT]** Aucun serveur, monde, client, EULA, commit, push, fetch, merge, rebase ou changement de branche.
+
+## B. Résumé des travaux
+
+- **[FAIT]** Les tests des nouveaux composants purs ont été écrits avant l'implémentation. `compileTestJava` a échoué sur les symboles manquants (`SimulationPilot`, `NeedNotificationService`, constructeur du bus, `unsubscribe`, `clearSubscribers`, `decayRateFor`), confirmant le rouge initial.
+- **[FAIT]** Le Lot 3 sépare un **pilote pur** (`SimulationPilot`), une **politique de notification pure** (`NeedNotificationService`) et un **adaptateur Forge** (`SimulationHandler`). Le pilote ne référence ni monde, ni entité, ni paquet.
+- **[FAIT]** Le pilote tamponne les événements par profil : une passe consomme chaque événement une seule fois, applique les besoins puis les émotions, et publie `IGNORED_LONG_TIME` au franchissement du seuil.
+- **[FAIT]** L'adaptateur s'exécute toutes les 20 ticks, ne traite que les profils dont l'entité est **revendiquée et chargée**, calcule la proximité du propriétaire à 16 blocs, et marque le profil modifié sans écrire le fichier lui-même.
+- **[FAIT]** Producteurs réels branchés en Phase 3 : clic droit sur un compagnon (`INTERACTED`) et dégâts réels (`DANGER`, intensité 1 à 100). `FED`, `SLEPT`, `SOCIALIZED` et `RETURNED_HOME` restent des injections de diagnostic.
+- **[FAIT]** La fiche `debug profile` affiche désormais besoins, humeur, personnalité et horodatages. Quatre commandes OP ont été ajoutées : `debug needs`, `debug needs restore`, `debug event`, `debug simulate`.
+- **[FAIT]** La notification chat est limitée au propriétaire, à une fois par propriétaire et par besoin pendant 6 000 ticks (5 minutes), et peut être désactivée par configuration. Tant que l'attention reste critique, le message est réémis à chaque fenêtre autorisée : un propriétaire hors ligne au franchissement reçoit donc l'alerte à son retour.
+- **[FAIT]** Les points F3-01, F3-04, F3-06, F3-07 (côté Forge), F3-08 et F3-11 de la revue du Lot 2 sont traités ; les autres restent des limites documentées.
+
+## C. Modifications du code
+
+- **[FAIT]** `SimulationPilot` : tampon `Map<UUID, List<CompanionEvent>>` alimenté par le bus, plafond de 256 événements par profil, drainage unique, `needs.pass` puis `emotions.advance`, alerte `IGNORED_LONG_TIME`, resynchronisation d'horloge **par horodatage** (un seul des deux peut être en avance), `simulate(profile, ticks, now)` et `restore(...)`.
+- **[FAIT]** `NeedNotificationService` : clé `(propriétaire, besoin)`, intervalle par défaut 6 000 ticks, réarmement si l'horloge recule, message chat avec repli « Votre compagnon » quand le nom est vide.
+- **[FAIT]** `SimulationHandler` : singleton enregistré sur `MinecraftForge.EVENT_BUS` et le bus FML ; `WorldEvent.Load/Unload`, `ServerTickEvent.END`, `LivingHurtEvent` ; passe toutes les 20 ticks, 64 profils maximum par passe, curseur rond-point ; `pass` vérifie la revendication, l'entité chargée et la dimension ; `markChanged` seulement si la passe a changé le profil. Chaque profil est traité dans un `try/catch` : une anomalie est journalisée sans interrompre les profils suivants, et une attention critique déclenche `notifyOwner` à chaque passe (le throttle évite le doublon au franchissement).
+- **[FAIT]** `SimulationHandler` crée son bus avec un gestionnaire d'erreur `log4j` (`MiyabiCompanions.LOG`) : les erreurs d'abonnés ne dépendent plus du `java.util.logging` par défaut. Le bus reste utilisable seul en JUL pour les tests headless.
+- **[FAIT]** `CompanionEventBus` : constructeur `(ErrorHandler, int maxEventsPerDrain)`, plafond par défaut 10 000, file vidée et incident journalisé au-delà ; `unsubscribe(Listener)` et `clearSubscribers()`.
+- **[FAIT]** `NeedsSystem` : garde statique d'alignement entre `DECAY_PER_10_000_TICKS` et `NeedType.values()`, accesseur package-private `decayRateFor(NeedType)` utilisé par la boucle et les tests.
+- **[FAIT]** `NeedSource` : ajout de `DEBUG`, utilisé par la restauration de diagnostic.
+- **[FAIT]** `ProfileDump` : quatre lignes ajoutées (`besoins`, `humeur`, `personnalité`, `simulation`), sans changer les lignes existantes ; la dominance est calculée par `EmotionSystem`.
+- **[FAIT]** `CommandMiyabi` : `debug needs <uuid> <besoin> <valeur>`, `debug needs restore <uuid> <besoin> <montant>`, `debug event <uuid> <type> [intensité]`, `debug simulate <uuid> <ticks>` ; bornes 0–1000 pour une valeur, ±1000 pour une restauration, 0–100 pour l'intensité, 1–24 000 ticks pour la simulation ; complétion des besoins et des types.
+- **[FAIT]** `Config` : `enableNeedWarnings` (défaut vrai) et `needWarningIntervalTicks` (défaut 6 000, bornes 0–72 000).
+- **[FAIT]** `EntityCompanion.interact(EntityPlayer)` : publie `INTERACTED` côté serveur et renvoie `false` pour ne pas consommer l'usage de l'objet tenu.
+- **[FAIT]** `CommonProxy.init` : enregistre `SimulationHandler` après `CompanionLifecycleHandler`.
+- **[FAIT]** Tests ajoutés : 9 pour `SimulationPilot`, 7 pour `NeedNotificationService`, 2 pour le bus, 1 pour l'alignement des taux, 2 pour le dump. Total 21 nouveaux tests.
+
+## D. Architecture et sécurité
+
+- **[FAIT]** Le pilote et le service de notification ne dépendent que de `java.*` et du paquet `data` ; aucune classe client, aucun paquet réseau, aucun chargement de chunk.
+- **[FAIT]** Le serveur reste seul décideur : la proximité, la revendication, l'horloge et la propriété viennent d'objets serveur ; aucune donnée client n'entre dans le calcul.
+- **[FAIT]** Un seul drainage par passe : les systèmes ne s'abonnent pas au bus et ne reçoivent pas simultanément une liste externe. Le producteur `debug event` publie sur le même bus que les producteurs réels.
+- **[FAIT]** La notification ne peut viser que le propriétaire du profil ; un joueur non propriétaire ne reçoit rien. Aucun message n'est envoyé si le propriétaire est hors ligne.
+- **[FAIT]** Une horloge qui recule resynchronise l'horodatage en avance sans appliquer de décroissance rétroactive ; l'incident est journalisé.
+- **[FAIT]** Un fichier de profils illisible désactive la simulation (`isActive` exige `isSafeToWrite`) : aucune écriture n'est tentée.
+- **[FAIT]** Le plafond de 10 000 événements par drainage empêche un abonné qui republie de figer le thread serveur ; le tampon par profil est plafonné à 256 avec journalisation.
+
+## E. Tests et vérifications
+
+| Commande | Résultat | Ce que cela prouve | Ce que cela ne prouve pas |
+|---|---|---|---|
+| `./gradlew compileTestJava --offline` avant implémentation | échec, symboles manquants | les tests décrivent bien des composants absents | le comportement |
+| `./gradlew test --rerun-tasks --offline` | `BUILD SUCCESSFUL`, 167 tests, 17 suites, 0 échec | les invariants purs et les tests existants passent | le comportement Forge en jeu |
+| `./gradlew spotlessCheck --rerun-tasks --offline` | succès | formatage conforme | la sémantique |
+| `./gradlew checkstyleMain checkstyleTest` (via `build`) | succès | règles de style du projet | la sémantique |
+| `./gradlew build --offline` | `BUILD SUCCESSFUL` | le jar se remappe et s'assemble | le chargement dans GTNH |
+| `javap -verbose` sur `SimulationPilot` | `major version: 52` | bytecode Java 8 | l'exécution sur la JVM du jeu |
+
+- **[FAIT]** Le jar produit est `build/libs/miyabicompanions-1b07957-master+1b079575e0-dirty.jar` (121 833 octets, 52 classes) ; il contient `SimulationHandler`, `SimulationPilot` et `NeedNotificationService`.
+- **[FAIT]** Les tests couvrent : application unique d'un événement tamponné, ignorance d'un autre profil, alerte unique, resynchronisation partielle d'horloge, simulation sans date future, restauration bornée, simulation près du début du monde, rejet des arguments nuls, throttling par propriétaire et besoin, réarmement après intervalle, recul d'horloge, remise à zéro, message de repli, plafond du bus, désinscription et purge.
+- **[FAIT]** Non exécuté : lancement du client ou du serveur, monde réel, commandes en jeu, notification réelle, compteur `ChunkEvent.Load`, mesure de tick à 16 compagnons, simulation de 3 jours. Ces points relèvent de P3-10 et restent **non vérifiés**.
+
+## F. Problèmes et limites
+
+- **Validation en jeu absente** : le pilote, les commandes et la notification ne sont prouvés que par compilation et tests purs. Leur comportement Forge réel reste **[INCONNU]** jusqu'à P3-10.
+- **`SimulationHandler` non testé unitairement** : il dépend de `MinecraftServer`, `WorldServer` et du bus Forge ; aucun test avec un vrai monde n'a été écrit dans ce lot.
+- **Notification par propriétaire et besoin** : deux compagnons du même propriétaire qui réclament attention dans la même fenêtre de 5 minutes ne produisent qu'un message ; le second est supprimé par le throttle. C'est volontaire pour éviter le spam, mais à trancher en revue.
+- **`debug simulate` réécrit les horodatages** : il applique l'effet de N ticks en partant de `now - N`, sans tenir compte du temps déjà écoulé, et reste borné par le plafond hors ligne de 24 000 ticks. C'est un outil de validation, pas une horloge parallèle.
+- **Événements de profils non chargés** : ils restent tamponnés jusqu'à la prochaine passe du profil, dans la limite de 256 ; au-delà, ils sont refusés avec un message. Aucun événement n'est persisté.
+- **F3-02 (émotions)** : au-delà de 80 ticks, l'inertie sature et les émotions rejoignent directement leurs cibles ; ce comportement du Lot 2 est conservé.
+- **F3-03 (restauration passive)** : +1 par passe de 20 ticks, non proportionnelle au temps ; la cadence du pilote est donc un contrat.
+- **F3-05 (dirty)** : chaque passe met à jour les horodatages et marque le profil modifié ; le fichier n'est écrit qu'à la sauvegarde vanilla, aucune sauvegarde explicite n'est déclenchée.
+- **F3-09 (intensité)** : la restauration des besoins ignore l'intensité sauf pour `DANGER` ; `debug event FED 0` rend quand même +400 satiété.
+- **F3-10 (dominance)** : `dominant` retourne `JOY` quand toutes les intensités sont à zéro.
+- **F3-12** : `NeedSource.PROXIMITY` et `SAFE_RECOVERY` restent inutilisés ; `DEBUG` est le seul ajout.
+- **F3-13** : `ignoredAlerted` reste transitoire et n'est pas purgé à la suppression d'un profil.
+- **F3-14** : seules les `RuntimeException` sont isolées par le bus ; une `Error` peut laisser des événements en file.
+- **Hors périmètre** : HUD client, GeckoLib, réseau, dialogue, actions de nourrissage/sommeil réelles.
+
+## G. Git
+
+- Branche `master`, HEAD `1b07957` ; arbre non propre avant et après, aucun élément indexé.
+- Fichiers nouveaux non suivis : `sim/SimulationPilot.java`, `sim/NeedNotificationService.java`, `lifecycle/SimulationHandler.java`, leurs tests, ainsi que les fichiers du Lot 1 et du Lot 2 déjà présents.
+- Fichiers suivis modifiés par ce lot : `CompanionEventBus`, `NeedsSystem`, `NeedSource`, `ProfileDump`, `CommandMiyabi`, `Config`, `EntityCompanion`, `CommonProxy`, `ProfileDumpTest`, `CompanionEventBusTest`, `NeedsSystemTest`, `RAPPORT.md`, `CURRENT_STATE.md`.
+- Archivage : `reports/INT-20261130-02.md`. Aucun staging, commit, push, fetch, merge, rebase ni changement de branche.
 
 ## H. Revue externe (Cline)
 
 **Statut : en attente.** Questions prioritaires :
 
-1. La substitution d'un chunk loader Railcraft à un second joueur est-elle acceptable comme preuve de T4-03, ou faut-il refaire le cas avec deux joueurs ?
-2. Un seul relevé intermédiaire (`77 tick(s)`) suffit-il à établir le compte à rebours, ou faut-il exiger deux relevés ?
-3. L'observation des trois compagnons `DEATH` après errance hors plateforme doit-elle devenir un cas de test distinct ?
-4. Le champ `nom` vide doit-il être investigué avant de déclarer T4 validé ?
-
-### Addendum A1 — 2026-11-30 — T4-04
-
-**Résultat.** Déconnexion à `00:16:19`, reconnexion à `00:16:25` (6 s au lieu des 3 s prescrites, mais avant l'échéance de 200 ticks). Lecture à `00:18:15` : `propriétaire en ligne : oui`, `état NONE`, entité `177391` vivante, dernière position `(550, 161, −343)`, foyer `(550, 168, −343)`, `rangement GO_HOME : aucun`, chunk chargé. Aucun rangement n'est survenu 15 s ni ~110 s après la reconnexion. **[FAIT]** pour l'état final et l'absence de rangement.
-
-**Réserve.** L'échéance n'a pas été échantillonnée pendant la fenêtre de 6 s ; sa programmation est déduite de T4-03 (mêmes conditions : entité chargée, distance 7,1 > 4) et de l'absence de rangement après reconnexion. **[HYPOTHÈSE]**
-
-**Portée.** T4-04 est validé avec cette réserve ; T4-05 à T4-09 restent non exécutés. Aucun code ni configuration modifié pour ce cas.
+1. Le throttle de notification par couple `(propriétaire, besoin)` est-il acceptable, ou faut-il une clé par compagnon pour ne pas masquer un second compagnon ?
+2. La sémantique de `debug simulate` (réécriture des horodatages, plafond 24 000) est-elle acceptable pour P3-10 ?
+3. `DANGER` doit-il être publié aussi pour les dégâts létaux, alors que le profil passera en `DEATH` et ne sera plus simulé ?
+4. Les événements destinés à un profil non chargé doivent-ils être conservés (plafond 256) ou refusés immédiatement ?
+5. La cadence de 20 ticks et le plafond de 64 profils par passe sont-ils adaptés au test à 16 compagnons de P3-10 ?
 
 ---
 
-# INT-20261129-20 — Serveur GTNH 2.9.2 Java 8 démarré en mode hors-ligne
+# INT-20261201-03 — Revue à froid du Lot 2 et avis de préparation du Lot 3
 
 ## Périmètre de revue
 
-- **Objet** : accepter l'EULA sur autorisation explicite, passer le serveur dédié en `online-mode=false`, préremplir les OP des deux pseudos hors-ligne et démarrer le serveur, afin de rendre T4 exécutable avec un seul compte Microsoft et un client téléphone hors-ligne.
-- **Fichiers modifiés** : `server-t4-t6/server/eula.txt` (`false` → `true`), `server-t4-t6/server/server.properties` (`online-mode` `true` → `false`), `server-t4-t6/server/ops.json` (créé), `server-t4-t6/README.md`, `RUNBOOK_T4_SERVEUR_DEDIE.md`, `CURRENT_STATE.md`, `RAPPORT.md` ; `reports/INT-20261129-14.md` (archivage verbatim).
-- **Hors périmètre** : aucun code Java, aucune ressource, aucun build, aucun test JUnit, aucun cas T4 exécuté, aucun joueur connecté, aucun commit/push/fetch/staging.
-- **Point d'attention** : le monde `world-t4` a été généré et le serveur ticke depuis ; aucun test de politique hors-ligne n'a encore été fait.
+- **[DÉCISION]** Demande utilisateur du 2026-12-01 : « Fais une revue de code du Lot 2 avec un regard neuf, puis dis-moi si le Lot 3 peut démarrer. »
+- **[FAIT]** Fichiers relus : `CompanionEvent`, `CompanionEventBus`, `NeedSource`, `NeedsSystem`, `EmotionSystem`, leurs trois tests, `DomainTypesTest`, `CompanionProfile`, `PHASE3_PREPARATION.md` (tickets P3-04 à P3-11) et `CURRENT_STATE.md`.
+- **[FAIT]** Aucun fichier de code n'est modifié. Seuls ce rapport et l'archivage de `INT-20261130-01` changent.
+- **[FAIT]** Hors périmètre : implémentation du Lot 3, corrections de code, configuration Forge, HUD, GeckoLib, réseau, serveur, monde, commit/push/fetch/staging.
+- **[FAIT]** Cette revue est une **auto-revue à froid** : l'agent est l'auteur du code. Elle ne remplace pas la revue externe de Cline (`AGENTS.md` §1 et §10) et ne vaut ni validation ni autorisation.
 
 ## A. Informations générales
 
-| Élément | Valeur |
-|---|---|
-| Date | 2026-11-29 |
-| Objectif | Démarrer le serveur GTNH 2.9.2 Java 8 en mode hors-ligne pour T4 et T6 |
-| Branche Git | `feat/phase1-entity-lang`, HEAD `76c9301` |
-| État Git avant | Arbre non propre, six entrées 19 à 14 |
-| État Git après | Entrée 20 ajoutée, entrée 14 archivée ; aucun staging ni commit |
-| Autorisation | explicite : « tu peux lancer le serveur accept l'eula cependant mets le serveur en offline pas online parce que je n'ai qu'un compte minecraft . et sur mon telephone j'utiliserai un compte offline . Mon pseudo est Dreeper160 , celui de mon compte secondaire est dreeper160friend. » |
-| Environnement | Windows, Java 8 Temurin 1.8.0_512, 33,6 Go de RAM |
+- **[FAIT]** Date : 2026-12-01 ; Windows ; cible Java 8 / GTNH 2.9.2 ; Gradle 9.7.1 ; build hors ligne.
+- **[FAIT]** Branche `master`, HEAD `1b07957` ; arbre non propre, aucun élément indexé.
+- **[FAIT]** Aucun serveur, monde, client, EULA, commit, push, fetch, merge, rebase ou changement de branche.
 
 ## B. Résumé des travaux
 
-1. **EULA acceptée** : `server/eula.txt` passé de `eula=false` à `eula=true`, sur autorisation explicite de l'utilisateur. **[FAIT]** — fichier relu, ligne 3 : `eula=true`.
-2. **Mode hors-ligne** : `server.properties` passé à `online-mode=false` ; les autres clés utiles sont inchangées (`level-name=world-t4`, `white-list=false`, `difficulty=0`, `spawn-protection=0`, `view-distance=8`, `op-permission-level=2`). **[FAIT]** — `grep` sur le fichier.
-3. **UUID hors-ligne** : dérivation `MD5("OfflinePlayer:" + pseudo)`, version 3, variant RFC 4122, recalculée le 29 novembre 2026. **[FAIT]**
-   - `Dreeper160` → `b7944779-8098-3f12-b544-82a1b32a256c`
-   - `dreeper160friend` → `ab617a78-e0b9-3a04-82c2-6ac8e27a3cc9`
-4. **`ops.json`** : créé avec ces deux entrées, niveau 2, pour que les commandes `/miyabi` soient disponibles dès la première connexion. **[FAIT]** — fichier relu, deux entrées, JSON valide.
-5. **Démarrage** : serveur lancé en PTY avec Java 8 et `-Xms6G -Xmx6G -XX:+UseStringDeduplication -XX:+UseCompressedOops -XX:+UseCodeCacheFlushing -Dfml.readTimeout=180 -Duser.language=en -jar forge-1.7.10-10.13.4.1614-1.7.10-universal.jar nogui`. **[FAIT]** — processus PID 11492, port 25565 en écoute (PID Windows 4788).
-6. **Preuve de démarrage** : `Preparing start region for level 0` à 22:50:14, **`Done (44.152s)!`** à 22:50:43 ; le mod se charge (`Hello World`) et le monde `world-t4` est généré. **[FAIT]** — `logs/latest.log` ligne 39.
-7. **Avertissements normaux** : `Unable to find spawn biome` (génération RWG2) et un `Can't keep up! … 4356ms behind` au chargement initial. Aucune erreur de mod. **[FAIT]**
-8. **Adresse LAN** : `172.16.3.14` (Wi-Fi), port 25565, relevée le 29 novembre 2026. **[FAIT]** — `Get-NetIPAddress`.
-9. **Documentation synchronisée** : README serveur, runbook, `CURRENT_STATE.md` ; entrée 14 archivée et index ramené à six entrées. **[FAIT]**
+- **[FAIT]** Relecture intégrale des cinq classes `sim` et de leurs 24 tests, avec vérification des invariants annoncés (bornes, déterminisme, ordre, pureté).
+- **[FAIT]** `./gradlew test spotlessCheck --rerun-tasks --offline` : **146 tests, 15 suites, 0 échec, 0 erreur, 0 ignoré**, `BUILD SUCCESSFUL`. Les trois suites `sim` comptent 5 + 13 + 6 = 24 tests.
+- **[FAIT]** `grep` des imports : aucune référence `net.minecraft`, `cpw.*`, `client`, `entity`, `lifecycle` ou `persistence` dans `com.miyabi.companions.sim`.
+- **[FAIT]** Aucun défaut bloquant trouvé : les trois systèmes restent purs, bornés et déterministes, et aucune remarque n'impose de modifier leur API avant le Lot 3.
+- **[FAIT]** Huit points de vigilance et six points mineurs sont consignés en section F ; la plupart sont des contrats à figer dans le pilote P3-07, pas des bugs du Lot 2.
+- **[FAIT]** Avis : le Lot 3 peut démarrer techniquement, sous réserve de figer cinq contrats au début de P3-07 et de corriger tôt deux points d'exploitation (boucle de diffusion, journalisation).
 
 ## C. Modifications du code
 
-Aucune. Aucun fichier Java, ressource, build ou dépendance n'est modifié. Seuls des fichiers de serveur (non versionnés) et de documentation changent.
+Aucune modification de code. Aucun fichier Java, ressource, build ou dépendance n'est touché. Les seuls changements sont documentaires : cette entrée, l'index et l'archivage verbatim de `INT-20261130-01` dans `reports/INT-20261130-01.md`.
 
 ## D. Architecture et sécurité
 
-- `online-mode=false` : le serveur ne vérifie plus les sessions Microsoft ; l'identité est le pseudo déclaré, l'UUID est dérivé du pseudo. Sur un serveur local non exposé, le risque est l'usurpation de pseudo par un autre appareil du LAN. **[FAIT]**
-- Le même monde ne doit jamais être rouvert avec l'autre mode : les UUID propriétaires changeraient et les profils deviendraient orphelins. **[FAIT]** pour l'usage de `getUniqueID()` comme identité propriétaire.
-- `ops.json` donne le niveau 2 aux deux pseudos : sans authentification, quiconque connaît un pseudo OP sur le LAN peut l'utiliser. Acceptable pour une campagne de test locale, pas pour un serveur exposé. **[FAIT]**
-- `white-list=false`, `server-ip=` : écoute sur toutes les interfaces. Ne pas rediriger le port sur Internet ; autoriser `java.exe` uniquement sur le réseau privé dans le pare-feu Windows. **[FAIT]**
-- `snooper-enabled=false` : pas de télémétrie Mojang. Aucun secret, aucune clé, aucun appel réseau du mod. **[FAIT]**
-- EULA acceptée : c'est l'acte de l'utilisateur, tracé ici sur son instruction explicite. **[FAIT]**
+- **[FAIT]** Le paquet `sim` ne dépend que de `java.*` et de `com.miyabi.companions.data` ; il ne charge aucune classe client et n'ouvre aucun réseau.
+- **[FAIT]** Le bus est documenté comme réservé au thread serveur et non synchronisé ; aucun accès concurrent n'est introduit par le Lot 2.
+- **[FAIT]** Les bornes sont défendues à trois niveaux : constructeur d'événement (intensité 0–100), setters de profil (clamp), systèmes (clamp avant écriture).
+- **[HYPOTHÈSE]** `java.util.logging` n'est pas le canal utilisé par le mod (`MiyabiCompanions.LOG` est un `log4j`), et les erreurs d'abonnés pourraient ne pas apparaître dans `logs/latest.log` en jeu. Non vérifié en serveur.
 
 ## E. Tests et vérifications
 
-| Vérification | Commande | Résultat | Ce qu'elle prouve | Ce qu'elle ne prouve pas |
-|---|---|---|---|---|
-| EULA | `grep` | `eula=true` (ligne 3) | acceptation enregistrée | — |
-| Propriétés | `grep` | `online-mode=false`, `world-t4`, `white-list=false`, `view-distance=8`, OP 2 | fichier cohérent | relecture par le serveur au prochain démarrage |
-| UUID hors-ligne | `md5sum` + mise en forme v3/variant | identiques à `ops.json` | dérivation correcte | identité réelle du joueur |
-| `ops.json` | lecture | 2 entrées niveau 2, JSON valide | OP préremplis | prise en compte à la connexion (non testée) |
-| Démarrage | sortie du processus + `latest.log` | `Done (44.152s)!` à 22:50:43 | serveur initialisé | stabilité longue durée |
-| Mod chargé | `latest.log` | `[miyabicompanions]: Hello World` | jar accepté par Forge | comportement des commandes |
-| Écoute | `netstat -ano` | `0.0.0.0:25565` et `[::]:25565`, PID 4788 | port ouvert | accessibilité depuis le téléphone |
-| Configuration | démarrage sans erreur de config | `STAY` chargé | `.cfg` parsé | valeurs relues (non affichées) |
+| Commande | Résultat | Ce que cela prouve | Ce que cela ne prouve pas |
+|---|---|---|---|
+| `./gradlew test spotlessCheck --rerun-tasks --offline` | `BUILD SUCCESSFUL`, 146 tests, 15 suites, 0 échec/erreur/ignoré | les tests passent sur l'arbre courant et le formatage est conforme | le comportement en jeu, la performance, l'intégration serveur |
+| `grep` des imports Minecraft/Forge/client dans `sim` | aucun résultat | le paquet `sim` reste indépendant de Minecraft, Forge et du client | l'absence de dépendance transitive par `data` |
+| Lecture des trois tests `sim` | 24 tests ciblés | les invariants listés sont couverts | les cas limites listés en F |
 
-**Aucune connexion joueur, aucune commande `/miyabi` en jeu, aucun cas T4.** L'op effectif des deux pseudos et l'accès depuis le téléphone restent à vérifier.
+- **[FAIT]** Les tests rejoués ne sont pas un cache : `--rerun-tasks` a réexécuté compilation et tests.
+- **[FAIT]** Couverture constatée : bornes et monotonie, indépendance de fréquence de la décroissance, plafond hors ligne, sentinelle `lastNeedsTick == 0`, ordre événement/décroissance/passif, effets exacts, hystérésis 200/350, ignorance d'un autre profil, ordre et isolation du bus, réentrance, dominance, pondération par le courage, bornes sur 500 itérations.
+- **[FAIT]** Non couvert par les tests actuels : validations de constructeur (`decayMultiplier` NaN/hors bornes, plafond négatif), sentinelle `lastMoodTick == 0`, horloge qui recule, `advance` sans aucun changement, neutralité des traits à 50, abonné ajouté pendant une diffusion, gestion d'une `Error` dans un abonné.
 
 ## F. Problèmes et limites
 
-- **Op non vérifié en jeu** : `ops.json` est chargé au démarrage, mais aucune connexion n'a eu lieu ; si un pseudo n'est pas OP, exécuter `op <pseudo>` en console. **[HYPOTHÈSE]**
-- **Téléphone** : doit installer le pack client GTNH 2.9.2 Java 8 et le même jar Miyabi, puis se connecter à `172.16.3.14:25565`. Non testé. **[INCONNU]**
-- **Pare-feu Windows** : une autorisation pour `java.exe` sur le réseau privé peut être demandée au premier accès distant. **[HYPOTHÈSE]**
-- **Adresse LAN** : `172.16.3.14` dépend du réseau Wi-Fi ; elle peut changer après redémarrage ou changement de réseau. **[FAIT]**
-- **T6** : le monde Phase 1 a été créé en `online-mode=true` ; ses UUID propriétaires ne correspondront pas aux UUID hors-ligne. Il faudra soit un passage temporaire en `online-mode=true` avec le vrai compte, soit accepter et documenter l'écart. **[FAIT]**
-- **Performances** : un `Can't keep up! … 4356ms behind` est apparu pendant le chargement initial (génération de monde) ; à surveiller pendant les tests. **[FAIT]**
-- **`.cfg` réécrit** : Forge peut normaliser le fichier au premier démarrage ; les valeurs `STAY`/200/migration n'ont pas été relues après lancement. **[HYPOTHÈSE]**
-- **Aucun arrêt propre** n'a encore été effectué ; la persistance du monde n'a pas été vérifiée par un redémarrage. **[INCONNU]**
+### Points de vigilance (à traiter en P3-07 ou juste après)
+
+1. **F3-01 — Boucle de diffusion non bornée (moyen).** `CompanionEventBus.publish` draine la file tant qu'elle n'est pas vide. Un abonné qui republie le même événement à chaque réception boucle indéfiniment sur le thread serveur, sans garde ni test. **[FAIT]** (lecture de `publish`). Proposition : plafond d'événements par drainage, journalisation et abandon propre ; test dédié.
+2. **F3-02 — Émotions sans plafond de rattrapage (moyen).** `EmotionSystem.advance` calcule `elapsed = effectiveNow - last` sans plafond ; au-delà de 80 ticks, `rise = 1` et les intensités sautent directement aux cibles. Après une longue absence, l'humeur n'est pas lissée. **[FAIT]**. Décision à prendre : plafonner comme les besoins (24 000 ticks) ou assumer le retour instantané à la cible.
+3. **F3-03 — Restauration passive dépendante de la fréquence (moyen, documentaire).** `applyPassiveRestoration` ajoute exactement +1 par appel, alors que la décroissance est indépendante du découpage. Un lag de 100 ticks ou un rattrapage hors ligne ne donnent qu'un point. **[FAIT]**. L'invariant « la fréquence d'échantillonnage ne change pas le résultat » n'est donc vrai que pour la décroissance ; à documenter et à refléter dans la simulation de 3 jours (cadence fixe de 20 ticks).
+4. **F3-04 — Horloge qui recule (moyen).** `effectiveNow = Math.max(now, last)` : si `now < last` (copie de monde, restauration de sauvegarde, changement de source de temps), la décroissance est gelée jusqu'à ce que le temps dépasse l'ancien horodatage, sans journal ni réinitialisation. **[FAIT]**. P3-07 doit définir la source de `now` (`totalWorldTime` ?) et la politique de remise à zéro.
+5. **F3-05 — Profil marqué modifié à chaque passe (moyen, I/O).** `setLastNeedsTick` et `setLastMoodTick` appellent `markDirty` ; une passe toutes les 20 ticks marque donc le profil dirty en permanence. Un flush naïf écrirait le `.dat` toutes les secondes. **[FAIT]**. Recommandation : throttle de sauvegarde (par exemple 600 ticks) ou séparation entre horodatage et persistance.
+6. **F3-06 — Double application possible des événements (contrat).** `NeedsSystem.applyEvent` et `EmotionSystem.applyEvent` sont publics, et `advance`/`pass` acceptent aussi une liste d'événements. Si le pilote abonne les systèmes au bus **et** leur passe la même liste, les effets sont comptés deux fois. **[FAIT]**. Contrat à figer : un tampon d'événements drainé une seule fois par passe, ou abonnement au bus, jamais les deux. Le rattrapage hors ligne doit précéder les événements temps réel, sinon la restauration est immédiatement consommée par la décroissance.
+7. **F3-07 — Journalisation hors convention (moyen, observabilité).** `CompanionEventBus` utilise `java.util.logging`, alors que le mod utilise `log4j` via `MiyabiCompanions.LOG`. Les erreurs d'abonnés risquent de ne pas figurer dans le journal Forge. **[FAIT]** pour l'incohérence, **[HYPOTHÈSE]** pour l'absence dans `logs/latest.log`. À trancher : accepter JUL pour garder `sim` pur, ou passer par le logger du mod (dépendance Forge assumée).
+8. **F3-08 — Bus sans désinscription (faible à moyen).** Aucune méthode `unsubscribe`/`clear` ; un bus qui survit au chargement d'un monde accumulerait les abonnés. **[FAIT]**. À trancher avec le cycle de vie du pilote.
+
+### Points mineurs
+
+- **F3-09** — `NeedsSystem.applyEvent` ignore `event.getIntensity()` sauf pour `DANGER` : un `FED` d'intensité 0 rend quand même +400 satiété, alors que l'intensité pondère les émotions. À documenter pour `debug event <type> [intensité]`.
+- **F3-10** — `EmotionSystem.dominant` retourne `JOY` quand les huit intensités sont à 0 : il n'existe pas d'état « neutre ». La fiche de debug affichera « JOY (0) ».
+- **F3-11** — `DECAY_PER_10_000_TICKS` est indexé par `ordinal()` sans vérifier sa longueur contre `NeedType.values().length` ; un besoin ajouté produirait une `ArrayIndexOutOfBoundsException` à l'exécution. Un test d'alignement suffirait.
+- **F3-12** — `NeedSource.PROXIMITY` et `NeedSource.SAFE_RECOVERY` ne sont jamais utilisés, et le paramètre `source` de `restore` n'est que vérifié non nul puis ignoré. Assumé (diagnostic), mais trompeur.
+- **F3-13** — `ignoredAlerted` n'est jamais purgé quand un profil disparaît et n'est pas persisté : l'alerte peut se répéter après redémarrage. Limite déjà documentée.
+- **F3-14** — Seules les `RuntimeException` sont isolées ; une `Error` interrompt la diffusion et laisse des événements en file, rejoués à la publication suivante.
+
+### Ce qui n'est pas un défaut
+
+- **F3-15** — La sentinelle `lastNeedsTick == 0` et l'absence de décroissance au premier chargement sont conformes au plan (§4.3).
+- **F3-16** — Les arrondis entiers de `applyPercent` et `decayedPoints` sont déterministes et documentés ; le télescopage de la décroissance est correctement exploité.
+- **F3-17** — L'égalité de dominance est tranchée par l'ordre de l'énumération, jamais par une `HashMap`.
 
 ## G. Git
 
-- Branche `feat/phase1-entity-lang`, HEAD `76c9301`, arbre non propre.
-- Fichiers suivis modifiés : `RAPPORT.md`, `CURRENT_STATE.md`, `RUNBOOK_T4_SERVEUR_DEDIE.md` ; `server-t4-t6/README.md` (dossier ignoré, donc non suivi).
-- `server-t4-t6/` reste ignoré : ni l'archive, ni les 609 Mo extraits, ni les journaux, ni le monde ne sont suivis.
-- Aucun staging, commit, push, fetch, merge, rebase ou changement de branche.
-- `reports/INT-20261129-14.md` créé par copie verbatim (125 lignes) ; `RAPPORT.md` tronqué avant le séparateur.
+- Branche `master`, HEAD `1b07957` ; arbre non propre avant et après (fichiers du Lot 1 et du Lot 2 modifiés ou non suivis).
+- Aucun staging, commit, push, fetch, merge, rebase ni changement de branche.
+- Fichiers touchés par cette intervention : `RAPPORT.md`, `reports/INT-20261130-01.md`. Aucun fichier Java.
 
 ## H. Revue externe (Cline)
 
 **Statut : en attente.** Questions prioritaires :
 
-1. Accepter l'EULA à la place de l'utilisateur, sur instruction écrite, est-il acceptable pour la traçabilité, ou faut-il une confirmation séparée ?
-2. Le mode hors-ligne doit-il rester le mode de toute la campagne T4, sachant que T6 exigera peut-être l'autre mode ?
-3. `ops.json` prérempli hors-ligne est-il suffisant, ou faut-il vérifier l'op en jeu avant chaque phase ?
-4. Faut-il un `start-t4.bat` dédié qui fige les arguments Java 8 et le mode hors-ligne ?
-5. Le `world-t4` généré doit-il être sauvegardé (copie) avant la première phase T4 ?
-
-## Addendum A1 — 2026-11-29 — Vérification de la console en 1.7.10
-
-**Objet.** Après rédaction de cette entrée, la console du serveur a reçu `list` : réponse `Unknown command. Try /help for a list of commands` à 22:54:27. Ce n'est pas un défaut du serveur ni du mod : **Minecraft 1.7.10 ne possède pas la commande `list`**, introduite en 1.8. Le serveur ticke bien (horodatages du journal qui avancent, `Can't keep up!` à 22:52:42 pendant la génération). **[FAIT]**
-
-**Conséquence.** Pour compter les joueurs, utiliser la touche Tab en jeu ou `/miyabi debug nearby` / `stats`. Le piège est noté dans `RUNBOOK_T4_SERVEUR_DEDIE.md` §1.2. Aucune autre conclusion de l'entrée n'est modifiée.
+1. La boucle de diffusion non bornée (F3-01) doit-elle être corrigée avant P3-07, ou peut-elle être traitée comme garde défensive du pilote ?
+2. Le plafond de rattrapage des émotions (F3-02) doit-il être identique à celui des besoins (24 000 ticks) ?
+3. La restauration passive par appel (F3-03) est-elle acceptable, ou faut-il la rendre proportionnelle au temps écoulé ?
+4. La journalisation JUL du bus (F3-07) est-elle un risque d'observabilité suffisant pour imposer `log4j` dans `sim` ?
+5. Les contrats de drainage des événements et de source de temps (F3-04, F3-06) doivent-ils être spécifiés dans `PHASE3_PREPARATION.md` avant l'implémentation de P3-07 ?
 
 ---
 
-# INT-20261129-19 — Serveur GTNH 2.9.2 Java 8 préparé pour T4 et T6
+# INT-20261201-02 — Lot 2 : systèmes purs `NeedsSystem`, `CompanionEventBus`, `EmotionSystem`
 
 ## Périmètre de revue
 
-- **Objet** : préparer une installation serveur GTNH 2.9.2 Java 8 dédiée aux campagnes T4 (politique hors-ligne) et T6 (migration Phase 1), sans lancer le serveur ni accepter l'EULA.
-- **Fichiers créés** : `server-t4-t6/` (archive officielle, `server/` extrait, `README.md`, `config/miyabicompanions.cfg`, `server.properties` adapté) ; `reports/INT-20261129-13.md` (archivage verbatim).
-- **Fichiers modifiés** : `RAPPORT.md` (index + entrée 19), `CURRENT_STATE.md`, `TEST_PROTOCOL_LOTS_3_6.md` (renvoi serveur), `RUNBOOK_T4_SERVEUR_DEDIE.md` (nom du `.cfg` prouvé, PC + téléphone, `view-distance`), `.gitignore` (`server-t4-t6/`).
-- **Hors périmètre** : aucun code Java, aucune ressource, aucun build, aucun test JUnit, aucun lancement de serveur/client/monde, aucune acceptation d'EULA, aucune génération de monde, aucun commit/push/fetch/staging.
-- **Point d'attention** : le serveur n'a **jamais** été démarré. `eula.txt` reste à `eula=false`. Le parsing de la configuration n'est donc pas vérifié en exécution.
+- **[DÉCISION]** Demande utilisateur : commencer le Lot 2 de la Phase 3 — `NeedsSystem`, `CompanionEventBus`, `EmotionSystem` — avec les tests d'abord, sans HUD ni GeckoLib.
+- **[FAIT]** Fichiers créés : `src/main/java/com/miyabi/companions/sim/CompanionEvent.java`, `CompanionEventBus.java`, `NeedSource.java`, `NeedsSystem.java`, `EmotionSystem.java`.
+- **[FAIT]** Tests créés avant l'implémentation : `src/test/java/com/miyabi/companions/sim/CompanionEventBusTest.java` (5 tests), `NeedsSystemTest.java` (13 tests), `EmotionSystemTest.java` (6 tests).
+- **[FAIT]** Documentation : `RAPPORT.md` (présente entrée, index) et `CURRENT_STATE.md` ; l'entrée `INT-20261129-20` est archivée dans `reports/INT-20261129-20.md`.
+- **[FAIT]** Hors périmètre : pilote serveur P3-07, commandes de debug P3-08, notification chat P3-09, HUD, GeckoLib, configuration Forge, paquets réseau, persistance et modification d'un monde.
 
 ## A. Informations générales
 
-| Élément | Valeur |
-|---|---|
-| Date | 2026-11-29 |
-| Objectif | Fournir le serveur dédié nécessaire à T4 et T6, avec jar, configuration et documentation |
-| Branche Git | `feat/phase1-entity-lang`, HEAD `76c9301` |
-| État Git avant | Arbre non propre, six entrées 18 à 13 |
-| État Git après | Serveur préparé (ignoré), entrée 19 ajoutée, entrée 13 archivée ; aucun staging ni commit |
-| Autorisation | explicite : « préparer le serveur GTNH 2.9.2 Java 8 dédié nécessaire à T4 & au T6 , sans lancer le serveur ni accepter l'EULA à ma place, et vérifie au passage le nom exact du fichier de configuration dans Forge 1.7.10. » + précision sur le second client PC/téléphone via Amethyst Launcher |
-| Environnement | Windows, Java 8 Temurin 1.8.0_512, 33,6 Go de RAM, 91 Go libres |
+- **[FAIT]** Date : 2026-12-01 ; Windows 11 ; cible Java 8 / GTNH 2.9.2 ; Gradle 9.7.1 ; build hors ligne.
+- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre ; aucun élément indexé.
+- **[FAIT]** Avant le Lot 2 : 122 tests, 12 suites, 0 échec. Après : 146 tests, 15 suites, 0 échec.
+- **[FAIT]** Aucun serveur, monde, client, EULA, commit, push, fetch, merge, rebase ou changement de branche.
 
 ## B. Résumé des travaux
 
-1. **Nom du fichier de configuration vérifié** : FML 1.7.10, `FMLPreInitializationEvent.applyModContainer` construit `new File(configurationDir, activeContainer.getModId() + ".cfg")`. Avec `modid = miyabicompanions`, le chemin est `<gameDir>/config/miyabicompanions.cfg`. **[FAIT]** — source FML 1.7.10 et jar Forge du pack vérifiés par `javap` le 29 novembre 2026 (`getModId()` + `.cfg`).
-2. **Pack serveur officiel Java 8** : `GT_New_Horizons_2.9.2_Server_Java_8.zip`, 556 907 689 octets, SHA-256 `899a28bec4b5c6b37b831b8f20a046993aff857e1eaa9202be73eabcc4a1570d`, téléchargé depuis `downloads.gtnewhorizons.com/ServerPacks/`. **[FAIT]**
-3. **Extraction** : `server-t4-t6/server`, 609 Mo, 217 mods du pack (218 avec le jar Miyabi). **[FAIT]**
-4. **Jar Miyabi** : copié dans `server/mods/`, 69 106 octets, SHA-256 `826b8a549f727c4bc01c008cd8de2bf6e055c426561f24fda535d50b8282b4ff`. **[FAIT]**
-5. **Configuration** : `server/config/miyabicompanions.cfg` créé en `STAY`, délai 200, migration activée. **[FAIT]**
-6. **`server.properties`** : `level-name=world-t4`, `white-list=false`, `difficulty=0`, `spawn-protection=0`, `snooper-enabled=false`, `motd` dédié ; `online-mode=true`, `view-distance=8`, `level-type=rwg2_continents` et `op-permission-level=2` conservés. **[FAIT]**
-7. **EULA** : `server/eula.txt` du pack était déjà à `eula=false` ; il n'a pas été modifié. **[FAIT]**
-8. **Documentation** : `server-t4-t6/README.md` (mise en route, PC + téléphone, mondes T4/T6, phases de config) et mise à jour du runbook. **[FAIT]**
-9. **Aucun lancement** : aucun processus Java, aucun monde généré, aucune acceptation d'EULA. **[FAIT]**
+- **[FAIT]** Les trois tests du Lot 2 ont été écrits en premier. `./gradlew compileTestJava --offline` a échoué avec 30 erreurs de symboles manquants (`CompanionEvent`, `CompanionEventBus`, `NeedSource`, `NeedsSystem`, `EmotionSystem`), ce qui confirme que le rouge initial venait bien de l'absence d'implémentation.
+- **[FAIT]** Implémentation de cinq classes pures dans `com.miyabi.companions.sim`, sans aucune dépendance Minecraft, Forge, client ou réseau.
+- **[FAIT]** `CompanionEventBus` : ordre d'inscription, isolation des exceptions, gestionnaire d'erreur injectable, file de publication réentrante, aucun type Minecraft dans l'API.
+- **[FAIT]** `NeedsSystem` : décroissance par temps de monde, rattrapage borné, sentinelle `lastNeedsTick == 0`, effets d'événements exacts, restauration passive avec plafonds 900/800, hystérésis d'attention 200/350.
+- **[FAIT]** `EmotionSystem` : cibles dérivées des besoins, neuf vecteurs d'impulsion, pondérations de personnalité, inertie asymétrique, dominance avec égalité tranchée dans l'ordre de `EmotionType`, valence/arousal bornés.
+- **[FAIT]** Aucun fichier de production existant n'a été modifié pour le Lot 2 ; seuls les nouveaux fichiers `sim` et la documentation changent.
 
 ## C. Modifications du code
 
-Aucune. Aucun fichier Java, ressource, build ou dépendance n'est modifié. Le serveur utilise le jar déjà construit.
+- **[FAIT]** `CompanionEvent` : événement immuable `{UUID profil, CompanionEventType, intensité 0–100}` ; constructeur borné, `of(...)` à intensité 100, `equals`/`hashCode`/`toString`.
+- **[FAIT]** `CompanionEventBus` : `subscribe(Listener)`, `publish(CompanionEvent)`, `getSubscriberCount()`, `ErrorHandler` ; les abonnés sont parcourus par index sur une taille capturée, une exception `RuntimeException` est signalée sans interrompre les suivants, et une publication réentrante est ajoutée à une `ArrayDeque` puis traitée après la diffusion courante.
+- **[FAIT]** `NeedSource` : identifiants de diagnostic `FED`, `SLEPT`, `INTERACTED`, `SOCIALIZED`, `RETURNED_HOME`, `DANGER`, `PROXIMITY`, `SAFE_RECOVERY` ; aucune influence sur le calcul.
+- **[FAIT]** `NeedsSystem` : taux de décroissance par 10 000 ticks `{139, 208, 104, 167, 0}` pour `SATIETY`, `ENERGY`, `COMFORT`, `ATTENTION`, `SAFETY` ; multiplicateur 0,1–10 converti en pour-mille ; plafond de rattrapage par défaut 24 000 ticks.
+- **[FAIT]** La décroissance utilise des points cumulés entiers depuis le début du monde, puis la différence entre deux instants. Cette différence est télescopique : découper la même durée en pas de 1 tick ou de 20 ticks donne le même total, à l'arrondi près.
+- **[FAIT]** `advance` applique les événements avant la décroissance, puis met à jour `lastNeedsTick` ; `restore` ne touche pas à cet horodatage ; `pass` ajoute la restauration passive après la décroissance ; `DANGER` inhibe la sécurité passive de la passe.
+- **[FAIT]** `pollIgnoredLongTime` maintient une alerte par UUID : déclenchement à `ATTENTION <= 200`, réarmement à `ATTENTION > 350`, un seul événement par franchissement.
+- **[FAIT]** `EmotionSystem` : cibles de besoin (joie, tristesse, curiosité, peur, frustration, excitation, calme, fierté), vecteurs d'événements conformes au plan, pondérations courage/patience/curiosité/intelligence/affection/sociabilité/discipline/motivation/indépendance, montée `0,0125/tick`, descente `0,0025/tick`.
+- **[FAIT]** `EmotionSystem.applyEvent` applique les gains immédiatement ; `advance` fait ensuite évoluer les intensités vers les cibles et met à jour valence/arousal ; `dominant` parcourt `EmotionType` dans l'ordre fixe et ne remplace le maximum qu'en cas d'intensité strictement supérieure.
 
 ## D. Architecture et sécurité
 
-- Le pack serveur officiel Java 8 ne contient que les 217 mods serveur ; aucune classe client Miyabi n'est requise. **[FAIT]**
-- `online-mode=true` : les identités sont celles de Microsoft ; `getUniqueID()` reste l'identité propriétaire. **[FAIT]**
-- `white-list=false` et `server-ip=` : serveur local, accessible sur le LAN ; ne pas l'exposer sur Internet. **[FAIT]**
-- `snooper-enabled=false` : pas de télémétrie Mojang. **[FAIT]**
-- EULA non acceptée : le serveur refusera de démarrer tant que l'utilisateur ne passe pas `eula=true`. **[FAIT]**
-- Aucun secret, aucune clé, aucun appel réseau du mod. **[FAIT]**
+- **[FAIT]** Le paquet `sim` ne référence aucun type Minecraft, Forge, client, réseau ou chargement de chunk ; il ne dépend que de `java.*` et du paquet `data`.
+- **[FAIT]** Le bus est documenté comme réservé au thread serveur et n'est pas synchronisé ; aucun envoi réseau n'est effectué.
+- **[FAIT]** Aucun calcul de besoin ou d'émotion n'est exposé au client et aucune donnée cliente n'est acceptée par ces classes.
+- **[FAIT]** Aucun événement n'est publié automatiquement par ce lot : le futur pilote P3-07 devra appeler `pass`/`advance` et publier les événements issus des producteurs réels.
+- **[FAIT]** Aucune dépendance nouvelle, aucun changement de schéma NBT, aucune migration supplémentaire.
 
 ## E. Tests et vérifications
 
-| Vérification | Commande | Résultat | Ce qu'elle prouve | Ce qu'elle ne prouve pas |
-|---|---|---|---|---|
-| Archive | `curl -I` + `sha256sum` | 556 907 689 octets, SHA `899a28be…` | téléchargement complet et stable localement | conformité à un hash officiel non publié |
-| Extraction | `unzip`, `du -sh` | 609 Mo, 217 mods du pack | pack extrait | démarrage |
-| Jar Forge local | `javap -c FMLPreInitializationEvent` | `getModId()` + `.cfg` | le jar livré applique la règle FML | — |
-| Jar | `sha256sum` | `826b8a54…` | jar identique au jar testé | chargement par le serveur |
-| EULA | `cat eula.txt` | `eula=false` | aucune acceptation | — |
-| Propriétés | `grep` | valeurs listées en B.6 | fichier adapté | parsing par le serveur |
-| Configuration | écriture manuelle | 4 clés | fichier présent | parsing Forge |
-| Documentation | `git diff --check` | exit 0 | pas d'erreur d'espacement | contenu |
-
-**Aucun test de démarrage, aucun monde, aucune commande en jeu.** Le serveur n'a pas été lancé.
+- **[FAIT]** Rouge initial : `./gradlew compileTestJava --offline` → `BUILD FAILED`, 30 erreurs « cannot find symbol » portant uniquement sur les classes `sim` absentes.
+- **[FAIT]** Tests ciblés : `./gradlew test --tests 'com.miyabi.companions.sim.*' --rerun-tasks --offline` → `BUILD SUCCESSFUL`, 3 suites, **24 tests**, 0 échec, 0 erreur, 0 ignoré.
+- **[FAIT]** Suite complète : `./gradlew test --rerun-tasks --offline` → `BUILD SUCCESSFUL`, 15 suites, **146 tests**, 0 échec, 0 erreur, 0 ignoré.
+- **[FAIT]** Formatage : `./gradlew spotlessCheck --rerun-tasks --offline` → `BUILD SUCCESSFUL`.
+- **[FAIT]** `git diff --check` → exit 0.
+- **[FAIT]** Couverture des critères : V3-01/V3-02 (bornes et monotonie), V3-03 (1 tick vs 20 ticks), V3-04 (10 jours plafonnés à 1 jour), V3-05 (sentinelle), V3-07 (bornes après 500 événements/passes), V3-08 (inertie sans oscillation), V3-09 (égalité de dominance), V3-10 (courage faible/fort), V3-11 (ordre et isolation), V3-12 (réentrance), V3-17 (restaurations exactes), V3-18 (passif et plafonds), V3-19 (`restore` ne touche pas l'horodatage, ordre d'une passe).
+- **[FAIT]** Ce que ces tests prouvent : les systèmes purs respectent leurs bornes, leur déterminisme et les valeurs du plan sur les cas testés. Ce qu'ils ne prouvent pas : le chargement par un serveur GTNH, l'intégration au cycle de jeu, les performances réelles, le rendu ou le gameplay.
 
 ## F. Problèmes et limites
 
-- **EULA** : `eula=false` ; le serveur ne démarrera pas avant votre acceptation explicite. **[FAIT]**
-- **Configuration non parsée** : le `.cfg` est écrit à la main ; Forge peut le réécrire au premier lancement. **[HYPOTHÈSE]**
-- **Deux comptes** : `online-mode=true` exige deux comptes Microsoft distincts ; le téléphone via Amethyst doit avoir le même pack 2.9.2 Java 8 et le même jar. **[FAIT]** pour l'exigence de comptes distincts, **[HYPOTHÈSE]** pour le comportement exact d'Amethyst.
-- **T6** : le monde Phase 1 doit être fourni par l'utilisateur et copié dans `world-t6` ; il n'est pas créé ici. **[FAIT]**
-- **Mémoire** : script à 6 Go ; la machine dispose de 33,6 Go. **[FAIT]**
-- **Réseau** : `server-ip=` écoute sur toutes les interfaces ; le pare-feu Windows demandera une autorisation. **[FAIT]**
-- **Hash officiel** : aucun hash publié n'a été trouvé pour l'archive ; le SHA-256 est calculé localement, pas comparé à une source. **[INCONNU]**
-- **`view-distance=8`** : le second joueur doit rester dans cette portée pour maintenir le chunk. **[FAIT]**
+- **[FAIT]** Les valeurs de décroissance, d'inertie et de pondération sont des **valeurs de travail** du plan, pas un équilibrage validé en jeu.
+- **[FAIT]** Le plafond de rattrapage est appliqué sur une fenêtre absolue ; deux départs différents peuvent différer d'un point à cause de l'arrondi entier. Le test V3-04 tolère explicitement cet écart de 1.
+- **[FAIT]** L'état d'hystérésis `IGNORED_LONG_TIME` est transitoire et non persisté : après un rechargement, une attention déjà basse peut déclencher une nouvelle alerte. Aucun consommateur de notification n'existe encore.
+- **[FAIT]** `CompanionEvent` ne transporte pas d'horodatage ; l'ordre du bus est l'ordre de publication et les systèmes reçoivent `now` séparément. Une future mémoire datée devra ajouter ce champ ou l'horodater à la publication.
+- **[FAIT]** Aucun pilote serveur ne branche encore les systèmes : P3-07, P3-08 et P3-09 restent à faire. Aucun HUD, aucune GeckoLib, aucun paquet réseau.
+- **[INCONNU]** Aucun test en jeu, aucun test de performance sur 16 compagnons, aucune simulation headless de 3 jours (Lot 4).
+- **[INCONNU]** Le comportement exact de `EmotionSystem` sur des séquences longues et des personnalités extrêmes n'a été vérifié que par les bornes et les cas ciblés, pas calibré.
 
 ## G. Git
 
-- Branche `feat/phase1-entity-lang`, HEAD `76c9301`, arbre non propre.
-- `server-t4-t6/` ajouté au `.gitignore` ; l'archive de 531 Mio et les 609 Mo extraits ne sont pas suivis.
-- Fichiers suivis modifiés : `.gitignore`, `RAPPORT.md`, `CURRENT_STATE.md`, `TEST_PROTOCOL_LOTS_3_6.md`, `RUNBOOK_T4_SERVEUR_DEDIE.md`.
-- Aucun staging, commit, push, fetch, merge, rebase ou changement de branche.
-- `reports/INT-20261129-13.md` créé par copie verbatim ; `RAPPORT.md` tronqué avant le séparateur.
+- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre ; les fichiers du Lot 1, les cinq classes `sim`, les trois tests `sim` et la documentation sont non suivis ou modifiés ; aucun élément indexé.
+- **[FAIT]** Aucun staging, commit, push, fetch, pull, merge, rebase, tag ou changement de branche. État distant **[INCONNU]** sans fetch.
+- **[FAIT]** `reports/INT-20261129-20.md` est créé par déplacement verbatim de l'entrée la plus ancienne ; `RAPPORT.md` conserve les six entrées les plus récentes.
 
 ## H. Revue externe (Cline)
 
-**Statut : en attente.** Points à vérifier en priorité :
+- **[INCONNU]** Revue indépendante en attente. Points à vérifier en priorité : (1) la décroissance par points cumulés et l'effet de phase du plafond ; (2) l'ordre événements → décroissance → passif et l'inhibition de la sécurité sous `DANGER` ; (3) l'isolation et la réentrance du bus, notamment la capture de la taille des abonnés ; (4) les pondérations de personnalité et l'absence de calibration ; (5) l'état transitoire de l'hystérésis ; (6) l'absence d'horodatage dans `CompanionEvent` avant la mémoire Phase 5.
 
-1. Le pack serveur doit-il être conservé dans le dépôt (ignoré) ou déplacé hors du projet ?
-2. Faut-il un hash officiel de l'archive serveur, et où est-il publié ?
-3. `online-mode=true` avec deux comptes est-il le bon choix, ou faut-il un mode hors-ligne dédié ?
-4. La configuration manuelle `STAY` doit-elle être générée par un premier démarrage plutôt qu'écrite à la main ?
-5. Faut-il un script `start-t4.bat` séparé pour figer les arguments Java 8 ?
+---
 
-## Addendum A1 — 2026-11-29 — Autorisation EULA et passage hors-ligne
+# INT-20261201-01 — Revue du Lot 1 et migration réelle de `world-t4`
 
-**Objet.** Les points d'attention de cette entrée (« le serveur n'a jamais été démarré », « `eula.txt` reste à `eula=false` », « `online-mode=true` ») ont été levés le même jour par une instruction explicite de l'utilisateur. L'EULA a été acceptée, le serveur est passé en `online-mode=false`, `ops.json` a été prérempli pour `Dreeper160` et `dreeper160friend`, et le serveur a démarré (`Done (44.152s)!`).
+## Périmètre de revue
 
-**Portée.** Le corps de l'entrée 19 reste inchangé ; le récit et les preuves de ce changement figurent dans `INT-20261129-20`. **[FAIT]**
+- **[DÉCISION]** Demande utilisateur : revue de code du Lot 1 avec un regard neuf, test de la migration sur une copie du `.dat` de `world-t4`, puis avis sur le démarrage du Lot 2.
+- **[FAIT]** Sources relues : `CompanionProfile`, `CompanionProfileNbt`, `ProfileMigrations`, `Personality`, `NeedType`, `EmotionType`, `PersonalityTrait`, `CompanionEventType`, `CompanionWorldData`, `ProfileDump`, et les tests `CompanionProfileTest`, `CompanionProfileNbtTest`, `PersonalityTest`, `DomainTypesTest`, `CompanionWorldDataTest`, `ProfileDumpTest`.
+- **[FAIT]** Fichier réel : `server-t4-t6/server/world-t4/data/miyabi_companions.dat`, 673 octets, SHA-256 `ec20cafaa88e4b7c450786ecd5d7e3ca718369a65f43e7b3db9655568e4f3814`. Copie de travail : `build/tmp/migration-check/input/miyabi_companions.dat` ; sortie : `build/tmp/migration-check/output/miyabi_companions-schema2.dat`.
+- **[FAIT]** Aucun code de production modifié par cette revue. Le harnais de migration est un test temporaire sous `build/tmp`, ajouté aux sources de test uniquement par un script d'initialisation Gradle, et non suivi par Git.
+- **[FAIT]** Aucun serveur, monde ou client lancé ; aucun commit, push, fetch, merge, rebase ni changement de branche.
+
+## A. Informations générales
+
+- **[FAIT]** Date : 2026-12-01 ; Windows 11 ; cible Java 8 / GTNH 2.9.2 ; Gradle 9.7.1 ; build hors ligne.
+- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre : le Lot 1 (15 fichiers) et `RAPPORT.md` sont modifiés ou non suivis ; aucun élément indexé.
+- **[FAIT]** Le fichier `.dat` de référence est celui documenté par la Phase 2 : 11 profils, 673 octets, empreinte `ec20caf…`.
+
+## B. Résumé des travaux
+
+- **[FAIT]** Revue statique du Lot 1 : types de domaine, personnalité déterministe, schéma 2, migration 1 → 2, API bornée, signal de modification, codec strict et tests.
+- **[FAIT]** Migration réelle exécutée sur une copie : la racine NBT est migrée en schéma 2, les 11 profils sont décodés, les champs existants sont conservés, les valeurs par défaut sont ajoutées, puis une copie schéma 2 est écrite et relue.
+- **[FAIT]** Deux sondes ciblées ont vérifié le comportement du codec face à une liste de profils d'un type NBT incorrect et à un propriétaire `0/0`.
+- **[PROPOSITION]** Deux correctifs de robustesse sont recommandés avant tout chargement d'un monde réel : validation du type des éléments de la liste `profiles`, et refus d'un propriétaire nul à la lecture stricte. Ils ne bloquent pas techniquement le Lot 2, mais touchent la sécurité des données.
+
+## C. Modifications du code
+
+- **[FAIT]** Aucune modification de `src/main`, de `src/test`, de `build.gradle.kts`, de `dependencies.gradle` ou de ressource pendant cette revue.
+- **[FAIT]** Harnais temporaire : `build/tmp/migration-check/com/miyabi/companions/data/MigrationDatCheckTest.java` et `build/tmp/migration-check/init.gradle`; ils ne font pas partie de la suite permanente et sont ignorés par Git.
+- **[FAIT]** `RAPPORT.md` est mis à jour par la présente entrée ; `reports/INT-20261129-19.md` est créé par déplacement verbatim de l'entrée la plus ancienne, conformément à la règle des six entrées.
+
+## D. Architecture et sécurité
+
+- **[FAIT]** La revue ne constate aucune référence client, aucun accès au monde, aucun chargement de chunk, aucun paquet réseau et aucune dépendance nouvelle dans le Lot 1.
+- **[FAIT]** La migration reste une transformation NBT pure, appliquée avant la lecture stricte ; elle ne crée ni entité ni événement.
+- **[FAIT]** Le signal `isDirty()`/`markClean()` et `CompanionWorldData.markChanged` restent côté serveur et ne modifient pas les index de propriétaire ou de chunk.
+- **[FAIT]** Le test réel confirme que le propriétaire, les positions, le nom, la variante, l'état, les drapeaux et les UUID sont conservés pour les 11 profils.
+
+## E. Tests et vérifications
+
+- **[FAIT]** Suite du Lot 1 déjà exécutée avant la revue : `./gradlew test --rerun-tasks --offline` → `BUILD SUCCESSFUL`, 12 suites, **118 tests**, 0 échec, 0 erreur, 0 ignoré ; `./gradlew spotlessCheck --rerun-tasks --offline` → `BUILD SUCCESSFUL`.
+- **[FAIT]** Migration réelle : `./gradlew test --tests 'com.miyabi.companions.data.MigrationDatCheckTest' --no-configuration-cache --offline -I build/tmp/migration-check/init.gradle` → `BUILD SUCCESSFUL`, 3 tests temporaires, 0 échec.
+- **[FAIT]** Résultat de la migration : entrée 673 octets / SHA-256 `ec20caf…` ; sortie 888 octets / SHA-256 `0b194a5a00da33b13221a5aef0436b9b912f720e5407a1383f5aadb74b3c5a64` ; 11 profils. Le fichier d'entrée est resté inchangé (octets et empreinte vérifiés après le test).
+- **[FAIT]** La copie de sortie a été relue par `CompanionProfileNbt.readData` : schéma 2, 11 profils, valeurs par défaut identiques, personnalité déterministe, horodatages à 0.
+- **[FAIT]** Sonde `probeProfilesListElementType` : une racine schéma 2 dont `profiles` est une liste de chaînes est **acceptée** et renvoie 0 profil (`PROBE_LIST_STRING ACCEPTED size=0`).
+- **[FAIT]** Sonde `probeZeroOwner` : un profil dont `ownerMost`/`ownerLeast` valent 0 est **accepté** et produit un propriétaire `null` (`PROBE_ZERO_OWNER ACCEPTED owner=null`).
+- **[FAIT]** Ce que ces tests prouvent : la migration réelle du fichier de référence fonctionne et l'aller-retour NBT est stable. Ce qu'ils ne prouvent pas : le chargement par un serveur GTNH réel, le comportement de l'ancien jar face au schéma 2, ni l'absence de régression dans les autres mods.
+
+## F. Problèmes et limites
+
+- **[FAIT] F1 — liste `profiles` de type incorrect acceptée.** `readData` vérifie que `profiles` est une `TAG_List`, mais pas que ses éléments sont des `TAG_Compound` ; `getTagList(..., 10)` renvoie alors une liste vide. `CompanionWorldData.readFromNBT` viderait le repository, garderait `safeToWrite = true` et la sauvegarde suivante écraserait le fichier par une liste vide. Le défaut est **préexistant à la Phase 3** (même logique en Phase 2), mais la migration le rend plus visible puisqu'elle passe la racine en schéma 2 avant la lecture. Correctif recommandé : vérifier le type des éléments avant la migration et refuser la racine. Test recommandé : liste de chaînes → `IllegalArgumentException`.
+- **[FAIT] F2 — propriétaire `0/0` accepté à la lecture stricte.** Les clés `ownerMost`/`ownerLeast` sont présentes, mais leur valeur nulle produit un profil sans propriétaire. `CompanionProfileNbt.write` refuse ensuite ce profil, ce qui peut faire échouer la sauvegarde du monde. Le défaut est **préexistant** (résidu A16) ; les 11 profils réels ont tous un propriétaire et ne sont pas concernés. Correctif recommandé : refuser `readUuidOrNull(tag) == null` pour le propriétaire dans `readStrict`, sans changer la lecture tolérante d'un profil isolé.
+- **[FAIT] F3 — test cosmétique.** `DomainTypesTest.defaultNeedAndMoodLengthsMatchTheirEnums` utilise `assertTrue(a == b)` au lieu de `assertEquals`; aucun impact fonctionnel.
+- **[INCONNU]** Le comportement de l'ancien jar face à un fichier schéma 2 n'a pas été testé ; il est attendu qu'il le refuse (`unsupported schema version: 2`), mais ce n'est pas prouvé ici.
+- **[INCONNU]** Aucun test en serveur dédié, aucun chargement du fichier migré par `MapStorage`, aucune mesure de performance, aucun test de gameplay.
+- **[FAIT]** Le harnais réel n'est pas dans la suite permanente : après correctif, ajouter au moins un test unitaire pour F1 et F2, et conserver le test de migration réelle comme procédure de validation de phase.
+
+## G. Git
+
+- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre : 8 fichiers suivis modifiés (`CompanionProfile`, `CompanionProfileNbt`, `ProfileMigrations`, `CompanionWorldData`, tests concernés) et 7 fichiers non suivis (5 types, 2 tests), plus `RAPPORT.md` et l'archive `reports/INT-20261129-19.md` après cette entrée.
+- **[FAIT]** Aucun staging, commit, push, fetch, pull, merge, rebase, tag ou changement de branche. État distant **[INCONNU]** sans fetch.
+- **[FAIT]** Le fichier `.dat` original de `world-t4` n'a pas été modifié ; seule sa copie sous `build/tmp` a été utilisée.
+
+## H. Revue externe (Cline)
+
+- **[INCONNU]** Revue indépendante en attente. Points à vérifier en priorité : (1) la validation du type de la liste `profiles` et l'ordre migration/validation ; (2) le refus d'un propriétaire nul à la lecture stricte ; (3) la pertinence de `markChanged` dans `CompanionWorldData` plutôt que dans `ProfileRepository` ; (4) la stabilité de l'algorithme de personnalité et des identifiants persistés ; (5) la suffisance des tests de migration réelle avant le Lot 2.
+
+## Addendum A1 — 2026-12-01 — Correctifs F1 et F2
+
+- **[DÉCISION]** L'utilisateur autorise explicitement la correction du codec : refus d'une liste `profiles` dont les éléments ne sont pas des compounds et d'un propriétaire `0/0` à la lecture stricte, avec un test pour chaque.
+- **[FAIT]** `CompanionProfileNbt.readData` valide désormais la liste avant la migration : une liste non vide doit avoir le type d'élément `TAG_Compound` ; une liste vide reste acceptée. Le contrôle est refait après la migration.
+- **[FAIT]** `readStrict` refuse un propriétaire dont les deux moitiés valent 0 (`profile owner must not be null`) ; la lecture tolérante d'un profil isolé reste inchangée.
+- **[FAIT]** Quatre tests ajoutés dans `CompanionProfileNbtTest` : liste de chaînes refusée, refus avant migration sans changement de version, liste vide toujours acceptée, propriétaire 0/0 refusé.
+- **[FAIT]** `./gradlew test --rerun-tasks --offline` → `BUILD SUCCESSFUL`, 12 suites, **122 tests**, 0 échec, 0 erreur, 0 ignoré ; `./gradlew spotlessCheck --rerun-tasks --offline` → `BUILD SUCCESSFUL`.
+- **[FAIT]** Sondes rejouées sur la copie réelle : `PROBE_ZERO_OWNER REJECTED IllegalArgumentException: profile owner must not be null` ; `PROBE_LIST_STRING REJECTED IllegalArgumentException: profiles list must contain compounds` ; la migration reste OK (11 profils, 673 → 888 octets, même empreinte de sortie).
+- **[FAIT]** Aucun commit, push, fetch ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre. F3 (assertion cosmétique) reste ouvert et n'a pas été modifié.

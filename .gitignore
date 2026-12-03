@@ -10,6 +10,9 @@ out/
 # Serveur GTNH dédié de test T4/T6 (pack et mondes volumineux, non versionnés)
 server-t4-t6/
 
+# Spike P3-DEC-01 (GeckoLib) : copie jetable du serveur, jar tiers et logs
+p3-dec-01-spike/
+
 # Chat infrastructure (hors projet)
 .freebuff/
 .cloud-attachments/

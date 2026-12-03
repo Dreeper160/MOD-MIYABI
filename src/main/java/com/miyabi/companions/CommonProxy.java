@@ -5,7 +5,9 @@ import net.minecraft.item.Item;
 import com.miyabi.companions.command.CommandMiyabi;
 import com.miyabi.companions.entity.EntityCompanion;
 import com.miyabi.companions.item.ItemKeepsake;
+import com.miyabi.companions.item.ItemMiyabiDebugger;
 import com.miyabi.companions.lifecycle.CompanionLifecycleHandler;
+import com.miyabi.companions.lifecycle.SimulationHandler;
 
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.ModContainer;
@@ -23,6 +25,9 @@ public class CommonProxy {
      * en preInit : c'est le moment où Forge attend les objets du mod.
      */
     public static final Item KEEPSAKE = new ItemKeepsake();
+
+    /** Outil de diagnostic réservé aux OP : clic droit sur une entité pour afficher ses données. */
+    public static final Item DEBUGGER = new ItemMiyabiDebugger();
 
     // preInit "Run before anything else. Read your config, create blocks, items, etc, and register them with the
     // GameRegistry." (Remove if not needed)
@@ -65,6 +70,9 @@ public class CommonProxy {
         // Objet de création : enregistré après l'entité qu'il utilise au clic droit.
         // Le nom Forge « keepsake » devient l'identifiant complet « miyabicompanions:keepsake ».
         GameRegistry.registerItem(KEEPSAKE, ItemKeepsake.NAME);
+
+        // Outil de diagnostic : même cycle d'enregistrement que le keepsake, sans recette.
+        GameRegistry.registerItem(DEBUGGER, ItemMiyabiDebugger.NAME);
     }
 
     // load "Do your mod setup. Build whatever data structures you care about. Register recipes." (Remove if not needed)
@@ -72,6 +80,7 @@ public class CommonProxy {
         // Enregistrement commun : l'événement lui-même décide du côté et ne touche qu'aux mondes
         // serveur. Aucun import client n'est nécessaire dans le code commun.
         CompanionLifecycleHandler.register();
+        SimulationHandler.register();
     }
 
     // postInit "Handle interaction with other mods, complete your setup based on this." (Remove if not needed)

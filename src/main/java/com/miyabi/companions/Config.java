@@ -23,6 +23,18 @@ public class Config {
     /** Migration automatique des entités de la Phase 1 activée par défaut. */
     public static final boolean DEFAULT_LEGACY_MIGRATION_ENABLED = true;
 
+    /** Notification chat d'un besoin critique activée par défaut. */
+    public static final boolean DEFAULT_ENABLE_NEED_WARNINGS = true;
+
+    /** Intervalle par défaut entre deux notifications d'un même besoin : 6 000 ticks (5 min). */
+    public static final int DEFAULT_NEED_WARNING_INTERVAL_TICKS = 6000;
+
+    /** Borne minimale de l'intervalle de notification : aucune limitation. */
+    public static final int MIN_NEED_WARNING_INTERVAL_TICKS = 0;
+
+    /** Borne maximale de l'intervalle de notification : 72 000 ticks (1 heure). */
+    public static final int MAX_NEED_WARNING_INTERVAL_TICKS = 72000;
+
     public static String greeting = "Hello World";
 
     /**
@@ -40,6 +52,12 @@ public class Config {
      * données du monde reçoit un profil au lieu d'être retirée après le délai de grâce.
      */
     public static boolean legacyMigrationEnabled = DEFAULT_LEGACY_MIGRATION_ENABLED;
+
+    /** Si vrai, le propriétaire reçoit un message chat lorsqu'un besoin critique est détecté. */
+    public static boolean enableNeedWarnings = DEFAULT_ENABLE_NEED_WARNINGS;
+
+    /** Intervalle minimal, en ticks, entre deux notifications d'un même besoin. */
+    public static int needWarningIntervalTicks = DEFAULT_NEED_WARNING_INTERVAL_TICKS;
 
     public static void synchronizeConfiguration(File configFile) {
         Configuration configuration = new Configuration(configFile);
@@ -75,6 +93,20 @@ public class Config {
             legacyMigrationEnabled,
             "Migre automatiquement les entités Phase 1 dont l'UUID de profil est présent en NBT "
                 + "mais absent des données du monde.");
+
+        enableNeedWarnings = configuration.getBoolean(
+            "enableNeedWarnings",
+            Configuration.CATEGORY_GENERAL,
+            enableNeedWarnings,
+            "Envoie au propriétaire un message chat lorsqu'un besoin critique est détecté.");
+
+        needWarningIntervalTicks = configuration.getInt(
+            "needWarningIntervalTicks",
+            Configuration.CATEGORY_GENERAL,
+            needWarningIntervalTicks,
+            MIN_NEED_WARNING_INTERVAL_TICKS,
+            MAX_NEED_WARNING_INTERVAL_TICKS,
+            "Intervalle minimal, en ticks, entre deux notifications d'un même besoin (20 ticks = 1 s).");
 
         if (configuration.hasChanged()) {
             configuration.save();

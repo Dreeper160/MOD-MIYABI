@@ -2,16 +2,19 @@ package com.miyabi.companions.data;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 
 /**
  * Mécanisme de migration des données persistantes versionnées.
  *
  * <p>
- * La Phase 2 n'a qu'une seule version de production ({@code 1}). Le mécanisme est toutefois testé
- * avec une migration synthétique {@code 1 -> 2} afin de vérifier qu'un futur changement de schéma
- * pourra être appliqué sans perdre les profils existants.
+ * Le schéma 2 ajoute les besoins, la personnalité, l'humeur et les horodatages de simulation. La
+ * migration {@code 1 -> 2} est branchée sur {@link CompanionProfileNbt#readData(NBTTagCompound)} et
+ * s'applique à chaque profil avant la lecture stricte. Elle ne remplace jamais un champ déjà
+ * présent, ce qui la rend idempotente en cas de relecture.
  * </p>
  */
 public final class ProfileMigrations {
@@ -22,8 +25,58 @@ public final class ProfileMigrations {
         void apply(NBTTagCompound root);
     }
 
+    /**
+     * Migration réelle {@code 1 -> 2} : ajoute les champs du schéma 2 uniquement lorsqu'ils
+     * manquent.
+     */
+    private static final Step V1_TO_V2 = new Step() {
+
+        @Override
+        public void apply(NBTTagCompound root) {
+            NBTTagList list = root.getTagList(CompanionProfileNbt.KEY_PROFILES, CompanionProfileNbt.TAG_COMPOUND);
+            for (int i = 0; i < list.tagCount(); i++) {
+                NBTTagCompound profile = list.getCompoundTagAt(i);
+                if (!profile.hasKey(CompanionProfileNbt.KEY_NEEDS, CompanionProfileNbt.TAG_INT_ARRAY)) {
+                    profile.setIntArray(CompanionProfileNbt.KEY_NEEDS, CompanionProfile.defaultNeeds());
+                }
+                if (!profile.hasKey(CompanionProfileNbt.KEY_PERSONALITY, CompanionProfileNbt.TAG_BYTE_ARRAY)) {
+                    UUID uuid = CompanionProfileNbt.readUuidOrNull(profile);
+                    if (uuid == null) {
+                        throw new IllegalArgumentException("cannot migrate profile without uuid at index " + i);
+                    }
+                    profile.setByteArray(
+                        CompanionProfileNbt.KEY_PERSONALITY,
+                        Personality.defaultFor(uuid)
+                            .toBytes());
+                }
+                if (!profile.hasKey(CompanionProfileNbt.KEY_MOOD, CompanionProfileNbt.TAG_BYTE_ARRAY)) {
+                    profile.setByteArray(
+                        CompanionProfileNbt.KEY_MOOD,
+                        CompanionProfileNbt.toBytes(CompanionProfile.defaultMood()));
+                }
+                if (!profile.hasKey(CompanionProfileNbt.KEY_LAST_NEEDS_TICK, CompanionProfileNbt.TAG_LONG)) {
+                    profile.setLong(CompanionProfileNbt.KEY_LAST_NEEDS_TICK, 0L);
+                }
+                if (!profile.hasKey(CompanionProfileNbt.KEY_LAST_MOOD_TICK, CompanionProfileNbt.TAG_LONG)) {
+                    profile.setLong(CompanionProfileNbt.KEY_LAST_MOOD_TICK, 0L);
+                }
+            }
+        }
+    };
+
     private ProfileMigrations() {
         // Classe utilitaire : pas d'instance.
+    }
+
+    /**
+     * Applique les étapes réelles pour passer d'une version lue à la version courante.
+     *
+     * @param root        racine NBT, modifiée sur place
+     * @param fromVersion version lue dans le fichier
+     * @throws IllegalArgumentException si la version n'a pas de migration connue
+     */
+    public static void migrateToCurrent(NBTTagCompound root, int fromVersion) {
+        migrate(root, fromVersion, CompanionProfile.CURRENT_SCHEMA_VERSION, stepsFor(fromVersion));
     }
 
     /**
@@ -61,5 +114,15 @@ public final class ProfileMigrations {
         }
 
         root.setByte(CompanionProfileNbt.KEY_SCHEMA_VERSION, (byte) toVersion);
+    }
+
+    private static List<Step> stepsFor(int fromVersion) {
+        if (fromVersion == CompanionProfile.CURRENT_SCHEMA_VERSION) {
+            return Collections.emptyList();
+        }
+        if (fromVersion == 1) {
+            return Collections.singletonList(V1_TO_V2);
+        }
+        throw new IllegalArgumentException("unsupported schema version: " + fromVersion);
     }
 }

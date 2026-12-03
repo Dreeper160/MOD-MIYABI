@@ -3,13 +3,25 @@ package com.miyabi.companions.entity;
 import java.util.UUID;
 
 import net.minecraft.entity.EntityCreature;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.DamageSource;
 import net.minecraft.world.World;
 
 import com.miyabi.companions.MiyabiCompanions;
+import com.miyabi.companions.item.ItemMiyabiDebugger;
+import com.miyabi.companions.lifecycle.SimulationHandler;
 
 import cpw.mods.fml.common.registry.IEntityAdditionalSpawnData;
 import io.netty.buffer.ByteBuf;
+import software.bernie.geckolib3.core.IAnimatable;
+import software.bernie.geckolib3.core.PlayState;
+import software.bernie.geckolib3.core.builder.AnimationBuilder;
+import software.bernie.geckolib3.core.controller.AnimationController;
+import software.bernie.geckolib3.core.event.predicate.AnimationEvent;
+import software.bernie.geckolib3.core.manager.AnimationData;
+import software.bernie.geckolib3.core.manager.AnimationFactory;
 
 /**
  * Entité physique du compagnon.
@@ -30,7 +42,7 @@ import io.netty.buffer.ByteBuf;
  * <li><b>Données de spawn</b> : uniquement les deux UUID, en taille fixe.</li>
  * </ul>
  */
-public class EntityCompanion extends EntityCreature implements IEntityAdditionalSpawnData {
+public class EntityCompanion extends EntityCreature implements IEntityAdditionalSpawnData, IAnimatable {
 
     /** Indice DataWatcher de la variante (octet). */
     private static final int DW_VARIANT = 12;
@@ -46,6 +58,24 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
 
     /** Nombre de rejets avant de rejournaliser (les rejets intermédiaires restent comptés). */
     private static final int REJECT_LOG_INTERVAL = 100;
+
+    /** Nom de l'animation jouée à l'arrêt, tel qu'écrit dans le fichier d'animations du modèle. */
+    private static final String ANIM_IDLE = "idle";
+
+    /** Nom de l'animation jouée en déplacement. */
+    private static final String ANIM_WALK = "walk";
+
+    /** Durée du fondu entre deux animations, en ticks (4 ticks = 0,2 s). */
+    private static final float ANIM_TRANSITION_TICKS = 4.0F;
+
+    /** Nom du contrôleur d'animation ; unique par entité et utilisé par le diagnostic. */
+    private static final String CONTROLLER_MOVEMENT = "movement";
+
+    /** Vitesse verticale ajoutée par tick en eau, avant la physique de déplacement. */
+    private static final double WATER_BUOYANCY = 0.04D;
+
+    /** Plafond de la vitesse verticale de flottabilité, pour éviter une remontée trop rapide. */
+    private static final double WATER_MAX_UPWARD_MOTION = 0.08D;
 
     /**
      * Nombre total de flux de spawn rejetés depuis le démarrage du client.
@@ -85,6 +115,20 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
 
     /** Identifiant du propriétaire ; {@code null} si le compagnon n'en a pas. */
     private UUID ownerUuid;
+
+    /** Filtre les doubles appels d'interaction d'un même joueur dans le même tick. */
+    private final InteractionGate interactionGate = new InteractionGate();
+
+    /**
+     * Usine d'animations GeckoLib : détient les contrôleurs et l'horloge d'animation de cette entité.
+     *
+     * <p>
+     * Champ <b>commun</b>, comme l'interface {@link IAnimatable} : aucun modèle ni renderer n'est importé
+     * ici. Un serveur dédié construit donc l'entité sans charger une seule classe cliente ; seuls le type
+     * {@link EntityCompanion} et son identifiant suffisent au réseau.
+     * </p>
+     */
+    private final AnimationFactory animationFactory = new AnimationFactory(this);
 
     public EntityCompanion(World world) {
         super(world);
@@ -160,6 +204,66 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
     @Override
     protected boolean canDespawn() {
         return false;
+    }
+
+    /**
+     * Clic droit sur le compagnon : publie un événement {@code INTERACTED} côté serveur.
+     *
+     * <p>
+     * La valeur de retour reste {@code false} pour ne pas consommer l'utilisation de l'objet tenu
+     * en main : le comportement vanilla du clic droit est conservé.
+     * </p>
+     *
+     * <p>
+     * Deux protections s'appliquent :
+     * </p>
+     * <ul>
+     * <li>un clic avec l'outil de diagnostic ne publie aucun événement : l'outil est en lecture
+     * seule ;</li>
+     * <li>Backhand peut appeler cette méthode deux fois dans le même tick (main puis main
+     * secondaire) ; {@link InteractionGate} ne laisse passer que le premier appel.</li>
+     * </ul>
+     */
+    @Override
+    public boolean interact(EntityPlayer player) {
+        if (player == null || this.worldObj.isRemote) {
+            return false;
+        }
+        if (isHoldingDebugger(player)) {
+            return false;
+        }
+        if (this.interactionGate.allow(player.getUniqueID(), this.worldObj.getTotalWorldTime())) {
+            SimulationHandler.INSTANCE.publishInteracted(this);
+        }
+        return false;
+    }
+
+    /** Vrai si le joueur tient l'outil de diagnostic en main. */
+    private static boolean isHoldingDebugger(EntityPlayer player) {
+        ItemStack held = player.getCurrentEquippedItem();
+        return held != null && held.getItem() instanceof ItemMiyabiDebugger;
+    }
+
+    @Override
+    public boolean attackEntityFrom(DamageSource source, float amount) {
+        // P3-10-07 : un compagnon est une projection, pas un être vivant autonome. Même avec la
+        // flottabilité, une poche d'eau fermée ou un knockback sous la surface ne doit pas le tuer
+        // par noyade. On annule uniquement la source vanilla "drown" ; les autres dégâts passent.
+        if (source == DamageSource.drown) {
+            return false;
+        }
+        return super.attackEntityFrom(source, amount);
+    }
+
+    @Override
+    public void onLivingUpdate() {
+        // P3-10-07 : flottabilité serveur. La physique de l'eau (moveEntityWithHeading) consomme
+        // motionY avant de le réduire ; la vitesse doit donc être ajoutée AVANT super, sinon elle
+        // n'influence que le tick suivant. Le plafond évite de transformer un coup en tremplin.
+        if (!this.worldObj.isRemote && this.isInWater() && this.motionY < WATER_MAX_UPWARD_MOTION) {
+            this.motionY = Math.min(this.motionY + WATER_BUOYANCY, WATER_MAX_UPWARD_MOTION);
+        }
+        super.onLivingUpdate();
     }
 
     // ------------------------------------------------------------------
@@ -317,6 +421,47 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
     /** Retourne la dernière cause de rejet, ou {@code null} si aucun rejet n'a eu lieu. */
     public static String getLastSpawnDataRejectionReason() {
         return lastSpawnDataRejection;
+    }
+
+    // ------------------------------------------------------------------
+    // Animations (GeckoLib)
+    // ------------------------------------------------------------------
+
+    /**
+     * Enregistre le contrôleur d'animation de l'entité auprès de GeckoLib.
+     *
+     * <p>
+     * Appelé une seule fois par identifiant d'entité, à la première frame de rendu : le contrôleur vit
+     * ensuite dans l'{@code AnimationData} de l'entité, côté client uniquement.
+     * </p>
+     */
+    @Override
+    public void registerControllers(AnimationData data) {
+        data.addAnimationController(
+            new AnimationController<>(this, CONTROLLER_MOVEMENT, ANIM_TRANSITION_TICKS, this::movementAnimation));
+    }
+
+    /**
+     * Choisit l'animation à jouer selon le déplacement réel de l'entité.
+     *
+     * <p>
+     * {@link AnimationEvent#isMoving()} s'appuie sur {@code limbSwingAmount} : il devient faux dès que
+     * l'entité s'immobilise, et le fondu de {@value #ANIM_TRANSITION_TICKS} ticks évite un passage brutal
+     * de {@code walk} à {@code idle}. Redemander la même animation à chaque frame est le fonctionnement
+     * prévu par GeckoLib : le contrôleur ignore une demande identique.
+     * </p>
+     */
+    private PlayState movementAnimation(AnimationEvent<EntityCompanion> event) {
+        String animation = event.isMoving() ? ANIM_WALK : ANIM_IDLE;
+        event.getController()
+            .setAnimation(new AnimationBuilder().addAnimation(animation, true));
+        return PlayState.CONTINUE;
+    }
+
+    /** Retourne l'usine d'animations exigée par {@link IAnimatable}. */
+    @Override
+    public AnimationFactory getFactory() {
+        return this.animationFactory;
     }
 
     // ------------------------------------------------------------------

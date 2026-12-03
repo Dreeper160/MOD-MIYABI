@@ -28,13 +28,19 @@ public class ProfileDumpTest {
         assertTrue(dump.contains("propriétaire : " + new UUID(3L, 4L)));
         assertTrue(dump.contains("nom          : \"Miyabi\""));
         assertTrue(dump.contains("variante     : 2"));
-        assertTrue(dump.contains("schéma       : 1"));
+        assertTrue(dump.contains("schéma       : 2"));
         assertTrue(dump.contains("état         : OWNER_OFFLINE"));
         assertTrue(dump.contains("drapeaux     : 0x00000001 (LEGACY_ADOPTED)"));
         assertTrue(dump.contains("legacy       : oui"));
         assertTrue(dump.contains("foyer        : dim 0 (10, 64, -20)"));
         assertTrue(dump.contains("dernière pos : dim -1 (-30, 70, 40), yaw 90.00"));
         assertTrue(dump.contains("chunk        : dim -1 chunk (-2, 2)"));
+        assertTrue(
+            dump.contains("besoins      : satiété 800 | énergie 800 | confort 700 | attention 600 | sécurité 800"));
+        assertTrue(dump.contains("humeur       : joie 0 | tristesse 0 | curiosité 40 | peur 0"));
+        assertTrue(dump.contains("dominant CALME (50)"));
+        assertTrue(dump.contains("personnalité :"));
+        assertTrue(dump.contains("simulation   : lastNeedsTick 0 | lastMoodTick 0"));
         assertTrue(dump.contains("revendication: entité 42, dim -1"));
     }
 
@@ -87,6 +93,23 @@ public class ProfileDumpTest {
         List<String> lines = ProfileDump.format(profile, null);
 
         assertEquals("  nom          : \"a b c d\"", lines.get(2));
+    }
+
+    @Test
+    public void dumpReflectsNeedMoodAndSimulationUpdates() {
+        CompanionProfile profile = profile(new UUID(1L, 2L));
+        profile.setNeed(com.miyabi.companions.data.NeedType.SATIETY, 123);
+        profile.setEmotion(com.miyabi.companions.data.EmotionType.JOY, 70);
+        profile.setEmotion(com.miyabi.companions.data.EmotionType.CALM, 10);
+        profile.setLastNeedsTick(456L);
+        profile.setLastMoodTick(789L);
+
+        String dump = join(ProfileDump.format(profile, null));
+
+        assertTrue(dump.contains("satiété 123"));
+        assertTrue(dump.contains("joie 70"));
+        assertTrue(dump.contains("dominant JOIE (70)"));
+        assertTrue(dump.contains("lastNeedsTick 456 | lastMoodTick 789"));
     }
 
     @Test

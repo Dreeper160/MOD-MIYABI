@@ -92,7 +92,7 @@
 | ID | Sujet | Origine | Critère de clôture | Statut |
 |---|---|---|---|---|
 | **STAB-01** | Soak test 100 cycles et budget de taille du `.dat` | ROADMAP Phase 2 ; dérogation A21 | 100 cycles sur copie, taille stable ± 5 %, aucun UUID dupliqué, aucun profil orphelin, preuves conservées | **Ouvert — reporté avant bêta** |
-| **STAB-02** | Migration `schemaVersion 1 → 2` | ROADMAP Phase 2 ; dérogation A21 | Schéma 2 spécifié ; test unitaire v1→v2 et rechargement d’une copie, sans perte ni doublon | **Activé — schéma 2 spécifié, migration à implémenter (P3-02)** |
+| **STAB-02** | Migration `schemaVersion 1 → 2` | ROADMAP Phase 2 ; dérogation A21 | Schéma 2 spécifié ; test unitaire v1→v2 et rechargement d’une copie, sans perte ni doublon | **CLOS le 2 déc. 2026** — schéma 2 livré par P3-02 (`CURRENT_SCHEMA_VERSION = 2`) ; migration réelle **11/11** sur une copie de `world-t4`, champs préservés, `.dat` 673 → 923 o (A12) ; refus contrôlé d’un schéma futur sans écrasement (A15) ; tests `CompanionProfileNbtTest` : `schemaOneProfileIsMigratedWithDefaultsAndPreservedFields`, `elevenProfilesSurviveSchemaOneMigration`, `migrationDoesNotOverwriteExistingSchemaTwoFields`, `syntheticMigrationFrom1To2RunsAndBumpsSchema`, `malformedProfilesListIsRejectedBeforeMigration` |
 | **STAB-03** | Persistance des échéances `GO_HOME` (T4-08) | T4-08 ; dérogation A21 | Redémarrage pendant le compte à rebours : soit l’échéance reprend, soit la limite v1 est explicitement acceptée et documentée | **Ouvert — limite v1 acceptée** |
 
 - **STAB-01** ne remplace pas les tests de cycle de vie déjà validés ; il mesure la stabilité dans la durée. Il doit être exécuté avant une bêta publique, pas avant le développement de la Phase 3.
@@ -117,9 +117,11 @@
 **Tests** : unitaires, simulation headless de 3 jours avec événements `FED`/`SLEPT`/`INTERACTED`, observation en jeu sur plusieurs cycles jour/nuit et injection debug.
 **Limite** : pas encore de décisions d'action (Phase 4).
 
+**État au 2 décembre 2026** — **[FAIT] P3-10 est CLOS.** Livrables de simulation, restauration complète et fiche de debug livrés ; `LongRunSimulationTest` (3 jours headless) et **180 tests verts**. Les **16 cas** du protocole sont traités (14 OK, 1 OK sur rapport utilisateur, 1 OK avec réserves) et les **neuf constats R3** sont tranchés : R3-04, R3-05 et R3-08 corrigés avec tests (A17), R3-07 et R3-09 acceptés, **R3-02 accepté tel quel** (A19 : une réécriture du `.dat` toutes les 45 s avec joueur connecté, 3,5 Ko, aucune corruption). **Verdict `P3-DEC-01`** : **option A validée — GO** (GeckoLib Unofficial 1.0.4), spike du 3 décembre 2026 : serveur sans conflit, rendu et animation confirmés, **242 FPS à 16 entités**. L'intégration au projet (dépendance Gradle, distribution, export Blockbench) reste à autoriser. **Avant bêta** : STAB-01 (soak 100 cycles). **P3-11 clos le 2 décembre 2026** (A20) : documentation de fin de phase cohérente — fiche de clôture, `RISKS.md` §G.1, `PHASE3_PREPARATION.md` §9, `CURRENT_STATE.md`, `RAPPORT.md`.
+
 ### Point de décision avant la Phase 4 — GeckoLib / Blockbench
 
-**Statut : [PROPOSITION] obligatoire avant P4-01.** La Phase 3 ne doit introduire ni GeckoLib, ni Blockbench, ni dépendance Gradle. La décision se prend après la préparation Phase 3 et **avant** la première tâche de la Phase 4, avec un spike jetable et un verdict écrit.
+**Statut : [DÉCISION] option A validée par le spike — GO (3 décembre 2026).** GeckoLib Unofficial 1.0.4 est le pipeline retenu : serveur dédié sans conflit, modèle Blockbench rendu dans GTNH 2.9.2, animation `idle` jouée, **242 FPS à 16 entités**, licence MIT (`P3_DEC_01_DECISION.md` §6.4, A26). **L'intégration au projet** — dépendance Gradle, distribution client + serveur, procédure d'export Blockbench — reste à faire et exige une autorisation distincte.
 
 - **Entrées** : `PHASE3_PREPARATION.md` §10 ; `COMPATIBILITY.md` (GeckoLib officiel rejeté) ; `ARCHITECTURE.md` §7 (pipeline maison `ModelBase`) ; `ROADMAP.md` (aucune dépendance runtime sans accord).
 - **Sortie** : adopter, rejeter, ou conserver le pipeline maison ; version épinglée si adoption ; procédure d'installation client/serveur ; fallback.

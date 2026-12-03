@@ -38,4 +38,18 @@ dependencies {
 
     // Tests unitaires uniquement : JUnit n'est pas embarqué dans le jar du mod.
     testImplementation "junit:junit:4.13.2"
+
+    // GeckoLib Unofficial 1.7.10 (MIT) — moteur d'animation des compagnons.
+    // curse.maven : dépôt CurseMaven déjà fourni par GTNHGradle (includeWellKnownRepositories = true).
+    //               989311 = id du projet CurseForge, 7074949 = id du fichier 1.0.4.
+    // rfg.deobf   : le jar publié est obfusqué (SRG), RFG le remappe en noms MCP pour la compilation.
+    // devOnlyNonPublishable : disponible à la compilation et au runClient/runServer, jamais publié
+    //                         comme dépendance Maven de Miyabi, et jamais embarqué dans le jar produit.
+    devOnlyNonPublishable(rfg.deobf("curse.maven:geckolib-unofficial-1-7-10-989311:7074949"))
+
+    // Même artefact, rendu visible par la source set de test. Ce n'est pas une dépendance
+    // supplémentaire : EntityCompanion (classe commune) implémente IAnimatable, donc toute classe
+    // de test qui l'instancie a besoin du type à la compilation, et de la classe d'usine
+    // d'animations à l'exécution (champ AnimationFactory du constructeur).
+    testImplementation(rfg.deobf("curse.maven:geckolib-unofficial-1-7-10-989311:7074949"))
 }

@@ -32,6 +32,8 @@ import org.junit.Test;
 import com.miyabi.companions.data.CompanionProfile;
 import com.miyabi.companions.data.CompanionProfileNbt;
 import com.miyabi.companions.data.DespawnReason;
+import com.miyabi.companions.data.NeedType;
+import com.miyabi.companions.data.Personality;
 
 public class CompanionWorldDataTest {
 
@@ -319,12 +321,70 @@ public class CompanionWorldDataTest {
         assertEquals("custom_name", new CompanionWorldData("custom_name").mapName);
     }
 
+    @Test
+    public void markChangedSignalsOnlyActualSimulationChanges() {
+        CompanionWorldData data = new CompanionWorldData();
+        CompanionProfile profile = profile(1L, 2L, null);
+        assertTrue(data.add(profile));
+        assertFalse(profile.isDirty());
+        data.setDirty(false);
+
+        profile.setNeed(NeedType.SATIETY, 900);
+        assertTrue(data.markChanged(profile));
+        assertTrue(data.isDirty());
+        assertFalse(profile.isDirty());
+
+        data.setDirty(false);
+        assertFalse(data.markChanged(profile));
+        assertFalse(data.isDirty());
+
+        CompanionProfile unknown = profile(7L, 8L, null);
+        unknown.setNeed(NeedType.SATIETY, 900);
+        assertFalse(data.markChanged(unknown));
+        assertFalse(data.isDirty());
+    }
+
+    @Test
+    public void schemaOneDataIsMigratedOnRead() {
+        CompanionProfile original = profile(5L, 6L, new UUID(7L, 8L));
+        original.setName("Ancien");
+        original.setLastKnown(-1, -30, 70, 5, 45.5F);
+        NBTTagCompound nbt = CompanionProfileNbt.writeData(Collections.singletonList(original));
+        makeSchemaOne(nbt);
+
+        CompanionWorldData data = new CompanionWorldData();
+        data.readFromNBT(nbt);
+
+        CompanionProfile migrated = data.get(original.getUuid());
+        assertNotNull(migrated);
+        assertEquals("Ancien", migrated.getName());
+        assertEquals(original.getOwnerUuid(), migrated.getOwnerUuid());
+        assertEquals(-1, migrated.getLastKnownDimension());
+        assertEquals(Personality.defaultFor(original.getUuid()), migrated.getPersonality());
+        assertEquals(CompanionProfile.defaultNeeds()[NeedType.SATIETY.ordinal()], migrated.getNeed(NeedType.SATIETY));
+        assertEquals(0L, migrated.getLastNeedsTick());
+        assertFalse(migrated.isDirty());
+    }
+
     private static CompanionProfile profile(long uuidMost, long uuidLeast, UUID owner) {
         CompanionProfile profile = new CompanionProfile(new UUID(uuidMost, uuidLeast));
         profile.setOwnerUuid(owner != null ? owner : new UUID(900L + uuidMost, 800L + uuidLeast));
         profile.setHome(0, 0, 64, 0);
         profile.setLastKnown(0, 0, 64, 0, 0.0F);
         return profile;
+    }
+
+    private static void makeSchemaOne(NBTTagCompound nbt) {
+        nbt.setByte(CompanionProfileNbt.KEY_SCHEMA_VERSION, (byte) 1);
+        NBTTagList profiles = nbt.getTagList(CompanionProfileNbt.KEY_PROFILES, 10);
+        for (int i = 0; i < profiles.tagCount(); i++) {
+            NBTTagCompound tag = profiles.getCompoundTagAt(i);
+            tag.removeTag("needs");
+            tag.removeTag("personality");
+            tag.removeTag("mood");
+            tag.removeTag("lastNeedsTick");
+            tag.removeTag("lastMoodTick");
+        }
     }
 
     private static void writeDataFile(File file, NBTTagCompound data) throws IOException {

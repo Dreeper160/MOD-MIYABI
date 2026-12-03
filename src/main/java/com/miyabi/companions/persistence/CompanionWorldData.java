@@ -197,6 +197,7 @@ public class CompanionWorldData extends WorldSavedData {
     public boolean add(CompanionProfile profile) {
         boolean added = this.profiles.add(profile);
         if (added) {
+            profile.markClean();
             markDirty();
         }
         return added;
@@ -221,9 +222,30 @@ public class CompanionWorldData extends WorldSavedData {
     public boolean reindex(CompanionProfile profile) {
         boolean reindexed = this.profiles.reindex(profile);
         if (reindexed) {
+            profile.markClean();
             markDirty();
         }
         return reindexed;
+    }
+
+    /**
+     * Signale qu'un profil déjà indexé a été modifié par la simulation.
+     *
+     * <p>
+     * Les besoins et l'humeur ne modifient aucun index : seul le fichier du monde doit être marqué
+     * comme modifié. La méthode n'accepte qu'un profil réellement présent et sale, puis acquitte son
+     * signal.
+     * </p>
+     *
+     * @return {@code true} si le profil appartient aux données et avait effectivement changé
+     */
+    public boolean markChanged(CompanionProfile profile) {
+        if (profile == null || this.profiles.get(profile.getUuid()) != profile || !profile.isDirty()) {
+            return false;
+        }
+        profile.markClean();
+        markDirty();
+        return true;
     }
 
     public CompanionProfile get(UUID uuid) {

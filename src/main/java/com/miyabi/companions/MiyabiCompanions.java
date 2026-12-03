@@ -14,6 +14,10 @@ import cpw.mods.fml.common.event.FMLServerStartingEvent;
     modid = MiyabiCompanions.MODID,
     version = Tags.VERSION,
     name = "MiyabiCompanions",
+    // GeckoLib est obligatoire des deux côtés (client et serveur) : sans lui, EntityCompanion ne peut pas
+    // être chargée (NoClassDefFoundError sur IAnimatable). Déclarer la dépendance fait afficher par FML
+    // un refus explicite « Missing mods: geckolib3 » au lieu d'un plantage au chargement de l'entité.
+    dependencies = "required-after:geckolib3",
     acceptedMinecraftVersions = "[1.7.10]")
 public class MiyabiCompanions {
 

@@ -44,14 +44,21 @@ public final class CompanionProfileNbt {
     static final String KEY_LAST_YAW = "lastKnownYaw";
     static final String KEY_DESPAWN_REASON = "despawnReason";
     static final String KEY_FLAGS = "flags";
+    static final String KEY_NEEDS = "needs";
+    static final String KEY_PERSONALITY = "personality";
+    static final String KEY_MOOD = "mood";
+    static final String KEY_LAST_NEEDS_TICK = "lastNeedsTick";
+    static final String KEY_LAST_MOOD_TICK = "lastMoodTick";
 
-    private static final int TAG_BYTE = 1;
-    private static final int TAG_INT = 3;
-    private static final int TAG_LONG = 4;
-    private static final int TAG_FLOAT = 5;
-    private static final int TAG_STRING = 8;
-    private static final int TAG_LIST = 9;
-    private static final int TAG_COMPOUND = 10;
+    static final int TAG_BYTE = 1;
+    static final int TAG_INT = 3;
+    static final int TAG_LONG = 4;
+    static final int TAG_FLOAT = 5;
+    static final int TAG_BYTE_ARRAY = 7;
+    static final int TAG_STRING = 8;
+    static final int TAG_LIST = 9;
+    static final int TAG_COMPOUND = 10;
+    static final int TAG_INT_ARRAY = 11;
 
     private static final Set<String> ROOT_KEYS = Collections
         .unmodifiableSet(new HashSet<>(Arrays.asList(KEY_SCHEMA_VERSION, KEY_PROFILES)));
@@ -74,7 +81,12 @@ public final class CompanionProfileNbt {
                 KEY_LAST_Z,
                 KEY_LAST_YAW,
                 KEY_DESPAWN_REASON,
-                KEY_FLAGS)));
+                KEY_FLAGS,
+                KEY_NEEDS,
+                KEY_PERSONALITY,
+                KEY_MOOD,
+                KEY_LAST_NEEDS_TICK,
+                KEY_LAST_MOOD_TICK)));
 
     private CompanionProfileNbt() {
         // Classe utilitaire : pas d'instance.
@@ -126,6 +138,28 @@ public final class CompanionProfileNbt {
             profile.getDespawnReason()
                 .getId());
         tag.setInteger(KEY_FLAGS, profile.getFlags());
+
+        int[] needs = new int[NeedType.values().length];
+        for (NeedType type : NeedType.values()) {
+            needs[type.ordinal()] = profile.getNeed(type);
+        }
+        tag.setIntArray(KEY_NEEDS, needs);
+
+        tag.setByteArray(
+            KEY_PERSONALITY,
+            profile.getPersonality()
+                .toBytes());
+
+        int[] mood = new int[EmotionType.MOOD_LENGTH];
+        mood[EmotionType.VALENCE_INDEX] = profile.getValence();
+        mood[EmotionType.AROUSAL_INDEX] = profile.getArousal();
+        for (EmotionType emotion : EmotionType.values()) {
+            mood[emotion.getMoodIndex()] = profile.getEmotion(emotion);
+        }
+        tag.setByteArray(KEY_MOOD, toBytes(mood));
+
+        tag.setLong(KEY_LAST_NEEDS_TICK, profile.getLastNeedsTick());
+        tag.setLong(KEY_LAST_MOOD_TICK, profile.getLastMoodTick());
         return tag;
     }
 
@@ -166,8 +200,10 @@ public final class CompanionProfileNbt {
      *
      * <p>
      * Toute donnée non comprise est refusée : schéma absent ou futur, profil incomplet, UUID
-     * dupliqué ou valeur d'énumération inconnue. Ce mode est utilisé pour les fichiers du monde
-     * afin qu'une donnée anormale ne soit jamais réécrite sous un schéma normalisé.
+     * dupliqué, longueur de tableau incorrecte, valeur hors bornes ou valeur d'énumération inconnue.
+     * Ce mode est utilisé pour les fichiers du monde afin qu'une donnée anormale ne soit jamais
+     * réécrite sous un schéma normalisé. Une racine en schéma 1 est migrée en mémoire avant la
+     * lecture stricte.
      * </p>
      *
      * @throws IllegalArgumentException si la racine n'est pas entièrement lisible
@@ -185,19 +221,12 @@ public final class CompanionProfileNbt {
         if (version > CompanionProfile.CURRENT_SCHEMA_VERSION) {
             throw new IllegalArgumentException("unsupported schema version: " + version);
         }
+        requireProfileList(root);
         if (version < CompanionProfile.CURRENT_SCHEMA_VERSION) {
-            ProfileMigrations.migrate(
-                root,
-                version,
-                CompanionProfile.CURRENT_SCHEMA_VERSION,
-                Collections.<ProfileMigrations.Step>emptyList());
+            ProfileMigrations.migrateToCurrent(root, version);
         }
 
-        if (!root.hasKey(KEY_PROFILES, TAG_LIST)) {
-            throw new IllegalArgumentException("missing or invalid profiles list");
-        }
-
-        NBTTagList list = root.getTagList(KEY_PROFILES, TAG_COMPOUND);
+        NBTTagList list = requireProfileList(root);
         List<CompanionProfile> profiles = new ArrayList<>();
         Set<UUID> seen = new HashSet<>();
         for (int i = 0; i < list.tagCount(); i++) {
@@ -212,6 +241,11 @@ public final class CompanionProfileNbt {
 
     /**
      * Lit un profil individuel.
+     *
+     * <p>
+     * Les champs absents ou invalides prennent les valeurs par défaut du schéma 2. Cette tolérance
+     * est réservée aux profils isolés ; le fichier du monde passe par {@link #readData(NBTTagCompound)}.
+     * </p>
      *
      * @return le profil, ou {@code null} si l'UUID est absent ou nul
      */
@@ -243,6 +277,21 @@ public final class CompanionProfileNbt {
         profile.setDespawnReason(
             DespawnReason.fromId(tag.hasKey(KEY_DESPAWN_REASON, TAG_BYTE) ? tag.getByte(KEY_DESPAWN_REASON) : 0));
         profile.setFlags(readInt(tag, KEY_FLAGS, 0));
+
+        int[] needs = readNeeds(tag);
+        for (NeedType type : NeedType.values()) {
+            profile.setNeed(type, needs[type.ordinal()]);
+        }
+        profile.setPersonality(readPersonality(tag, uuid));
+        int[] mood = readMood(tag);
+        profile.setValence(mood[EmotionType.VALENCE_INDEX]);
+        profile.setArousal(mood[EmotionType.AROUSAL_INDEX]);
+        for (EmotionType emotion : EmotionType.values()) {
+            profile.setEmotion(emotion, mood[emotion.getMoodIndex()]);
+        }
+        profile.setLastNeedsTick(readTimestamp(tag, KEY_LAST_NEEDS_TICK));
+        profile.setLastMoodTick(readTimestamp(tag, KEY_LAST_MOOD_TICK));
+        profile.markClean();
         return profile;
     }
 
@@ -257,6 +306,9 @@ public final class CompanionProfileNbt {
 
         require(tag, KEY_OWNER_MOST, TAG_LONG);
         require(tag, KEY_OWNER_LEAST, TAG_LONG);
+        if (readUuid(tag, KEY_OWNER_MOST, KEY_OWNER_LEAST) == null) {
+            throw new IllegalArgumentException("profile owner must not be null");
+        }
 
         require(tag, KEY_NAME, TAG_STRING);
         if (tag.getString(KEY_NAME)
@@ -275,6 +327,21 @@ public final class CompanionProfileNbt {
         require(tag, KEY_LAST_YAW, TAG_FLOAT);
         require(tag, KEY_DESPAWN_REASON, TAG_BYTE);
         require(tag, KEY_FLAGS, TAG_INT);
+        require(tag, KEY_NEEDS, TAG_INT_ARRAY);
+        require(tag, KEY_PERSONALITY, TAG_BYTE_ARRAY);
+        require(tag, KEY_MOOD, TAG_BYTE_ARRAY);
+        require(tag, KEY_LAST_NEEDS_TICK, TAG_LONG);
+        require(tag, KEY_LAST_MOOD_TICK, TAG_LONG);
+
+        validateNeeds(tag);
+        Personality.fromBytes(tag.getByteArray(KEY_PERSONALITY));
+        validateMood(tag);
+        if (tag.getLong(KEY_LAST_NEEDS_TICK) < 0L) {
+            throw new IllegalArgumentException("negative lastNeedsTick: " + tag.getLong(KEY_LAST_NEEDS_TICK));
+        }
+        if (tag.getLong(KEY_LAST_MOOD_TICK) < 0L) {
+            throw new IllegalArgumentException("negative lastMoodTick: " + tag.getLong(KEY_LAST_MOOD_TICK));
+        }
 
         if (DespawnReason.fromIdOrNull(tag.getByte(KEY_DESPAWN_REASON)) == null) {
             throw new IllegalArgumentException("unknown despawn reason: " + tag.getByte(KEY_DESPAWN_REASON));
@@ -285,6 +352,128 @@ public final class CompanionProfileNbt {
             throw new IllegalArgumentException("profile has an invalid or absent uuid");
         }
         return profile;
+    }
+
+    private static void validateNeeds(NBTTagCompound tag) {
+        int[] needs = tag.getIntArray(KEY_NEEDS);
+        if (needs.length != NeedType.values().length) {
+            throw new IllegalArgumentException("invalid needs length: " + needs.length);
+        }
+        for (NeedType type : NeedType.values()) {
+            int value = needs[type.ordinal()];
+            if (value < NeedType.MIN_VALUE || value > NeedType.MAX_VALUE) {
+                throw new IllegalArgumentException("need " + type + " out of range: " + value);
+            }
+        }
+    }
+
+    private static void validateMood(NBTTagCompound tag) {
+        byte[] mood = tag.getByteArray(KEY_MOOD);
+        if (mood.length != EmotionType.MOOD_LENGTH) {
+            throw new IllegalArgumentException("invalid mood length: " + mood.length);
+        }
+        int valence = mood[EmotionType.VALENCE_INDEX];
+        if (valence < EmotionType.MIN_VALENCE || valence > EmotionType.MAX_VALENCE) {
+            throw new IllegalArgumentException("valence out of range: " + valence);
+        }
+        int arousal = mood[EmotionType.AROUSAL_INDEX];
+        if (arousal < EmotionType.MIN_AROUSAL || arousal > EmotionType.MAX_AROUSAL) {
+            throw new IllegalArgumentException("arousal out of range: " + arousal);
+        }
+        for (EmotionType emotion : EmotionType.values()) {
+            int intensity = mood[emotion.getMoodIndex()];
+            if (intensity < EmotionType.MIN_INTENSITY || intensity > EmotionType.MAX_INTENSITY) {
+                throw new IllegalArgumentException("emotion " + emotion + " out of range: " + intensity);
+            }
+        }
+    }
+
+    private static int[] readNeeds(NBTTagCompound tag) {
+        int[] defaults = CompanionProfile.defaultNeeds();
+        if (!tag.hasKey(KEY_NEEDS, TAG_INT_ARRAY)) {
+            return defaults;
+        }
+        int[] stored = tag.getIntArray(KEY_NEEDS);
+        if (stored.length != defaults.length) {
+            return defaults;
+        }
+        int[] needs = new int[stored.length];
+        for (int i = 0; i < stored.length; i++) {
+            needs[i] = clamp(stored[i], NeedType.MIN_VALUE, NeedType.MAX_VALUE);
+        }
+        return needs;
+    }
+
+    private static Personality readPersonality(NBTTagCompound tag, UUID uuid) {
+        if (!tag.hasKey(KEY_PERSONALITY, TAG_BYTE_ARRAY)) {
+            return Personality.defaultFor(uuid);
+        }
+        byte[] stored = tag.getByteArray(KEY_PERSONALITY);
+        if (stored.length != PersonalityTrait.values().length) {
+            return Personality.defaultFor(uuid);
+        }
+        for (byte value : stored) {
+            if (value < PersonalityTrait.MIN_VALUE || value > PersonalityTrait.MAX_VALUE) {
+                return Personality.defaultFor(uuid);
+            }
+        }
+        return Personality.fromBytes(stored);
+    }
+
+    private static int[] readMood(NBTTagCompound tag) {
+        int[] defaults = CompanionProfile.defaultMood();
+        if (!tag.hasKey(KEY_MOOD, TAG_BYTE_ARRAY)) {
+            return defaults;
+        }
+        byte[] stored = tag.getByteArray(KEY_MOOD);
+        if (stored.length != EmotionType.MOOD_LENGTH) {
+            return defaults;
+        }
+        int[] mood = new int[stored.length];
+        mood[EmotionType.VALENCE_INDEX] = clamp(
+            stored[EmotionType.VALENCE_INDEX],
+            EmotionType.MIN_VALENCE,
+            EmotionType.MAX_VALENCE);
+        mood[EmotionType.AROUSAL_INDEX] = clamp(
+            stored[EmotionType.AROUSAL_INDEX],
+            EmotionType.MIN_AROUSAL,
+            EmotionType.MAX_AROUSAL);
+        for (EmotionType emotion : EmotionType.values()) {
+            mood[emotion.getMoodIndex()] = clamp(
+                stored[emotion.getMoodIndex()],
+                EmotionType.MIN_INTENSITY,
+                EmotionType.MAX_INTENSITY);
+        }
+        return mood;
+    }
+
+    private static long readTimestamp(NBTTagCompound tag, String key) {
+        if (!tag.hasKey(key, TAG_LONG)) {
+            return 0L;
+        }
+        long value = tag.getLong(key);
+        return value < 0L ? 0L : value;
+    }
+
+    /**
+     * Valide la liste des profils avant toute migration.
+     *
+     * <p>
+     * Une liste vide est valide et conserve le type 0 de {@code NBTTagList} ; une liste non vide
+     * doit contenir des compounds. Sans ce contrôle, {@code getTagList(..., TAG_COMPOUND)}
+     * renverrait une liste vide pour un type incorrect, ce qui ferait perdre les profils à la
+     * sauvegarde suivante.
+     * </p>
+     */
+    private static NBTTagList requireProfileList(NBTTagCompound root) {
+        if (!root.hasKey(KEY_PROFILES, TAG_LIST)) {
+            throw new IllegalArgumentException("missing or invalid profiles list");
+        }
+        NBTTagList list = (NBTTagList) root.getTag(KEY_PROFILES);
+        if (list.tagCount() > 0 && list.func_150303_d() != TAG_COMPOUND) {
+            throw new IllegalArgumentException("profiles list must contain compounds");
+        }
+        return list;
     }
 
     private static void require(NBTTagCompound tag, String key, int type) {
@@ -308,6 +497,11 @@ public final class CompanionProfileNbt {
         return toUuid(tag.getLong(mostKey), tag.getLong(leastKey));
     }
 
+    /** Lit l'UUID d'un profil, ou {@code null} s'il est absent ou nul. */
+    static UUID readUuidOrNull(NBTTagCompound tag) {
+        return readUuid(tag, KEY_UUID_MOST, KEY_UUID_LEAST);
+    }
+
     private static UUID toUuid(long most, long least) {
         if (most == 0L && least == 0L) {
             return null;
@@ -317,5 +511,24 @@ public final class CompanionProfileNbt {
 
     private static int readInt(NBTTagCompound tag, String key, int fallback) {
         return tag.hasKey(key, TAG_INT) ? tag.getInteger(key) : fallback;
+    }
+
+    private static int clamp(int value, int min, int max) {
+        if (value < min) {
+            return min;
+        }
+        return value > max ? max : value;
+    }
+
+    /** Convertit un tableau d'entiers bornés en octets, pour les champs {@code byte[]}. */
+    static byte[] toBytes(int[] values) {
+        if (values == null) {
+            throw new IllegalArgumentException("values must not be null");
+        }
+        byte[] result = new byte[values.length];
+        for (int i = 0; i < values.length; i++) {
+            result[i] = (byte) values[i];
+        }
+        return result;
     }
 }

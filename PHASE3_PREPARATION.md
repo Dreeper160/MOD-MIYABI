@@ -710,8 +710,8 @@ Les tickets sont des **unités de travail futures**. Aucun n'est implémenté à
 | **P3-07** | Pilote de simulation minimal | P3-04, P3-05, P3-06 | Handler serveur 20 ticks, abonnement au bus, round-robin, flush des profils modifiés | Aucun chunk chargé, valeurs à jour | À faire |
 | **P3-08** | Fiche de debug et injection OP | P3-07 | `ProfileDump` enrichi, `debug needs`, `debug needs restore`, `debug event`, `debug simulate` | Fiche lisible, commandes bornées | À faire |
 | **P3-09** | Notification chat (option D-P3-3) | P3-07 | Message propriétaire, anti-rafale | 1 notification / besoin / 5 min | À faire si confirmé |
-| **P3-10** | Tests et validation | P3-01 à P3-08 (+ P3-09 si confirmé) | Tests JUnit, headless, copie `.dat`, serveur | §7.1–§7.4 | À faire |
-| **P3-11** | Documentation et clôture | P3-10 | `RAPPORT.md`, `CURRENT_STATE.md`, `ROADMAP.md` | Phase 3 close ou limites explicites | À faire |
+| **P3-10** | Tests et validation | P3-01 à P3-08 (+ P3-09 si confirmé) | Tests JUnit, headless, copie `.dat`, serveur | §7.1–§7.4 | **Clos le 2 déc. 2026** (A19) — fiche `P3_10_CLOTURE.md` |
+| **P3-11** | Documentation et clôture | P3-10 | `RAPPORT.md`, `CURRENT_STATE.md`, `ROADMAP.md` | Phase 3 close ou limites explicites | **Clos le 2 déc. 2026** (A20) — `RISKS.md` §G.1, fiche de clôture, `ROADMAP.md`, `CURRENT_STATE.md` |
 | **P3-OPT-01** | HUD client (option D-P3-1) | P3-07 + `StateOwner` | Overlay client | **Reporté Phase 4 par défaut** | Optionnel |
 | **P3-DEC-01** | Décision GeckoLib/Blockbench | P3-00 | Spike et décision écrite | Go/no-go avant P4-01 | **Obligatoire avant Phase 4** |
 

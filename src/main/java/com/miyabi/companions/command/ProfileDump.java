@@ -6,7 +6,11 @@ import java.util.Locale;
 import java.util.UUID;
 
 import com.miyabi.companions.data.CompanionProfile;
+import com.miyabi.companions.data.EmotionType;
+import com.miyabi.companions.data.NeedType;
+import com.miyabi.companions.data.PersonalityTrait;
 import com.miyabi.companions.lifecycle.CompanionClaim;
+import com.miyabi.companions.sim.EmotionSystem;
 
 /**
  * Mise en forme lisible d'un profil pour {@code /miyabi debug profile}.
@@ -18,6 +22,8 @@ import com.miyabi.companions.lifecycle.CompanionClaim;
  * </p>
  */
 public final class ProfileDump {
+
+    private static final EmotionSystem EMOTIONS = new EmotionSystem();
 
     private ProfileDump() {
         // Classe utilitaire.
@@ -68,6 +74,13 @@ public final class ProfileDump {
                 + ", "
                 + (profile.getLastKnownZ() >> 4)
                 + ")");
+        lines.add("  besoins      : " + formatNeeds(profile));
+        lines.add("  humeur       : " + formatMood(profile));
+        lines.add("  personnalité : " + formatPersonality(profile));
+        lines.add(
+            "  simulation   : lastNeedsTick " + profile.getLastNeedsTick()
+                + " | lastMoodTick "
+                + profile.getLastMoodTick());
         lines.add(formatClaim(claim, profile.getUuid()));
         return lines;
     }
@@ -121,6 +134,122 @@ public final class ProfileDump {
             + ", "
             + blockZ
             + ")";
+    }
+
+    private static String formatNeeds(CompanionProfile profile) {
+        StringBuilder builder = new StringBuilder();
+        for (NeedType type : NeedType.values()) {
+            if (builder.length() > 0) {
+                builder.append(" | ");
+            }
+            builder.append(needLabel(type))
+                .append(' ')
+                .append(profile.getNeed(type));
+        }
+        return builder.toString();
+    }
+
+    private static String formatMood(CompanionProfile profile) {
+        StringBuilder builder = new StringBuilder();
+        for (EmotionType emotion : EmotionType.values()) {
+            if (builder.length() > 0) {
+                builder.append(" | ");
+            }
+            builder.append(emotionLabel(emotion))
+                .append(' ')
+                .append(profile.getEmotion(emotion));
+        }
+        EmotionType dominant = EMOTIONS.dominant(profile);
+        builder.append(" | dominant ")
+            .append(dominantLabel(dominant))
+            .append(" (")
+            .append(profile.getEmotion(dominant))
+            .append(')');
+        return builder.toString();
+    }
+
+    private static String formatPersonality(CompanionProfile profile) {
+        StringBuilder builder = new StringBuilder();
+        for (PersonalityTrait trait : PersonalityTrait.values()) {
+            if (builder.length() > 0) {
+                builder.append(" | ");
+            }
+            builder.append(traitLabel(trait))
+                .append(' ')
+                .append(
+                    profile.getPersonality()
+                        .get(trait));
+        }
+        return builder.toString();
+    }
+
+    private static String needLabel(NeedType type) {
+        switch (type) {
+            case SATIETY:
+                return "satiété";
+            case ENERGY:
+                return "énergie";
+            case COMFORT:
+                return "confort";
+            case ATTENTION:
+                return "attention";
+            case SAFETY:
+                return "sécurité";
+            default:
+                return type.name();
+        }
+    }
+
+    private static String emotionLabel(EmotionType emotion) {
+        switch (emotion) {
+            case JOY:
+                return "joie";
+            case SADNESS:
+                return "tristesse";
+            case CURIOSITY:
+                return "curiosité";
+            case FEAR:
+                return "peur";
+            case FRUSTRATION:
+                return "frustration";
+            case EXCITEMENT:
+                return "excitation";
+            case CALM:
+                return "calme";
+            case PRIDE:
+                return "fierté";
+            default:
+                return emotion.name();
+        }
+    }
+
+    private static String dominantLabel(EmotionType emotion) {
+        return emotionLabel(emotion).toUpperCase(Locale.ROOT);
+    }
+
+    private static String traitLabel(PersonalityTrait trait) {
+        switch (trait) {
+            case CURIOSITY:
+                return "curiosité";
+            case DISCIPLINE:
+                return "discipline";
+            case COURAGE:
+                return "courage";
+            case INTELLIGENCE:
+                return "intelligence";
+            case SOCIABILITY:
+                return "sociabilité";
+            case AFFECTION:
+                return "affection";
+            case PATIENCE:
+                return "patience";
+            case MOTIVATION:
+                return "motivation";
+            case INDEPENDENCE:
+                return "indépendance";
+            default:
+                return trait.name();
+        }
     }
 
     private static String formatClaim(CompanionClaim claim, UUID profileUuid) {

@@ -1,6 +1,7 @@
 package com.miyabi.companions.command;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -15,13 +16,17 @@ import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.world.World;
 
 import com.miyabi.companions.Config;
+import com.miyabi.companions.data.CompanionEventType;
 import com.miyabi.companions.data.CompanionProfile;
 import com.miyabi.companions.data.DespawnReason;
+import com.miyabi.companions.data.NeedType;
 import com.miyabi.companions.entity.EntityCompanion;
 import com.miyabi.companions.lifecycle.CompanionClaim;
 import com.miyabi.companions.lifecycle.CompanionLifecycle;
 import com.miyabi.companions.lifecycle.CompanionLifecycleHandler;
+import com.miyabi.companions.lifecycle.SimulationHandler;
 import com.miyabi.companions.persistence.CompanionWorldData;
+import com.miyabi.companions.sim.CompanionEvent;
 import com.miyabi.companions.util.CompanionSpawn;
 
 /**
@@ -79,6 +84,18 @@ public class CommandMiyabi extends CommandBase {
     /** Retrait administratif ciblé d'un profil. */
     private static final String SUB_DESPAWN_PROFILE = "despawn";
 
+    /** Injection d'une valeur de besoin. */
+    private static final String SUB_NEEDS = "needs";
+
+    /** Publication d'un événement synthétique. */
+    private static final String SUB_EVENT = "event";
+
+    /** Simulation accélérée d'un profil. */
+    private static final String SUB_SIMULATE = "simulate";
+
+    /** Variante de {@code needs} qui applique une restauration. */
+    private static final String NEEDS_RESTORE = "restore";
+
     /** Rayon appliqué quand l'argument est omis. */
     private static final int DEFAULT_RADIUS = 16;
 
@@ -105,7 +122,7 @@ public class CommandMiyabi extends CommandBase {
     @Override
     public String getCommandUsage(ICommandSender sender) {
         return "/miyabi <spawn [joueur] | despawn [rayon] | debug "
-            + "<profile|profiles|owner|nearby|stats|scan|lifecycle|despawn> ...>";
+            + "<profile|profiles|owner|nearby|stats|scan|lifecycle|despawn|needs|event|simulate> ...>";
     }
 
     @Override
@@ -177,9 +194,130 @@ public class CommandMiyabi extends CommandBase {
             debugLifecycle(sender, args);
         } else if (SUB_DESPAWN_PROFILE.equalsIgnoreCase(args[1])) {
             debugDespawn(sender, args);
+        } else if (SUB_NEEDS.equalsIgnoreCase(args[1])) {
+            debugNeeds(sender, args);
+        } else if (SUB_EVENT.equalsIgnoreCase(args[1])) {
+            debugEvent(sender, args);
+        } else if (SUB_SIMULATE.equalsIgnoreCase(args[1])) {
+            debugSimulate(sender, args);
         } else {
             throw new WrongUsageException(getCommandUsage(sender));
         }
+    }
+
+    /**
+     * {@code /miyabi debug needs <uuid> <besoin> <valeur>} ou
+     * {@code /miyabi debug needs restore <uuid> <besoin> <montant>}.
+     *
+     * <p>
+     * Outil de validation : la valeur écrite reste bornée par le profil, et une restauration passe
+     * par le même code que les événements. Aucune action de jeu n'est créée.
+     * </p>
+     */
+    private void debugNeeds(ICommandSender sender, String[] args) {
+        boolean restore = args.length >= 3 && NEEDS_RESTORE.equalsIgnoreCase(args[2]);
+        if (restore) {
+            if (args.length < 6) {
+                throw new WrongUsageException(getCommandUsage(sender));
+            }
+        } else if (args.length < 5) {
+            throw new WrongUsageException(getCommandUsage(sender));
+        }
+
+        UUID profileUuid = parseUuid(sender, args[restore ? 3 : 2]);
+        NeedType need = parseNeed(sender, args[restore ? 4 : 3]);
+        int amount = restore ? parseIntBounded(sender, args[5], -NeedType.MAX_VALUE, NeedType.MAX_VALUE)
+            : parseIntBounded(sender, args[4], NeedType.MIN_VALUE, NeedType.MAX_VALUE);
+
+        CompanionWorldData data = resolveData(sender);
+        if (data == null) {
+            return;
+        }
+        warnIfUnreadable(sender, data);
+        CompanionProfile profile = data.get(profileUuid);
+        if (profile == null) {
+            send(sender, "Miyabi Companions : profil inconnu " + profileUuid);
+            return;
+        }
+
+        boolean changed;
+        if (restore) {
+            if (!SimulationHandler.INSTANCE.isActive()) {
+                send(sender, "Miyabi Companions : simulation inactive ; restauration refusée.");
+                return;
+            }
+            changed = SimulationHandler.INSTANCE.restore(profile, need, amount);
+        } else {
+            int before = profile.getNeed(need);
+            profile.setNeed(need, amount);
+            changed = before != profile.getNeed(need);
+            if (changed) {
+                data.markChanged(profile);
+            }
+        }
+        send(
+            sender,
+            "Miyabi Companions : " + need.name()
+                .toLowerCase(Locale.ROOT) + " = " + profile.getNeed(need) + (changed ? "" : " (inchangé)"));
+    }
+
+    /** {@code /miyabi debug event <uuid> <type> [intensité]} : injection synthétique. */
+    private void debugEvent(ICommandSender sender, String[] args) {
+        if (args.length < 4) {
+            throw new WrongUsageException(getCommandUsage(sender));
+        }
+        UUID profileUuid = parseUuid(sender, args[2]);
+        CompanionEventType type = parseEventType(sender, args[3]);
+        int intensity = args.length >= 5
+            ? parseIntBounded(sender, args[4], CompanionEvent.MIN_INTENSITY, CompanionEvent.MAX_INTENSITY)
+            : CompanionEvent.MAX_INTENSITY;
+
+        CompanionWorldData data = resolveData(sender);
+        if (data == null) {
+            return;
+        }
+        warnIfUnreadable(sender, data);
+        if (data.get(profileUuid) == null) {
+            send(sender, "Miyabi Companions : profil inconnu " + profileUuid);
+            return;
+        }
+        if (!SimulationHandler.INSTANCE.publish(new CompanionEvent(profileUuid, type, intensity))) {
+            send(sender, "Miyabi Companions : simulation inactive ; événement non publié.");
+            return;
+        }
+        send(
+            sender,
+            "Miyabi Companions : " + CommandMessages.eventPublished(
+                String.valueOf(type),
+                intensity,
+                SimulationHandler.PASS_INTERVAL_TICKS,
+                SimulationHandler.INSTANCE.isEntityLoaded(profileUuid)));
+    }
+
+    /** {@code /miyabi debug simulate <uuid> <ticks>} : avance un profil sans attendre. */
+    private void debugSimulate(ICommandSender sender, String[] args) {
+        if (args.length < 4) {
+            throw new WrongUsageException(getCommandUsage(sender));
+        }
+        UUID profileUuid = parseUuid(sender, args[2]);
+        int ticks = parseIntBounded(sender, args[3], 1, 24000);
+
+        CompanionWorldData data = resolveData(sender);
+        if (data == null) {
+            return;
+        }
+        warnIfUnreadable(sender, data);
+        CompanionProfile profile = data.get(profileUuid);
+        if (profile == null) {
+            send(sender, "Miyabi Companions : profil inconnu " + profileUuid);
+            return;
+        }
+        if (!SimulationHandler.INSTANCE.isActive()) {
+            send(sender, "Miyabi Companions : simulation inactive ; simulation refusée.");
+            return;
+        }
+        boolean changed = SimulationHandler.INSTANCE.simulate(profile, ticks);
+        send(sender, "Miyabi Companions : " + CommandMessages.simulated(ticks, changed));
     }
 
     /** {@code /miyabi debug profile <uuid>} */
@@ -615,7 +753,10 @@ public class CommandMiyabi extends CommandBase {
                     SUB_STATS,
                     SUB_SCAN,
                     SUB_LIFECYCLE,
-                    SUB_DESPAWN_PROFILE);
+                    SUB_DESPAWN_PROFILE,
+                    SUB_NEEDS,
+                    SUB_EVENT,
+                    SUB_SIMULATE);
             }
         }
         if (args.length == 3 && SUB_DEBUG.equalsIgnoreCase(args[0])) {
@@ -628,8 +769,61 @@ public class CommandMiyabi extends CommandBase {
             if (SUB_NEARBY.equalsIgnoreCase(args[1]) || SUB_SCAN.equalsIgnoreCase(args[1])) {
                 return getListOfStringsMatchingLastWord(args, "8", "16", "32", "64");
             }
+            if (SUB_NEEDS.equalsIgnoreCase(args[1])) {
+                return getListOfStringsMatchingLastWord(args, NEEDS_RESTORE);
+            }
+        }
+        if (args.length == 4 && SUB_DEBUG.equalsIgnoreCase(args[0])) {
+            if (SUB_EVENT.equalsIgnoreCase(args[1])) {
+                return eventTypes(args);
+            }
+            if (SUB_NEEDS.equalsIgnoreCase(args[1]) && !NEEDS_RESTORE.equalsIgnoreCase(args[2])) {
+                return needTypes(args);
+            }
+            if (SUB_SIMULATE.equalsIgnoreCase(args[1])) {
+                return getListOfStringsMatchingLastWord(args, "1000", "6000", "24000");
+            }
+        }
+        if (args.length == 5 && SUB_DEBUG.equalsIgnoreCase(args[0])
+            && SUB_NEEDS.equalsIgnoreCase(args[1])
+            && NEEDS_RESTORE.equalsIgnoreCase(args[2])) {
+            return needTypes(args);
         }
         return null;
+    }
+
+    private static List<String> needTypes(String[] args) {
+        String[] names = new String[NeedType.values().length];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = NeedType.values()[i].name()
+                .toLowerCase(Locale.ROOT);
+        }
+        return getListOfStringsMatchingLastWord(args, names);
+    }
+
+    private static List<String> eventTypes(String[] args) {
+        String[] names = new String[CompanionEventType.values().length];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = CompanionEventType.values()[i].name()
+                .toLowerCase(Locale.ROOT);
+        }
+        return getListOfStringsMatchingLastWord(args, names);
+    }
+
+    private static NeedType parseNeed(ICommandSender sender, String raw) {
+        try {
+            return NeedType.valueOf(raw.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new WrongUsageException("Besoin inconnu : " + raw);
+        }
+    }
+
+    private static CompanionEventType parseEventType(ICommandSender sender, String raw) {
+        try {
+            return CompanionEventType.valueOf(raw.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new WrongUsageException("Événement inconnu : " + raw);
+        }
     }
 
     private List<String> usernames(String[] args) {
