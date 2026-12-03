@@ -120,15 +120,19 @@ courte, sinon la liste ne débordera pas et le cas conclura à tort à un échec
 
 ### P4A-05-04 — Envoi et réponse corrélée (P0)
 
-Sélectionner un compagnon, cliquer « Suivre ». **Attendu** : le pied de page affiche d'abord
-« Ordre envoyé : Suivre (en attente du serveur) », puis, à l'arrivée de l'acquittement (moins d'une
-seconde), « Réponse du serveur : Suivre — accepté ». Consigner les deux textes et la latence perçue.
+Sélectionner un compagnon, cliquer « Suivre ». **Attendu** : moins d'une seconde après le clic, le
+pied de page affiche « Réponse du serveur : Suivre — accepté » (ou le motif d'un refus éventuel).
+
+> La ligne « Ordre envoyé : Suivre (en attente du serveur) » ne dure qu'un tick (~50 ms) sur un
+> serveur local : **ne pas la voir n'est pas un échec**, c'est le comportement attendu. Elle n'est
+> observable qu'avec de la latence (serveur distant) ou en capturant l'écran au moment du clic.
+> Consigner « vue » ou « non vue », jamais un échec.
 
 ### P4A-05-05 — La réponse affichée correspond au dernier ordre cliqué (P0)
 
 Cliquer « Suivre » sur un compagnon, attendre la réponse, puis cliquer « Se reposer » sur le même
-compagnon. **Attendu** : la ligne nomme « Se reposer », jamais « Suivre », et repasse par
-« Ordre envoyé : Se reposer (en attente du serveur) » avant la réponse.
+compagnon. **Attendu** : après le second clic, la ligne nomme « Se reposer » et jamais « Suivre ».
+La ligne d'attente intermédiaire n'est **pas** exigée (voir P4A-05-04).
 
 > **Ce que ce cas ne teste pas** : la garde de corrélation elle-même (même profil + même type +
 > postérieur à l'envoi, dans `GuiCompanionOrders.syncAck`). Le serveur acquitte **chaque** ordre reçu
@@ -157,9 +161,10 @@ La GUI ne liste que les compagnons du joueur : `NOT_OWNER` y est **inatteignable
 Les refus atteignables depuis la GUI sont `OUT_OF_RANGE`, `COOLDOWN`, `BUSY`, `DENIED`,
 `LIMIT_REACHED` et, plus rarement, `NOT_FOUND`.
 
-1. **`OUT_OF_RANGE`** : s'éloigner à 49–60 blocs d'un compagnon encore suivi par le client (il reste
-   listé au-delà de 48 blocs) et cliquer « Suivre ». **Attendu** : « Réponse du serveur : Suivre —
-   trop loin », entièrement dans le panneau.
+1. **`OUT_OF_RANGE`** : s'éloigner à 49–60 blocs d'un compagnon **encore affiché dans la liste**
+   (la GUI ne filtre pas par distance ; que le client le suive encore dépend de `EntityTracker`, non
+   vérifié ici) et cliquer « Suivre ». **Attendu** : « Réponse du serveur : Suivre — trop loin »,
+   entièrement dans le panneau. S'il n'est plus listé, marquer **N/A** et le noter.
 2. **`COOLDOWN`** : cliquer deux ordres différents à moins d'une seconde. **Attendu** : « … —
    patientez un instant ».
 3. Refaire en GUI scale 1 et en fenêtre réduite : aucune ligne ne doit dépasser le bord droit.
@@ -263,6 +268,8 @@ compagnon de A. **N/A** si le second compte est indisponible.
 | P4A-05-10 |  | client + serveur | second compte, `/miyabi order stay` | compagnon de A choisi : oui/non ; motif : … |  |
 
 Statuts autorisés : **OK**, **ÉCHEC**, **PARTIEL** (préciser), **N/A** (justifier), vide = non vérifié.
+En cas d'écart entre cette fiche et les fiches §5, **les fiches §5 font foi** : la table ci-dessus en
+est le reflet, pas la référence.
 
 ### 9.3 Journal des anomalies
 
