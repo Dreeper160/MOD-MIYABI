@@ -8,6 +8,9 @@ import com.miyabi.companions.item.ItemKeepsake;
 import com.miyabi.companions.item.ItemMiyabiDebugger;
 import com.miyabi.companions.lifecycle.CompanionLifecycleHandler;
 import com.miyabi.companions.lifecycle.SimulationHandler;
+import com.miyabi.companions.network.CommandQuotaHandler;
+import com.miyabi.companions.network.CompanionNetwork;
+import com.miyabi.companions.network.ServerCommandQueue;
 
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.ModContainer;
@@ -36,6 +39,10 @@ public class CommonProxy {
 
         MiyabiCompanions.LOG.info(Config.greeting);
         MiyabiCompanions.LOG.info("I am MiyabiCompanions at version " + Tags.VERSION);
+
+        // Réseau : canal et paquets de la Phase 4a. Enregistré des deux côtés (ClientProxy hérite
+        // de cette méthode), et avant l'entité : un client peut recevoir un paquet dès sa connexion.
+        CompanionNetwork.register();
 
         // Enregistrement de l'entité EntityCompanion auprès de Forge.
         // Cette méthode est héritée par ClientProxy et s'exécute donc des deux côtés : le serveur
@@ -81,6 +88,10 @@ public class CommonProxy {
         // serveur. Aucun import client n'est nécessaire dans le code commun.
         CompanionLifecycleHandler.register();
         SimulationHandler.register();
+        // Ordres réseau : consommés au tick serveur, jamais sur le thread réseau.
+        ServerCommandQueue.register();
+        // Quotas réseau : libérés à la déconnexion et à l'arrêt du serveur.
+        CommandQuotaHandler.register();
     }
 
     // postInit "Handle interaction with other mods, complete your setup based on this." (Remove if not needed)

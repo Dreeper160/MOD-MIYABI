@@ -20,6 +20,7 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
+| `INT-20261203-01` | 2026-12-03 | P4a-01 : réseau minimal CompanionCommand/Ack, validation serveur, quotas ; purge sélective du limiteur | en attente |
 | `INT-20261201-06` | 2026-12-01 | P3-10-07 : flottabilité, annulation de `DamageSource.drown`, outil de debug OP ; addendum A4 : P3-10-06, retrait de `CompanionTrace` ; 171 tests | en attente |
 | `INT-20261201-05` | 2026-12-01 | Revue à froid du Lot 3 avant tests en jeu et protocole P3-10 ; 167 tests, 9 constats P1/P2, aucun code modifié | décision utilisateur |
 | `INT-20261201-04` | 2026-12-01 | Lot 3 : pilote de simulation 20 ticks, fiche de debug, injection OP et notification chat ; 167 tests, jar bytecode 52 | en attente |
@@ -28,6 +29,76 @@
 | `INT-20261201-01` | 2026-12-01 | Revue du Lot 1 et migration réelle du `.dat` de `world-t4` ; 11 profils conservés, deux trous de strictness identifiés | en attente |
 
 ---
+
+# INT-20261203-01 — P4a-01 : réseau minimal et quotas serveur
+
+## Périmètre de revue
+
+- **[DÉCISION]** Demande utilisateur : démarrer P4a-01 (réseau minimal : `CompanionCommand` + `Ack`, codecs bornés, validation propriétaire/distance/dimension/chunk, token bucket, log temporaire du thread) sans toucher à Prism ni au serveur ; puis corriger la purge du limiteur (n'écarter que les seaux inactifs, retirer un joueur à sa déconnexion), et committer/pousser P4a-01.
+- **[FAIT]** Périmètre livré : 14 nouvelles classes de production, `CommonProxy` et `ClientProxy` modifiés, 5 suites de tests réseau, la correction de purge et le handler de déconnexion.
+- **[FAIT]** Hors périmètre : P4a-02 (arbitre), P4a-03 (exécuteur), P4a-04 (GUI), Prism, serveur, `dist/`, dépendances, versions.
+- **[FAIT]** Revue demandée : le serveur ne fait jamais confiance au client (UUID, propriété, dimension, distance, chunk, fréquence) ; aucune classe cliente n'est chargée côté serveur ; le monde n'est jamais lu depuis le thread réseau ; la purge ne remet jamais le quota d'un joueur actif.
+
+## A. Informations générales
+
+- **[FAIT]** Date : 2026-12-03 ; Windows ; cible Minecraft 1.7.10, Forge 10.13.4.1614, GTNH 2.9.2, Java 8.
+- **[FAIT]** Branche `master`, HEAD `1d53655`, arbre initial non propre : P4a-01 non commité (14 fichiers non suivis, 2 proxies modifiés).
+- **[FAIT]** `./gradlew spotlessApply --offline` → exit 0 ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (41 s), `spotlessCheck`, `checkstyleMain`, `checkstyleTest` verts.
+- **[FAIT]** Tests : **223 tests, 25 suites, 0 échec, 0 erreur, 0 ignoré** (XML `build/test-results/test`).
+- **[FAIT]** Jar : `build/libs/miyabicompanions-1d53655-master+1d53655b8b-dirty.jar`, **155 518 octets**, SHA-256 `44cc8ce75f45da56330cf923a1f3d91b46216618215637106c96fb91db18227a`, bytecode `major 52`.
+- **[INCONNU]** Aucun client ni serveur lancé : la réception réelle des paquets, le thread effectif et l'acquittement en jeu ne sont pas observés.
+
+## B. Résumé des travaux
+
+- **[FAIT]** Deux paquets sur le canal `MIYABICOMP` : `MessageCompanionCommand` (0x01, 18 ou 30 octets) et `MessageAck` (0x14, 18 octets).
+- **[FAIT]** Codecs défensifs : tampon court, drapeau position incohérent, type inconnu, UUID nul, coordonnées hors bornes → message `damaged` ou invalide, jamais d'exception.
+- **[FAIT]** Validation serveur en priorité fixe : INVALID → LIMIT_REACHED → NOT_FOUND → NOT_OWNER → OUT_OF_RANGE (dimension, puis distance 48 blocs) → UNLOADED → COOLDOWN (20 ticks par compagnon) → OK.
+- **[FAIT]** Quotas : token bucket 10 ordres/s, rafale 10, par joueur ; purge des seuls seaux inactifs depuis plus de 60 s ; retrait du seau à la déconnexion ; purge à l'arrêt du serveur.
+- **[FAIT]** Thread : dans ce mapping, ni `MinecraftServer` ni `World` n'exposent de méthode à paramètre `Runnable` (sonde par réflexion, test supprimé ensuite). Les ordres passent donc par `ServerCommandQueue`, bornée à 256 entrées et 64 par tick, vidée au `ServerTickEvent.END`.
+- **[FAIT]** Log temporaire `[NET-THREAD]` à l'entrée du handler, marqué pour retrait en P4a-10.
+- **[FAIT]** Aucun effet de gameplay : un ordre valide est acquitté `OK` sans modification d'état ; l'intention arrive en P4a-02.
+
+## C. Modifications du code
+
+- **[FAIT]** Nouvelles classes : `network/AckCode`, `CompanionCommandType`, `CommandChecks`, `CommandValidator`, `TokenBucket`, `CommandRateLimiter`, `CommandCooldowns`, `AckSink`, `MessageCompanionCommand`, `MessageAck`, `CompanionNetwork`, `ServerCommandQueue`, `CommandQuotaHandler` ; `client/state/ClientCommandFeedback`.
+- **[FAIT]** Classes modifiées : `CommonProxy` (enregistrement du canal, de la file et des quotas), `ClientProxy` (installation de `ClientCommandFeedback` comme `AckSink`), `TokenBucket` (horodatage `lastUsedMillis`), `CommandRateLimiter` (purge sélective, `IDLE_TTL_MILLIS` et `MAX_ENTRIES` publics, plus aucun `clear()` automatique).
+- **[FAIT]** Tests : `CommandValidatorTest`, `TokenBucketTest`, `CommandRateLimiterTest`, `CommandCooldownsTest`, `CompanionNetworkCodecTest` ; **43 tests réseau**, dont 4 sur la purge et 1 sur l'horodatage d'usage.
+
+## D. Architecture et sécurité
+
+- **[FAIT]** Aucun import client dans `network/` : l'acquittement passe par l'interface `AckSink`, implémentée par `client/state/ClientCommandFeedback` et installée par `ClientProxy`. Un serveur dédié garde l'implémentation par défaut, qui journalise seulement.
+- **[FAIT]** Le serveur ne fait jamais confiance au client : UUID reçu, entité retrouvée parmi les entités chargées, propriétaire comparé à `player.getUniqueID()`, dimension, distance, chunk cible, puis quotas.
+- **[FAIT]** Le monde n'est lu que sur le thread de jeu : le handler réseau journalise et dépose une tâche dans la file.
+- **[FAIT]** Aucune dépendance nouvelle, aucun appel réseau sortant, aucun changement de version.
+- **[FAIT]** La purge ne peut plus remettre le quota de tous : elle ne retire que les seaux dont `lastUsedMillis` dépasse 60 s, et jamais celui du joueur en cours d'appel.
+
+## E. Tests et vérifications
+
+- **[FAIT]** `./gradlew build --offline` → `BUILD SUCCESSFUL`, **223 tests, 25 suites**, 0 échec.
+- **[FAIT]** `purgeRemovesOnlyTheIdleBucket` : Alice (0 ms) évincée, Bob (60 000 ms) conservé et toujours épuisé.
+- **[FAIT]** `growingMapDoesNotResetActivePlayers` : 257 seaux créés à 0 ms, appel à 100 ms → taille inchangée à 257 ; l'ancien `clear()` donnait 1.
+- **[FAIT]** `idleBucketsAreEvictedWhenTheMapGrows` : à 60 001 ms, les 256 seaux inactifs sont retirés et l'appelant reste → taille 1.
+- **[FAIT]** `backwardsClockKeepsTheBuckets`, `lastUsedTracksAcquisitionsOnly`, codecs tronqués, validation de chaque code.
+- **[FAIT]** Ce que ces tests prouvent : la logique de quota, de purge, de validation et de codec. Ce qu'ils ne prouvent pas : la réception réelle d'un paquet, le thread effectif en jeu, ni le nettoyage à la déconnexion (handler non couvert par un test).
+
+## F. Problèmes et limites
+
+- **[INCONNU]** Thread effectif de `SimpleImpl` dans cette build : déduit de l'absence d'API de planification, non observé en jeu. La file rend le code sûr dans les deux cas.
+- **[FAIT]** `CommandQuotaHandler` n'a pas de test unitaire (dépend d'un événement Forge et d'un `EntityPlayer`) ; seule sa logique est relue.
+- **[FAIT]** `ServerCommandQueue` n'a pas de test unitaire dédié ; bornes et vidage sont relus, pas mesurés.
+- **[INCONNU]** Aucun test en solo ni en serveur dédié ; aucun affichage d'`Ack` avant P4a-04.
+- **[FAIT]** Latence ajoutée : au plus un tick (50 ms) entre la réception et le traitement.
+
+## G. Git
+
+- **[FAIT]** Avant : branche `master`, HEAD `1d53655`, arbre non propre (fichiers P4a-01 non suivis, deux proxies modifiés).
+- **[FAIT]** Commit de cette intervention : hash visible par `git log -1` ; push sur `origin/master`. État distant au-delà de ce push **[INCONNU]** sans `fetch`.
+- **[FAIT]** Aucun `fetch`, `merge`, `rebase`, `tag`, changement de branche, reset ni force.
+
+## H. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** L'utilisateur autorise explicitement la correction de la purge puis le commit et le push de P4a-01.
+- **[INCONNU]** Aucune revue externe (CodeRabbit, ChatGPT) sur ces fichiers ; aucune auto-revue demandée.
 
 # INT-20261201-06 — P3-10-07 : flottabilité, annulation de `DamageSource.drown` et outil de debug
 
@@ -1178,78 +1249,3 @@ Aucune modification de code. Aucun fichier Java, ressource, build ou dépendance
 - **[INCONNU]** Revue indépendante en attente. Points à vérifier en priorité : (1) la décroissance par points cumulés et l'effet de phase du plafond ; (2) l'ordre événements → décroissance → passif et l'inhibition de la sécurité sous `DANGER` ; (3) l'isolation et la réentrance du bus, notamment la capture de la taille des abonnés ; (4) les pondérations de personnalité et l'absence de calibration ; (5) l'état transitoire de l'hystérésis ; (6) l'absence d'horodatage dans `CompanionEvent` avant la mémoire Phase 5.
 
 ---
-
-# INT-20261201-01 — Revue du Lot 1 et migration réelle de `world-t4`
-
-## Périmètre de revue
-
-- **[DÉCISION]** Demande utilisateur : revue de code du Lot 1 avec un regard neuf, test de la migration sur une copie du `.dat` de `world-t4`, puis avis sur le démarrage du Lot 2.
-- **[FAIT]** Sources relues : `CompanionProfile`, `CompanionProfileNbt`, `ProfileMigrations`, `Personality`, `NeedType`, `EmotionType`, `PersonalityTrait`, `CompanionEventType`, `CompanionWorldData`, `ProfileDump`, et les tests `CompanionProfileTest`, `CompanionProfileNbtTest`, `PersonalityTest`, `DomainTypesTest`, `CompanionWorldDataTest`, `ProfileDumpTest`.
-- **[FAIT]** Fichier réel : `server-t4-t6/server/world-t4/data/miyabi_companions.dat`, 673 octets, SHA-256 `ec20cafaa88e4b7c450786ecd5d7e3ca718369a65f43e7b3db9655568e4f3814`. Copie de travail : `build/tmp/migration-check/input/miyabi_companions.dat` ; sortie : `build/tmp/migration-check/output/miyabi_companions-schema2.dat`.
-- **[FAIT]** Aucun code de production modifié par cette revue. Le harnais de migration est un test temporaire sous `build/tmp`, ajouté aux sources de test uniquement par un script d'initialisation Gradle, et non suivi par Git.
-- **[FAIT]** Aucun serveur, monde ou client lancé ; aucun commit, push, fetch, merge, rebase ni changement de branche.
-
-## A. Informations générales
-
-- **[FAIT]** Date : 2026-12-01 ; Windows 11 ; cible Java 8 / GTNH 2.9.2 ; Gradle 9.7.1 ; build hors ligne.
-- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre : le Lot 1 (15 fichiers) et `RAPPORT.md` sont modifiés ou non suivis ; aucun élément indexé.
-- **[FAIT]** Le fichier `.dat` de référence est celui documenté par la Phase 2 : 11 profils, 673 octets, empreinte `ec20caf…`.
-
-## B. Résumé des travaux
-
-- **[FAIT]** Revue statique du Lot 1 : types de domaine, personnalité déterministe, schéma 2, migration 1 → 2, API bornée, signal de modification, codec strict et tests.
-- **[FAIT]** Migration réelle exécutée sur une copie : la racine NBT est migrée en schéma 2, les 11 profils sont décodés, les champs existants sont conservés, les valeurs par défaut sont ajoutées, puis une copie schéma 2 est écrite et relue.
-- **[FAIT]** Deux sondes ciblées ont vérifié le comportement du codec face à une liste de profils d'un type NBT incorrect et à un propriétaire `0/0`.
-- **[PROPOSITION]** Deux correctifs de robustesse sont recommandés avant tout chargement d'un monde réel : validation du type des éléments de la liste `profiles`, et refus d'un propriétaire nul à la lecture stricte. Ils ne bloquent pas techniquement le Lot 2, mais touchent la sécurité des données.
-
-## C. Modifications du code
-
-- **[FAIT]** Aucune modification de `src/main`, de `src/test`, de `build.gradle.kts`, de `dependencies.gradle` ou de ressource pendant cette revue.
-- **[FAIT]** Harnais temporaire : `build/tmp/migration-check/com/miyabi/companions/data/MigrationDatCheckTest.java` et `build/tmp/migration-check/init.gradle`; ils ne font pas partie de la suite permanente et sont ignorés par Git.
-- **[FAIT]** `RAPPORT.md` est mis à jour par la présente entrée ; `reports/INT-20261129-19.md` est créé par déplacement verbatim de l'entrée la plus ancienne, conformément à la règle des six entrées.
-
-## D. Architecture et sécurité
-
-- **[FAIT]** La revue ne constate aucune référence client, aucun accès au monde, aucun chargement de chunk, aucun paquet réseau et aucune dépendance nouvelle dans le Lot 1.
-- **[FAIT]** La migration reste une transformation NBT pure, appliquée avant la lecture stricte ; elle ne crée ni entité ni événement.
-- **[FAIT]** Le signal `isDirty()`/`markClean()` et `CompanionWorldData.markChanged` restent côté serveur et ne modifient pas les index de propriétaire ou de chunk.
-- **[FAIT]** Le test réel confirme que le propriétaire, les positions, le nom, la variante, l'état, les drapeaux et les UUID sont conservés pour les 11 profils.
-
-## E. Tests et vérifications
-
-- **[FAIT]** Suite du Lot 1 déjà exécutée avant la revue : `./gradlew test --rerun-tasks --offline` → `BUILD SUCCESSFUL`, 12 suites, **118 tests**, 0 échec, 0 erreur, 0 ignoré ; `./gradlew spotlessCheck --rerun-tasks --offline` → `BUILD SUCCESSFUL`.
-- **[FAIT]** Migration réelle : `./gradlew test --tests 'com.miyabi.companions.data.MigrationDatCheckTest' --no-configuration-cache --offline -I build/tmp/migration-check/init.gradle` → `BUILD SUCCESSFUL`, 3 tests temporaires, 0 échec.
-- **[FAIT]** Résultat de la migration : entrée 673 octets / SHA-256 `ec20caf…` ; sortie 888 octets / SHA-256 `0b194a5a00da33b13221a5aef0436b9b912f720e5407a1383f5aadb74b3c5a64` ; 11 profils. Le fichier d'entrée est resté inchangé (octets et empreinte vérifiés après le test).
-- **[FAIT]** La copie de sortie a été relue par `CompanionProfileNbt.readData` : schéma 2, 11 profils, valeurs par défaut identiques, personnalité déterministe, horodatages à 0.
-- **[FAIT]** Sonde `probeProfilesListElementType` : une racine schéma 2 dont `profiles` est une liste de chaînes est **acceptée** et renvoie 0 profil (`PROBE_LIST_STRING ACCEPTED size=0`).
-- **[FAIT]** Sonde `probeZeroOwner` : un profil dont `ownerMost`/`ownerLeast` valent 0 est **accepté** et produit un propriétaire `null` (`PROBE_ZERO_OWNER ACCEPTED owner=null`).
-- **[FAIT]** Ce que ces tests prouvent : la migration réelle du fichier de référence fonctionne et l'aller-retour NBT est stable. Ce qu'ils ne prouvent pas : le chargement par un serveur GTNH réel, le comportement de l'ancien jar face au schéma 2, ni l'absence de régression dans les autres mods.
-
-## F. Problèmes et limites
-
-- **[FAIT] F1 — liste `profiles` de type incorrect acceptée.** `readData` vérifie que `profiles` est une `TAG_List`, mais pas que ses éléments sont des `TAG_Compound` ; `getTagList(..., 10)` renvoie alors une liste vide. `CompanionWorldData.readFromNBT` viderait le repository, garderait `safeToWrite = true` et la sauvegarde suivante écraserait le fichier par une liste vide. Le défaut est **préexistant à la Phase 3** (même logique en Phase 2), mais la migration le rend plus visible puisqu'elle passe la racine en schéma 2 avant la lecture. Correctif recommandé : vérifier le type des éléments avant la migration et refuser la racine. Test recommandé : liste de chaînes → `IllegalArgumentException`.
-- **[FAIT] F2 — propriétaire `0/0` accepté à la lecture stricte.** Les clés `ownerMost`/`ownerLeast` sont présentes, mais leur valeur nulle produit un profil sans propriétaire. `CompanionProfileNbt.write` refuse ensuite ce profil, ce qui peut faire échouer la sauvegarde du monde. Le défaut est **préexistant** (résidu A16) ; les 11 profils réels ont tous un propriétaire et ne sont pas concernés. Correctif recommandé : refuser `readUuidOrNull(tag) == null` pour le propriétaire dans `readStrict`, sans changer la lecture tolérante d'un profil isolé.
-- **[FAIT] F3 — test cosmétique.** `DomainTypesTest.defaultNeedAndMoodLengthsMatchTheirEnums` utilise `assertTrue(a == b)` au lieu de `assertEquals`; aucun impact fonctionnel.
-- **[INCONNU]** Le comportement de l'ancien jar face à un fichier schéma 2 n'a pas été testé ; il est attendu qu'il le refuse (`unsupported schema version: 2`), mais ce n'est pas prouvé ici.
-- **[INCONNU]** Aucun test en serveur dédié, aucun chargement du fichier migré par `MapStorage`, aucune mesure de performance, aucun test de gameplay.
-- **[FAIT]** Le harnais réel n'est pas dans la suite permanente : après correctif, ajouter au moins un test unitaire pour F1 et F2, et conserver le test de migration réelle comme procédure de validation de phase.
-
-## G. Git
-
-- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre : 8 fichiers suivis modifiés (`CompanionProfile`, `CompanionProfileNbt`, `ProfileMigrations`, `CompanionWorldData`, tests concernés) et 7 fichiers non suivis (5 types, 2 tests), plus `RAPPORT.md` et l'archive `reports/INT-20261129-19.md` après cette entrée.
-- **[FAIT]** Aucun staging, commit, push, fetch, pull, merge, rebase, tag ou changement de branche. État distant **[INCONNU]** sans fetch.
-- **[FAIT]** Le fichier `.dat` original de `world-t4` n'a pas été modifié ; seule sa copie sous `build/tmp` a été utilisée.
-
-## H. Revue externe (Cline)
-
-- **[INCONNU]** Revue indépendante en attente. Points à vérifier en priorité : (1) la validation du type de la liste `profiles` et l'ordre migration/validation ; (2) le refus d'un propriétaire nul à la lecture stricte ; (3) la pertinence de `markChanged` dans `CompanionWorldData` plutôt que dans `ProfileRepository` ; (4) la stabilité de l'algorithme de personnalité et des identifiants persistés ; (5) la suffisance des tests de migration réelle avant le Lot 2.
-
-## Addendum A1 — 2026-12-01 — Correctifs F1 et F2
-
-- **[DÉCISION]** L'utilisateur autorise explicitement la correction du codec : refus d'une liste `profiles` dont les éléments ne sont pas des compounds et d'un propriétaire `0/0` à la lecture stricte, avec un test pour chaque.
-- **[FAIT]** `CompanionProfileNbt.readData` valide désormais la liste avant la migration : une liste non vide doit avoir le type d'élément `TAG_Compound` ; une liste vide reste acceptée. Le contrôle est refait après la migration.
-- **[FAIT]** `readStrict` refuse un propriétaire dont les deux moitiés valent 0 (`profile owner must not be null`) ; la lecture tolérante d'un profil isolé reste inchangée.
-- **[FAIT]** Quatre tests ajoutés dans `CompanionProfileNbtTest` : liste de chaînes refusée, refus avant migration sans changement de version, liste vide toujours acceptée, propriétaire 0/0 refusé.
-- **[FAIT]** `./gradlew test --rerun-tasks --offline` → `BUILD SUCCESSFUL`, 12 suites, **122 tests**, 0 échec, 0 erreur, 0 ignoré ; `./gradlew spotlessCheck --rerun-tasks --offline` → `BUILD SUCCESSFUL`.
-- **[FAIT]** Sondes rejouées sur la copie réelle : `PROBE_ZERO_OWNER REJECTED IllegalArgumentException: profile owner must not be null` ; `PROBE_LIST_STRING REJECTED IllegalArgumentException: profiles list must contain compounds` ; la migration reste OK (11 profils, 673 → 888 octets, même empreinte de sortie).
-- **[FAIT]** Aucun commit, push, fetch ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre. F3 (assertion cosmétique) reste ouvert et n'a pas été modifié.
