@@ -300,10 +300,10 @@ compagnon de A. **N/A** si le second compte est indisponible.
 | Testeur | **Dreeper160** (profil Minecraft, relevé dans `logs/latest.log` à 20:32:39 : `Setting user: Dreeper160`) |
 | Mode (solo / serveur dédié) | solo (demandé) |
 | Instance Prism utilisée | **`GTNH P4A-05`**, copie de `GT New Horizons 2.9.2` créée le 2026-12-03 (1 175 Mo) ; `mods/` recopié, `miyabicompanions-p3-10.jar` retiré ; jar du mod remplacé le 2026-12-03 à 20:32 — **seul** fichier `miyabi*` de la copie (`ls mods/ \| grep -ci miyabi` → `1`) |
-| Monde (copie de quel monde ?) | **à remplir** — copie de test, jamais le monde principal |
+| Monde (copie de quel monde ?) | **`P4`** (`saves/P4`) — copie de test, jamais le monde principal |
 | Langue du client | `lang:en_US` (relevé dans `options.txt` de l'instance source) — confirmé à l'écran (libellés anglais « Companion orders », « Follow », « Done » dans la capture du 2026-12-03) |
 | GUI scale | `guiScale:2` (`options.txt`) — à confirmer ; `fullscreen:false`, `overrideWidth/Height:0` donc fenêtre non forcée |
-| Résolution de la fenêtre | **à remplir** (aucune résolution imposée par Prism) |
+| Résolution de la fenêtre | **non relevée** (aucune résolution imposée par Prism) |
 | Branche et HEAD (`git log -1 --oneline`) | `master`, `4d83388 P4a-05 : §9.1 renseigné depuis l'instance de test GTNH P4A-05` **au moment du build (20:26)** ; depuis, le correctif est commité (`00a239b`) ; le HEAD courant se lit par `git log -1`, il n'est pas figé ici |
 | Arbre propre ? (`git status --short`) | **non au moment du build** : 6 fichiers `src/` modifiés (correctifs bus FML et vitesse, plus deux commentaires) et 1 test non suivi ; **oui depuis `00a239b`** (2026-12-03) |
 | Jar installé (nom) | `miyabicompanions-4d83388-master+4d8338833f-dirty.jar` — **190 188 octets**. Le nom est celui du jar précédent : c'est la taille (ou le SHA) qui distingue les deux, pas le menu Mods |
@@ -319,20 +319,20 @@ compagnon de A. **N/A** si le second compte est indisponible.
 |---|---|---|---|---|---|
 | P4A-05-00 | 2026-12-03 18:31 | poste de build (Git Bash, Windows) | `gradlew build --offline`, `sha256sum`, `javap -verbose` | `BUILD SUCCESSFUL` (21 s) ; **274 tests, 31 suites, 0 échec, 0 erreur** ; jar `miyabicompanions-90204cc.jar`, 189 800 o, 135 entrées ; SHA-256 `c14f7fd9…` ; bytecode 52 | **OK** |
 | P4A-05-00 | 2026-12-03 20:26 | poste de build (Git Bash, Windows) | `gradlew build --offline`, `sha256sum`, `javap -verbose` — jar reconstruit après le correctif de vitesse | `BUILD SUCCESSFUL` (22 s) ; **276 tests, 32 suites, 0 échec, 0 erreur** (274 + 2 nouveaux) ; jar `miyabicompanions-4d83388-master+4d8338833f-dirty.jar`, **190 188 o** ; SHA-256 `4ae23e8d…` ; bytecode 52 | **OK** (empreinte de la suite de la session ; la ligne de 18:31 reste celle du début de session) |
-| P4A-05-01 | 2026-12-03 21:36–21:48 | client, solo | touche `M`, puis `Échap` | déclaration globale du 2026-12-03 : « tous les cas sont validés, tout marche comme prévu » — aucun détail par cas | **OK sur rapport utilisateur** |
-| P4A-05-02 | 2026-12-03 21:36–21:48 | client, solo | reculer de 10 blocs ; clic ligne ; clic marge ; clic hors liste | déclaration globale du 2026-12-03 — aucun détail par cas | **OK sur rapport utilisateur** |
-| P4A-05-03 | 2026-12-03 21:36–21:48 | client, solo | molette haut/bas ; butée | déclaration globale du 2026-12-03 ; `visibleRows` non noté | **OK sur rapport utilisateur** |
-| P4A-05-04 | 2026-12-03 20:40 puis 21:36–21:48 | client, solo | clic « Suivre » depuis la GUI, sur plusieurs compagnons | journaux : `ORDER_FOLLOW` + `Ack recu : OK` à 20:40:28 (profil `45417a55…`), 20:40:37 (profil `3a748f34…`), puis **24 `ORDER_FOLLOW`, 10 `ORDER_GO_HOME` et 2 `ORDER_COME` jusqu'à 21:48**, avec `Ack recu : OK` pour chacun ; texte exact du pied de page : **non relevé** | **OK sur rapport utilisateur** (acquittement prouvé ; texte non transcrit) |
-| P4A-05-05 | 2026-12-03 21:36–21:48 | client, solo | « Suivre », puis « Se reposer » sur le même compagnon | déclaration globale du 2026-12-03 ; **aucun `ORDER_REST` dans `fml-client-latest.log`** — seuls des `ORDER_FOLLOW` y figurent | **PARTIEL** : comportement déclaré, non tracé |
+| P4A-05-01 | 2026-12-03 21:36–22:24 | client, solo | touche `M`, puis `Échap` | déclaration globale du 2026-12-03 : « tous les cas sont validés, tout marche comme prévu » — aucun détail par cas | **OK sur rapport utilisateur** |
+| P4A-05-02 | 2026-12-03 21:36–22:24 | client, solo | reculer de 10 blocs ; clic ligne ; clic marge ; clic hors liste | déclaration globale du 2026-12-03 — aucun détail par cas | **OK sur rapport utilisateur** |
+| P4A-05-03 | 2026-12-03 21:36–22:24 | client, solo | molette haut/bas ; butée | déclaration globale du 2026-12-03 ; `visibleRows` non noté | **OK sur rapport utilisateur** |
+| P4A-05-04 | 2026-12-03 20:40 puis 21:36–22:24 | client, solo | clic « Suivre » depuis la GUI, sur plusieurs compagnons | journaux : `ORDER_FOLLOW` + `Ack recu : OK` à 20:40:28 (profil `45417a55…`), 20:40:37 (profil `3a748f34…`), puis les ordres de l'instantané §9.4 jusqu'à **22:24:47**, acquittés `OK` (les trois `COOLDOWN` de 22:24:34 portent sur des clics `REST`/`WANDER`) ; texte exact du pied de page : **non relevé** | **OK sur rapport utilisateur** (acquittement prouvé ; texte non transcrit) |
+| P4A-05-05 | 2026-12-03 22:23:31 – 22:24:37 | client, solo | « Suivre », puis « Se reposer » sur le même compagnon | journaux : **3 `ORDER_REST`** (22:23:31, 22:24:33, 22:24:35) et **1 `ORDER_WANDER`** (22:24:37), tous acquittés `OK` ; libellé du pied de page **non observé** | **OK sur rapport utilisateur** |
 | P4A-05-06 | — | — | perte d'acquittement non provoquée | aucune expiration observée ; condition du cas non remplie | **N/A par défaut** |
-| P4A-05-07 | 2026-12-03 21:37:32 et 21:38:40 | client, solo | deux ordres à moins d'1 s (`COOLDOWN`) ; éloignement (`OUT_OF_RANGE`) | journaux : **3 `Ack recu : COOLDOWN`** et 3 `[NET] Ordre refuse (COOLDOWN)` à **21:37:32** et **21:38:40** (×2) ; `OUT_OF_RANGE` non tracé | **OK sur rapport utilisateur** (repli `COOLDOWN` prouvé ; `OUT_OF_RANGE` non tracé) |
-| P4A-05-08 | 2026-12-03 21:36–21:48 | client + serveur | `/miyabi order follow` sans UUID | déclaration globale du 2026-12-03 ; journaux : 24 `ORDER_FOLLOW` au total, sans distinction entre GUI et commande | **OK sur rapport utilisateur** |
-| P4A-05-09 | 2026-12-03 21:36–21:48 | client + serveur | `> 48` blocs ; à 47 blocs ; autre dimension | déclaration globale du 2026-12-03 ; **aucun `OUT_OF_RANGE` dans les journaux** | **PARTIEL** : comportement déclaré, non tracé |
+| P4A-05-07 | 2026-12-03 21:37:32, 21:38:40, 22:06:58, 22:07:00 et 22:24:34 | client, solo | deux ordres à moins d'1 s (`COOLDOWN`) ; éloignement (`OUT_OF_RANGE`) | journaux : **6 `Ack recu : COOLDOWN`** et 6 `[NET] Ordre refuse (COOLDOWN)` à **21:37:32**, **21:38:40** (×2) et **22:24:34** (×3, type non journalisé, entre deux `REST`) ; **2 `[NET] Ordre refuse (OUT_OF_RANGE)`** à **22:06:58** et **22:07:00**, sans `[INTENT]` ; libellé du pied de page **non observé** | **OK sur rapport utilisateur** |
+| P4A-05-08 | 2026-12-03 21:36–22:24 | client + serveur | `/miyabi order follow` sans UUID | déclaration globale du 2026-12-03 ; journaux : voir l'instantané de §9.4, sans distinction entre GUI et commande | **OK sur rapport utilisateur** |
+| P4A-05-09 | 2026-12-03 22:06:58 et 22:07:00 | client + serveur | `> 48` blocs ; à 47 blocs ; autre dimension | **2 `[NET] Ordre refuse (OUT_OF_RANGE)`** à 22:06:58 et 22:07:00, sans `[INTENT]` : refus avant l'arbitre ; voie employée : **non relevée** | **OK** |
 | P4A-05-10 | — | — | second compte, `/miyabi order stay` | dérogation §10.1 : pas de second compte ni de second poste | **N/A — dérogation** |
 
 Statuts autorisés : **OK**, **OK sur rapport utilisateur** (déclaration du testeur, sans observation par cas), **ÉCHEC**, **PARTIEL** (préciser), **N/A** (justifier), vide = non vérifié.
 
-Les heures des cas `01`, `02`, `03`, `08` et `09` sont la **fenêtre d'activité déduite des journaux** (21:36–21:48), pas un horodatage par cas : ces cas ne laissent aucune trace.
+Les heures des cas `01`, `02`, `03` et `08` sont la **fenêtre d'activité déduite des journaux** (21:36–22:24), pas un horodatage par cas : ces cas ne laissent aucune trace.
 En cas d'écart entre cette fiche et les fiches §5, **les fiches §5 font foi** : la table ci-dessus en
 est le reflet, pas la référence.
 
@@ -343,21 +343,19 @@ est le reflet, pas la référence.
 | 2026-12-03 19:27:49 | avant tout cas | Crash du client au démarrage (`Description: Initializing game`) : `IllegalArgumentException` dans `EventBus.register`, la méthode `CommandQuotaHandler.onServerStopped(FMLServerStoppedEvent)` n'acceptant pas d'événement pour un abonné | `crash-reports/crash-2026-12-03_19.27.49-client.txt`, conservé tel quel ; pile `CommandQuotaHandler.register` → `CommonProxy.init` → `MiyabiCompanions.init` | corrigé avant la relance de 19:34 (3 fichiers : `CommandQuotaHandler`, `MiyabiCompanions`, `CommonProxy` ; build vert, 274 tests le 2026-12-03 à 19:32 ; la suite rejouée à 20:26 les inclut, 276 tests) ; correctif inclus dans le jar courant, non revu par un tiers |
 | 2026-12-03 après 19:57 | P4A-05-04 / -05 (« Suivre ») | À l'ordre « Suivre », le compagnon se déplace très vite, « comme s'il se téléportait presque » ; l'acquittement est reçu (`OK`) à chaque clic | Cause : `SharedMonsterAttributes.movementSpeed` laissé au défaut 0,7 alors qu'aucune classe de la hiérarchie ne le fixe ; vitesse ≈ 44 × attr² → ~21 blocs/s. Capture utilisateur (deux compagnons, pied de page) ; jar alors installé (relevé à 19:32, ce fichier n'est plus sur disque) : 189 948 o, SHA `e4718a24…` | corrigé dans le jar installé le 2026-12-03 à 20:32 (0,35 + réapplication au chargement NBT ; 276 tests verts, bytecode 52) — **confirmé par le testeur** (observation visuelle le 2026-12-03, après 20:40 : « le correctif de vitesse marche ») ; aucune vitesse en blocs/s mesurée |
 
-### 9.4 Clôture de la session
+### 9.4 Clôture de la phase 4a
 
 | Champ | Valeur |
 |---|---|
-| Cas exécutés / prévus | **9 exécutés + 2 N/A / 11** |
-| Cas OK | **7** : `00` (deux builds), `01`, `02`, `03`, `04`, `07`, `08` — sur rapport utilisateur du 2026-12-03, sauf `00` (build) |
-| Cas en échec ou partiels | **aucun échec ; 2 partiels** : `05` (aucun `ORDER_REST` émis) et `09` (aucun `OUT_OF_RANGE`), comportements déclarés mais non tracés ; trois ordres sur six absents des journaux (`stay`, `rest`, `wander`) ; texte du pied de page non transcrit. Le testeur n'a pas distingué ces deux cas dans sa déclaration : statut maintenu **PARTIEL** faute de trace, à confirmer par lui |
-| Cas non vérifiés (motif) | `06` (perte d'acquittement non provoquée) et `10` (pas de second compte, dérogation §10.1) — marqués **N/A** |
-| Logs conservés (chemin) | `.minecraft\logs\latest.log`, `fml-client-latest.log` (39 `[NET-THREAD]`, 36 `[INTENT]`, 36 `Ack recu : OK` et 3 `COOLDOWN`), `crash-reports\crash-2026-12-03_19.27.49-client.txt` |
-| Verdict proposé | 4a **testée en solo** le 2026-12-03 ; preuve de thread acquise ; dérogation sur les deux clients ; clôture à prononcer par l'utilisateur |
-| Décision de l'utilisateur (date) | **2026-12-03** : « tous les cas sont validés, tout marche comme prévu » |
+| Verdict | **clôturée avec dérogations** — décision de l'utilisateur du 2026-12-03 |
+| Cas | **9 OK** (`00`–`05`, `07`–`09`), **dont 7 sur rapport utilisateur** (`01`–`05`, `07`, `08`) · **aucun partiel** · **2 N/A** (`06` par défaut, `10` dérogation) |
+| Preuves | 1 **partielle** (5 ordres sur 6) · 2 et 4 **dérogées** · 3 **OK** (serveur) · 5 **N/A à la main** · 6 **OK** · 7 **partielle** |
+| Instantané de référence | **2026-12-03 22:24:47** — **66** `[NET-THREAD]`, **58** `[INTENT]`, **58** `Ack recu : OK`, **6** `COOLDOWN`, **2** `OUT_OF_RANGE` ; ordres : `FOLLOW` **42**, `GO_HOME` **10**, `COME` **2**, `REST` **3**, `WANDER` **1** ; seul `STAY` n'est pas tracé. Les autres chiffres du dossier y renvoient. |
+| Logs conservés (chemin) | `.minecraft\logs\latest.log`, `fml-client-latest.log`, `crash-reports\crash-2026-12-03_19.27.49-client.txt` |
 
-> Le verdict proposé n'est pas une validation : seule une décision explicite de l'utilisateur clôt
-> le protocole. Aucun cas ne peut être marqué OK sur la seule foi d'un raisonnement ou d'un test
-> unitaire.
+> Le verdict n'est prononcé qu'ici, par la décision du 2026-12-03, avec les dérogations de §10.1,
+> §10.2.3 et §10.2.4. Aucun cas ne peut être marqué OK sur la seule foi d'un raisonnement ou d'un
+> test unitaire.
 
 ## 10. Preuves de clôture 4a
 
@@ -367,8 +365,8 @@ est le reflet, pas la référence.
 > redémarrage en cours de tâche, **ni** la matrice complète des refus. Cette section les ajoute avec
 > leur mode d'observation.
 >
-> **Aucun cas de cette section n'a été exécuté au 2026-12-03** : tous sont **non vérifiés**. Un cas non
-> exécuté n'est jamais « OK ».
+> **Quatre preuves sont renseignées** (1, 3, 6 et 7), dont deux partielles ; les autres restent **non vérifiées** ou dérogées
+> (§10.2.3, §10.2.4). Un cas non exécuté n'est jamais « OK ».
 
 ### 10.1 Dérogation — pas de test à deux clients (2026-12-03)
 
@@ -381,13 +379,13 @@ est le reflet, pas la référence.
 
 | # | Preuve exigée | Mode d'observation | Statut au 2026-12-03 |
 |---|---|---|---|
-| 1 | Six ordres en solo | §10.2.1 | **PARTIEL** : `FOLLOW` (24), `GO_HOME` (10) et `COME` (2) sont tracés dans les journaux ; `STAY`, `REST` et `WANDER` ne le sont pas, seulement déclarés |
+| 1 | Six ordres en solo | §10.2.1 | **PARTIEL** (5 sur 6) : voir l'instantané §9.4 — `FOLLOW`, `GO_HOME`, `COME`, `REST` et `WANDER` tracés ; seul `STAY` ne l'est pas |
 | 2 | Six ordres à deux clients | — | **N/A — dérogation §10.1** |
-| 3 | Thread de `onMessage` | §10.2.2 | **OK** côté serveur : 39 lignes `[NET-THREAD] … "Server thread"` ; volet client non observable |
+| 3 | Thread de `onMessage` | §10.2.2 | **OK** côté serveur : 66 lignes `[NET-THREAD] … "Server thread"` ; volet client non observable |
 | 4 | Aucun chunk chargé par un ordre ou une tâche | §10.2.3 | **N/A faute d'instrumentation** : `F3` ne compte que les renderers du client, aucun compteur de `ChunkEvent.Load` n'est exposé |
 | 5 | Spam léger | §10.2.4 | **N/A à la main** : il faudrait plus de 10 ordres/s soutenus, hors de portée de clics humains |
 | 6 | Redémarrage pendant une tâche | §10.2.5 | **OK sur rapport utilisateur** : pas de doublon, pas de crash ; un compagnon qui suivait ne suit plus au retour — comportement **accepté** le 2026-12-03 |
-| 7 | Matrice des refus | §10.3 | **partiel** : `COOLDOWN` prouvé trois fois (21:37:32, 21:38:40 ×2) ; `OUT_OF_RANGE` non tracé ; les autres codes hors de portée |
+| 7 | Matrice des refus | §10.3 | **partiel** : `COOLDOWN` et `OUT_OF_RANGE` tracés (horodatages et détails : §9.2 cas `07`) ; deux codes sur dix, les autres hors de portée |
 
 #### 10.2.1 Six ordres, en solo
 
