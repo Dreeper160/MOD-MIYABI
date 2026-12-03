@@ -34,6 +34,8 @@ public final class IntentArbiter {
 
     private final Map<UUID, ActiveIntent> active = new HashMap<>();
     private final Map<UUID, IntentDecision> lastDecisions = new HashMap<>();
+    /** Monotone sur la vie du processus : deux ordres identiques ont deux numéros distincts. */
+    private long nextOrderSequence;
 
     /**
      * Installe un ordre du gardien.
@@ -52,7 +54,7 @@ public final class IntentArbiter {
             .isReflex()) {
             return ArbitrationResult.REFUSED_BUSY;
         }
-        this.active.put(profileUuid, new ActiveIntent(orderIntent, nowTick, 1.0D));
+        this.active.put(profileUuid, new ActiveIntent(orderIntent, nowTick, 1.0D, ++this.nextOrderSequence));
         return ArbitrationResult.ACCEPTED;
     }
 

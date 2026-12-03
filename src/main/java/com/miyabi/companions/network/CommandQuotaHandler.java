@@ -2,13 +2,15 @@ package com.miyabi.companions.network;
 
 import net.minecraft.entity.player.EntityPlayer;
 
+import com.miyabi.companions.sim.intent.IntentArbiter;
+
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLServerStoppedEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
 
 /**
- * Libère les états de quota quand une session se termine.
+ * Libère les états runtime de session (quotas, intentions) quand le serveur s'arrête.
  *
  * <p>
  * Sans cela, {@link CommandRateLimiter} ne perd jamais un joueur : la map grossit à chaque
@@ -48,12 +50,15 @@ public final class CommandQuotaHandler {
             .remove(player.getUniqueID());
     }
 
-    /** Arrêt du serveur : aucune donnée de quota ne doit survivre à la session. */
+    /** Arrêt du serveur : aucune donnée de session ne doit survivre. */
     @SubscribeEvent
     public void onServerStopped(FMLServerStoppedEvent event) {
         CompanionNetwork.rateLimiter()
             .clear();
         CompanionNetwork.cooldowns()
             .clear();
+        // Les intentions actives sont indexées par profil et portent des ticks de ce monde :
+        // les garder après l'arrêt n'aurait aucun sens et retarderait un éventuel redémarrage.
+        IntentArbiter.INSTANCE.clear();
     }
 }

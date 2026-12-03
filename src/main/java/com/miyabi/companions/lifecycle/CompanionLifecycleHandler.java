@@ -142,6 +142,11 @@ public final class CompanionLifecycleHandler {
         return lifecycle.getClaim(profileUuid);
     }
 
+    /** Foyer d'un profil pour une dimension donnée, ou {@code null} (stockage inactif, autre dimension). */
+    public HomeLocation findHome(UUID profileUuid, int dimension) {
+        return lifecycle.findHome(profileUuid, dimension);
+    }
+
     /** Vrai si le coordinateur a chargé des données exploitables (diagnostic). */
     public boolean isActive() {
         return lifecycle.isActive();

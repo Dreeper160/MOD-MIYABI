@@ -20,6 +20,7 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
+| `INT-20261203-03` | 2026-12-03 | P4a-03 : exécuteur et quatre tâches (suivre, aller à, rester, flâner) ; 253 tests | en attente |
 | `INT-20261203-02` | 2026-12-03 | P4a-02 : arbitre d'intentions (utilité, hystérésis, priorités, trace) ; 246 tests | en attente |
 | `INT-20261203-01` | 2026-12-03 | P4a-01 : réseau minimal CompanionCommand/Ack, validation serveur, quotas ; purge sélective du limiteur | en attente |
 | `INT-20261201-06` | 2026-12-01 | P3-10-07 : flottabilité, annulation de `DamageSource.drown`, outil de debug OP ; addendum A4 : P3-10-06, retrait de `CompanionTrace` ; 171 tests | en attente |
@@ -30,6 +31,133 @@
 | `INT-20261201-01` | 2026-12-01 | Revue du Lot 1 et migration réelle du `.dat` de `world-t4` ; 11 profils conservés, deux trous de strictness identifiés | en attente |
 
 ---
+
+# INT-20261203-03 — P4a-03 : exécuteur et quatre tâches
+
+## Périmètre de revue
+
+- **[DÉCISION]** Demande utilisateur : passer à P4a-03 (exécuteur et quatre tâches — suivre, aller à un point, rester, flâner) en consommant les intentions de l'arbitre, sans toucher à Prism ni au serveur de test.
+- **[FAIT]** Périmètre livré : `BehaviorAction` (mapping pur), quatre tâches `EntityAIBase`, `BehaviorExecutor`, branchement dans `EntityCompanion.onLivingUpdate`, 7 tests.
+- **[FAIT]** Hors périmètre : clips `sit`/`sleep` du placeholder (D-P4-2), `EAT`/`FLEE`, scheduler budgété, GUI, pathfinding dédié, HUD, Prism, serveur, dépendances.
+- **[FAIT]** Revue demandée : une seule tâche active, aucun choix de cible dans la tâche, aucune lecture de chunk non chargé, aucune classe cliente, arrêt propre au changement d'intention.
+
+## A. Informations générales
+
+- **[FAIT]** Date : 2026-12-03 ; Windows ; cible Minecraft 1.7.10, Forge 10.13.4.1614, GTNH 2.9.2, Java 8.
+- **[FAIT]** Branche `master`, HEAD `b0b96e5`, arbre non propre (P4a-03 non commité).
+- **[FAIT]** `./gradlew spotlessApply --offline` → exit 0 ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (41 s), `spotlessCheck`, `checkstyleMain`, `checkstyleTest` verts.
+- **[FAIT]** Tests : **253 tests, 29 suites, 0 échec, 0 erreur, 0 ignoré** (+7).
+- **[FAIT]** Jar : `miyabicompanions-b0b96e5-master+b0b96e5994-dirty.jar`, **175891 octets**, SHA-256 `fc1c3be3aa2fe83b9caf11e174c2b7447f50a227a078352c5465f7f4b2eb556c`, bytecode `major 52`.
+- **[INCONNU]** Aucun client ni serveur lancé : déplacement, arrêt, pathfinding et changement d'intention non observés en jeu.
+
+## B. Résumé des travaux
+
+- **[FAIT]** `BehaviorAction` : mapping pur intention → action (`NONE`, `FOLLOW`, `GO_TO_POINT`, `STAY`, `WANDER`), testé pour les 14 intentions.
+- **[FAIT]** `EntityAIFollowGuardian` : suivi avec démarrage à 6 blocs, arrêt à 3, abandon au-delà de 32, recalcul toutes les 20 ticks seulement si l'écart dépasse 4 blocs.
+- **[FAIT]** `EntityAIGoToPoint` : cible fournie par l'exécuteur, arrivée à 2 blocs, abandon après 600 ticks, recalcul toutes les 20 ticks.
+- **[FAIT]** `EntityAIStay` : aucun déplacement, annule seulement le chemin en cours ; aucune manipulation de `motionX`/`motionZ`.
+- **[FAIT]** `EntityAIWanderAroundAnchor` : ancre capturée au démarrage, rayon 16 blocs, destination toutes les 60 à 120 ticks via `world.rand`.
+- **[FAIT]** `BehaviorExecutor` : lit `IntentArbiter.INSTANCE.current(...)`, installe au plus une tâche, gère `shouldExecute`/`startExecuting`/`continueExecuting`/`updateTask`/`resetTask` sans passer par `EntityAITasks`.
+- **[FAIT]** `EntityCompanion.onLivingUpdate` appelle l'exécuteur après `super`, côté serveur uniquement ; le chemin posé s'applique au tick suivant.
+- **[FAIT]** `GO_TO_POINT` : `ORDER_COME` vise la position du gardien ; `ORDER_GO_HOME` lit le foyer du profil dans `CompanionWorldData` (Overworld) et échoue proprement si le foyer est dans une autre dimension.
+
+## C. Modifications du code
+
+- **[FAIT]** Nouveaux : `sim/behavior/BehaviorAction`, `entity/ai/EntityAIFollowGuardian`, `EntityAIGoToPoint`, `EntityAIStay`, `EntityAIWanderAroundAnchor`, `BehaviorExecutor`.
+- **[FAIT]** Modifié : `entity/EntityCompanion` (champ `behavior`, accesseur `getBehavior()`, appel dans `onLivingUpdate`).
+- **[FAIT]** Test : `sim/behavior/BehaviorActionTest` (7).
+- **[FAIT]** Point de mapping : `World.getPlayerEntityByUUID` n'existe pas dans cette distribution ; `func_152378_a(UUID)` a été confirmé par `javap` et utilisé avec un commentaire.
+
+## D. Architecture et sécurité
+
+- **[FAIT]** Aucune classe client ; les tâches vivent dans `entity/ai` et ne touchent qu'au serveur (`tick()` sort si `worldObj.isRemote`).
+- **[FAIT]** Une seule tâche active : les mutex sont triviaux, aucun conflit de pathfinding possible entre deux tâches.
+- **[FAIT]** Les tâches ne décident pas de la cible : `EntityAIGoToPoint` reçoit des coordonnées, l'exécuteur les résout.
+- **[FAIT]** `PathNavigate` vanilla uniquement (D-P4-9) ; aucune file de chemins, aucun calcul hors tick.
+- **[FAIT]** Le foyer est lu dans les données du monde, jamais depuis le client.
+
+## E. Tests et vérifications
+
+- **[FAIT]** `./gradlew build --offline` → `BUILD SUCCESSFUL`, **253 tests, 29 suites**, 0 échec.
+- **[FAIT]** `everyIntentMapsToAnAction` : les 14 intentions ont une action non nulle.
+- **[FAIT]** `noIntentMeansNoAction`, `followFamilySharesOneTask`, `comeAndHomeUseThePointTask`, `stayFamilyIncludesRestForNow`, `wanderFamilySharesOneTask`, `autonomousBehavioursOfPhase4bHaveNoTaskYet`.
+- **[FAIT]** Ce que ces tests prouvent : la couverture et les regroupements d'actions. Ce qu'ils ne prouvent pas : le déplacement réel, l'arrêt, le pathfinding, l'absence de saccade, ni le changement d'intention en jeu.
+
+## F. Problèmes et limites
+
+- **[INCONNU]** Aucun test en jeu : les quatre tâches ne sont validées que par compilation et par le mapping testé.
+- **[FAIT]** `func_152378_a` est un nom non mappé : une mise à jour des mappings casserait la compilation, pas le comportement. À remplacer si le nom devient disponible.
+- **[FAIT]** `REST` et `ORDER_REST` réutilisent `STAY` : aucune animation `sleep`, conforme au report de D-P4-2.
+- **[FAIT]** `EAT`, `FLEE`, `IDLE` n'ont aucune tâche en 4a (comportements autonomes en 4b).
+- **[FAIT]** `GO_HOME` dépend de `CompanionWorldData` ; si les données ne sont pas chargées, la tâche n'est pas installée et le compagnon reste sur place — échec silencieux, à instrumenter en 4b.
+- **[INCONNU]** L'ordre d'appel relatif au scheduler n'existe pas encore : l'exécuteur lit l'arbitre à chaque tick, sans budget ni LOD.
+- **[FAIT]** Aucune mesure de coût : pas de `getBlock`, mais `PathNavigate` calcule des chemins et n'est pas instrumenté à ce stade.
+
+## G. Git
+
+- **[FAIT]** Branche `master`, HEAD `b0b96e5`, arbre non propre : 6 fichiers non suivis, `EntityCompanion` et `RAPPORT.md` modifiés.
+- **[FAIT]** Aucun staging, commit, push, fetch, pull, merge, rebase, tag ou changement de branche.
+- **[INCONNU]** État distant sans `fetch`.
+
+## H. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** L'utilisateur autorise P4a-03 sans Prism ni serveur de test.
+- **[INCONNU]** Aucune revue externe ; aucune auto-revue demandée.
+
+---
+
+## Addendum A1 — 2026-12-03 — Cible non recalculée entre deux ordres `GO_TO_POINT`, purge de l'arbitre
+
+- **[FAIT] Défaut corrigé** : l'exécuteur ne comparait que `BehaviorAction`. `ORDER_COME` puis `ORDER_GO_HOME` partagent `GO_TO_POINT` ; la tâche n'était donc pas réinstallée et la cible du premier ordre restait active.
+- **[FAIT]** `BehaviorExecutor` mémorise désormais `activeIntent` et décide avec `requiresRestart(action courante, intention courante, action suivante, intention suivante)` : réinstallation si l'une **ou** l'autre change.
+- **[FAIT]** `BehaviorExecutorTest` (5 tests) : même intention et même action → pas de redémarrage ; `ORDER_COME` → `ORDER_GO_HOME` → redémarrage ; action différente, perte d'intention et première intention → redémarrage.
+- **[FAIT]** `CommandQuotaHandler.onServerStopped` purge aussi `IntentArbiter.INSTANCE` ; la Javadoc de la classe couvre maintenant les états runtime de session.
+- **[FAIT]** `./gradlew build --offline` → `BUILD SUCCESSFUL` (41 s), **258 tests, 30 suites, 0 échec** ; jar `miyabicompanions-b0b96e5-master+b0b96e5994-dirty.jar`, **176056 octets**, SHA-256 `1dd32477cff316d87d7c3e82ad3d56d57ad85f033c6323e37e27496070452251`, bytecode 52.
+- **[INCONNU]** Toujours aucun test en jeu : le redémarrage de tâche n'est prouvé que par la méthode pure, pas par un déplacement observé.
+
+## Addendum A2 — 2026-12-03 — Installation retentée à chaque tick
+
+- **[FAIT] Défaut corrigé** : l'installation n'était tentée qu'au changement d'intention. Un refus de `shouldExecute()` (gardien à moins de 6 blocs pour « suivre », cible absente pour « venir » ou « rentrer ») restait donc définitif jusqu'au prochain ordre : le compagnon ne suivait jamais le gardien qui s'éloignait ensuite.
+- **[FAIT]** `BehaviorExecutor.tick` retente désormais l'installation à chaque tick tant qu'aucune tâche n'est active, via `shouldAttemptStart(action, hasActiveTask)`. L'échec est sans effet de bord : l'action et l'intention mémorisées ne changent pas, seule la tentative est répétée.
+- **[FAIT]** Coût : un `shouldExecute()` par tick et par compagnon sans tâche active, soit un test de distance et une recherche de joueur par UUID. Aucun pathfinding n'est calculé tant que la tâche ne démarre pas.
+- **[FAIT]** `BehaviorExecutorTest` : 3 tests ajoutés (`aPendingActionIsRetriedWhileNoTaskRuns`, `noRetryWhileATaskIsActive`, `nothingToAttemptWithoutAction`), 8 au total dans la classe.
+- **[FAIT]** `./gradlew build --offline` → `BUILD SUCCESSFUL` (43 s), **261 tests, 30 suites, 0 échec** ; jar `miyabicompanions-b0b96e5-master+b0b96e5994-dirty.jar`, **176165 octets**, SHA-256 `dfe8d45878d6f7e4c19c6618d19feb260dbde10f0f6d5874259b03623c26b424`, bytecode 52.
+- **[FAIT] Effet de bord assumé** : un ordre reste installé jusqu'à remplacement. Une fois « venir » terminé, si le gardien s'éloigne de nouveau de plus de 2 blocs, la tâche repart. C'est cohérent avec « l'ordre reste actif », mais à confirmer en jeu ; un ordre ponctuel nécessiterait un marqueur d'achèvement (P4a-04/P4b).
+- **[INCONNU]** Toujours aucun test en jeu : la reprise est prouvée par la condition testée, pas par un déplacement observé.
+
+## Addendum A3 — 2026-12-03 — Relecture à froid de P4a-03 et foyer via le cycle de vie
+
+- **[FAIT] Relecture** : audit réalisé par un agent distinct (`freebuff-auditor`), en lecture seule sur l'arbre non commité (HEAD `b0b96e5`). Ce n'est **pas** une revue humaine indépendante et il ne vaut ni validation ni autorisation.
+- **[FAIT] Constats rendus** : (1) lecture directe du foyer hors du cycle de vie ; (2) « aller à un point » se ré-arme sans fin après arrivée ou abandon ; (3) seuils incohérents 32 blocs (suivi) contre 48 (réseau) ; (4) `PathNavigate` peut charger des chunks faute de `blockExists` ; (5) tests limités à deux prédicats ; (6) qualité mineure (getter mort, `floor` maison, ambiguïté de `getActiveAction`).
+- **[DÉCISION]** L'utilisateur demande la correction du seul point (1), la lecture du foyer passant par le cycle de vie. Les autres constats sont consignés sans modification.
+- **[FAIT]** `CompanionLifecycle.findHome(UUID, int dimension)` ajouté : gaté par `isActive()` (donc fail-closed sur fichier illisible), vérifie la dimension, renvoie un `HomeLocation` immuable ou `null`. Exposition par `CompanionLifecycleHandler.findHome`.
+- **[FAIT]** `BehaviorExecutor.prepareGoToPoint` n'importe plus `MinecraftServer`, `World`, `CompanionProfile` ni `CompanionWorldData` ; il appelle `CompanionLifecycleHandler.INSTANCE.findHome(uuid, dimension)`.
+- **[FAIT]** `./gradlew build --offline` → `BUILD SUCCESSFUL` (39 s), **261 tests, 30 suites, 0 échec** ; jar `miyabicompanions-b0b96e5-master+b0b96e5994-dirty.jar`, **176867 octets**, SHA-256 `c664857b79c31be19da15af63558807d14295bccd63e2e4a346ee1d484a28b83`, bytecode 52.
+- **[PROPOSITION]** Constat (2) à traiter en priorité : résoudre la cible une seule fois au changement d'intention, conserver un état terminal (arrivé/abandonné) et ne retenter que l'installation ; sinon un `GO_HOME` injoignable recalcule un chemin toutes les 10 s indéfiniment. Aucune correction appliquée sans accord.
+- **[PROPOSITION]** Constats (3) et (4) : aligner le seuil de suivi sur la distance réseau (48) ou refuser explicitement au-delà de 32 ; vérifier `world.blockExists` avant `tryMoveToXYZ` et borner `GO_HOME`.
+- **[INCONNU]** Aucun test en jeu ; la résolution du foyer n'a pas de test unitaire (elle dépend d'un monde ouvert).
+
+## Addendum A4 — 2026-12-03 — GO_TO_POINT terminal, seuil de suivi 48, garde `blockExists`
+
+- **[FAIT] Ré-armement supprimé** : la cible de « aller à un point » est résolue **une seule fois**, au changement d'intention (`armGoToPoint`). Elle n'est plus recalculée à chaque tentative d'installation. Un ordre est terminal dans trois cas : arrivé, cible absente (gardien introuvable, foyer d'une autre dimension, stockage inactif) ou abandon après 600 ticks.
+- **[FAIT]** `BehaviorExecutor.goToPointFinished` : drapeau terminal par intention, remis à faux au changement d'intention ; `shouldAttemptStart(action, hasActiveTask, goToPointFinished)` refuse toute réinstallation tant qu'il est vrai. Le retry par tick ne concerne plus que les tâches installables plus tard (« suivre », gardien trop proche).
+- **[FAIT]** `EntityAIGoToPoint` : `hasTarget()` est désormais utilisé par l'exécuteur ; la tâche n'est installée que si la cible armée existe encore.
+- **[FAIT] Seuils alignés** : `EntityAIFollowGuardian.MAX_DISTANCE_BLOCKS` passe de 32 à **48**, égal à `MessageCompanionCommand.MAX_COMMAND_DISTANCE` (commentaire croisé dans les deux fichiers). Un ordre « suivre » accepté entre 32 et 48 blocs produit maintenant un déplacement.
+- **[FAIT] Chunks** : garde `worldObj.blockExists` avant chaque `tryMoveToXYZ` / `tryMoveToEntityLiving` dans `EntityAIGoToPoint`, `EntityAIWanderAroundAnchor` et `EntityAIFollowGuardian`. Chunk non chargé → aucun chemin, donc aucun chargement de terrain ; la flânerie saute le tour et retentera après son cooldown.
+- **[FAIT]** `BehaviorExecutorTest` : 3 tests ajoutés (GO_TO_POINT terminal non réarmé, GO_TO_POINT en attente installé, drapeau sans effet sur les autres actions), 11 au total dans la classe.
+- **[FAIT]** `./gradlew build --offline` → `BUILD SUCCESSFUL` (32 s), **264 tests, 30 suites, 0 échec** ; jar `miyabicompanions-b0b96e5-master+b0b96e5994-dirty.jar`, **177399 octets**, SHA-256 `427b75fd5d3b4bf9bc29f15ee7fe4d119aaaa4d273acb1bf2ca40e9424abf817`, bytecode 52.
+- **[INCONNU]** Aucun test en jeu : ni l'arrêt après arrivée, ni le refus de navigation sur chunk absent ne sont observés ; seul le comportement des prédicats est testé.
+- **[PROPOSITION]** Restent ouverts : test d'intégration de l'exécuteur avec un double de tâche ; choix d'un ordre ponctuel vs continu pour « venir » (désormais ponctuel par construction).
+
+## Addendum A5 — 2026-12-03 — Ordre identique réémis : numéro d'ordre
+
+- **[FAIT] Défaut corrigé** : depuis que GO_TO_POINT est terminal, un second ordre identique (« viens » deux fois) ne redémarrait pas : `requiresRestart` ne comparait que l'action et le type d'intention. Le drapeau terminal du premier ordre absorbait le second.
+- **[FAIT]** `IntentArbiter.submitOrder` attribue désormais un numéro monotone (`ActiveIntent.orderSequence`) à chaque ordre accepté, même identique au précédent ; les intentions autonomes et les réflexes portent 0.
+- **[FAIT]** `BehaviorExecutor` mémorise `activeOrderSequence` et compare action, type **et** numéro : un ordre réémis réinitialise la cible, l'état terminal et l'installation. Le numéro n'est pas remis à zéro par `clear()` : il reste monotone sur la vie du processus.
+- **[FAIT]** `BehaviorExecutorTest` : `aReissuedIdenticalOrderRestarts` et `anUnchangedAutonomousIntentKeepsTheTask` ajoutés ; les cinq tests existants passent à la signature à six paramètres. 13 tests dans la classe.
+- **[FAIT]** `./gradlew build --offline` → `BUILD SUCCESSFUL` (15 s), **266 tests, 30 suites, 0 échec** ; jar `miyabicompanions-b0b96e5-master+b0b96e5994-dirty.jar`, **177703 octets**, SHA-256 `a64c2bdeb2c05d3b2ae6545b49730dba15677df0cdef080546336393c3aafcc4`, bytecode 52.
+- **[FAIT] Commit** : P4a-03 commité avec les addenda A1–A5 ; l'entrée archivée `INT-20261201-03` est incluse dans le même commit, sinon la suppression correspondante dans `RAPPORT.md` perdrait son contenu.
+- **[INCONNU]** Aucun test en jeu : la réémission est prouvée par le prédicat, pas par deux ordres observés.
 
 # INT-20261203-02 — P4a-02 : arbitre d'intentions serveur
 
@@ -1164,99 +1292,5 @@ Aucune modification de code Java, de ressource, de build ou de dépendance. Les 
 3. `DANGER` doit-il être publié aussi pour les dégâts létaux, alors que le profil passera en `DEATH` et ne sera plus simulé ?
 4. Les événements destinés à un profil non chargé doivent-ils être conservés (plafond 256) ou refusés immédiatement ?
 5. La cadence de 20 ticks et le plafond de 64 profils par passe sont-ils adaptés au test à 16 compagnons de P3-10 ?
-
----
-
-# INT-20261201-03 — Revue à froid du Lot 2 et avis de préparation du Lot 3
-
-## Périmètre de revue
-
-- **[DÉCISION]** Demande utilisateur du 2026-12-01 : « Fais une revue de code du Lot 2 avec un regard neuf, puis dis-moi si le Lot 3 peut démarrer. »
-- **[FAIT]** Fichiers relus : `CompanionEvent`, `CompanionEventBus`, `NeedSource`, `NeedsSystem`, `EmotionSystem`, leurs trois tests, `DomainTypesTest`, `CompanionProfile`, `PHASE3_PREPARATION.md` (tickets P3-04 à P3-11) et `CURRENT_STATE.md`.
-- **[FAIT]** Aucun fichier de code n'est modifié. Seuls ce rapport et l'archivage de `INT-20261130-01` changent.
-- **[FAIT]** Hors périmètre : implémentation du Lot 3, corrections de code, configuration Forge, HUD, GeckoLib, réseau, serveur, monde, commit/push/fetch/staging.
-- **[FAIT]** Cette revue est une **auto-revue à froid** : l'agent est l'auteur du code. Elle ne remplace pas la revue externe de Cline (`AGENTS.md` §1 et §10) et ne vaut ni validation ni autorisation.
-
-## A. Informations générales
-
-- **[FAIT]** Date : 2026-12-01 ; Windows ; cible Java 8 / GTNH 2.9.2 ; Gradle 9.7.1 ; build hors ligne.
-- **[FAIT]** Branche `master`, HEAD `1b07957` ; arbre non propre, aucun élément indexé.
-- **[FAIT]** Aucun serveur, monde, client, EULA, commit, push, fetch, merge, rebase ou changement de branche.
-
-## B. Résumé des travaux
-
-- **[FAIT]** Relecture intégrale des cinq classes `sim` et de leurs 24 tests, avec vérification des invariants annoncés (bornes, déterminisme, ordre, pureté).
-- **[FAIT]** `./gradlew test spotlessCheck --rerun-tasks --offline` : **146 tests, 15 suites, 0 échec, 0 erreur, 0 ignoré**, `BUILD SUCCESSFUL`. Les trois suites `sim` comptent 5 + 13 + 6 = 24 tests.
-- **[FAIT]** `grep` des imports : aucune référence `net.minecraft`, `cpw.*`, `client`, `entity`, `lifecycle` ou `persistence` dans `com.miyabi.companions.sim`.
-- **[FAIT]** Aucun défaut bloquant trouvé : les trois systèmes restent purs, bornés et déterministes, et aucune remarque n'impose de modifier leur API avant le Lot 3.
-- **[FAIT]** Huit points de vigilance et six points mineurs sont consignés en section F ; la plupart sont des contrats à figer dans le pilote P3-07, pas des bugs du Lot 2.
-- **[FAIT]** Avis : le Lot 3 peut démarrer techniquement, sous réserve de figer cinq contrats au début de P3-07 et de corriger tôt deux points d'exploitation (boucle de diffusion, journalisation).
-
-## C. Modifications du code
-
-Aucune modification de code. Aucun fichier Java, ressource, build ou dépendance n'est touché. Les seuls changements sont documentaires : cette entrée, l'index et l'archivage verbatim de `INT-20261130-01` dans `reports/INT-20261130-01.md`.
-
-## D. Architecture et sécurité
-
-- **[FAIT]** Le paquet `sim` ne dépend que de `java.*` et de `com.miyabi.companions.data` ; il ne charge aucune classe client et n'ouvre aucun réseau.
-- **[FAIT]** Le bus est documenté comme réservé au thread serveur et non synchronisé ; aucun accès concurrent n'est introduit par le Lot 2.
-- **[FAIT]** Les bornes sont défendues à trois niveaux : constructeur d'événement (intensité 0–100), setters de profil (clamp), systèmes (clamp avant écriture).
-- **[HYPOTHÈSE]** `java.util.logging` n'est pas le canal utilisé par le mod (`MiyabiCompanions.LOG` est un `log4j`), et les erreurs d'abonnés pourraient ne pas apparaître dans `logs/latest.log` en jeu. Non vérifié en serveur.
-
-## E. Tests et vérifications
-
-| Commande | Résultat | Ce que cela prouve | Ce que cela ne prouve pas |
-|---|---|---|---|
-| `./gradlew test spotlessCheck --rerun-tasks --offline` | `BUILD SUCCESSFUL`, 146 tests, 15 suites, 0 échec/erreur/ignoré | les tests passent sur l'arbre courant et le formatage est conforme | le comportement en jeu, la performance, l'intégration serveur |
-| `grep` des imports Minecraft/Forge/client dans `sim` | aucun résultat | le paquet `sim` reste indépendant de Minecraft, Forge et du client | l'absence de dépendance transitive par `data` |
-| Lecture des trois tests `sim` | 24 tests ciblés | les invariants listés sont couverts | les cas limites listés en F |
-
-- **[FAIT]** Les tests rejoués ne sont pas un cache : `--rerun-tasks` a réexécuté compilation et tests.
-- **[FAIT]** Couverture constatée : bornes et monotonie, indépendance de fréquence de la décroissance, plafond hors ligne, sentinelle `lastNeedsTick == 0`, ordre événement/décroissance/passif, effets exacts, hystérésis 200/350, ignorance d'un autre profil, ordre et isolation du bus, réentrance, dominance, pondération par le courage, bornes sur 500 itérations.
-- **[FAIT]** Non couvert par les tests actuels : validations de constructeur (`decayMultiplier` NaN/hors bornes, plafond négatif), sentinelle `lastMoodTick == 0`, horloge qui recule, `advance` sans aucun changement, neutralité des traits à 50, abonné ajouté pendant une diffusion, gestion d'une `Error` dans un abonné.
-
-## F. Problèmes et limites
-
-### Points de vigilance (à traiter en P3-07 ou juste après)
-
-1. **F3-01 — Boucle de diffusion non bornée (moyen).** `CompanionEventBus.publish` draine la file tant qu'elle n'est pas vide. Un abonné qui republie le même événement à chaque réception boucle indéfiniment sur le thread serveur, sans garde ni test. **[FAIT]** (lecture de `publish`). Proposition : plafond d'événements par drainage, journalisation et abandon propre ; test dédié.
-2. **F3-02 — Émotions sans plafond de rattrapage (moyen).** `EmotionSystem.advance` calcule `elapsed = effectiveNow - last` sans plafond ; au-delà de 80 ticks, `rise = 1` et les intensités sautent directement aux cibles. Après une longue absence, l'humeur n'est pas lissée. **[FAIT]**. Décision à prendre : plafonner comme les besoins (24 000 ticks) ou assumer le retour instantané à la cible.
-3. **F3-03 — Restauration passive dépendante de la fréquence (moyen, documentaire).** `applyPassiveRestoration` ajoute exactement +1 par appel, alors que la décroissance est indépendante du découpage. Un lag de 100 ticks ou un rattrapage hors ligne ne donnent qu'un point. **[FAIT]**. L'invariant « la fréquence d'échantillonnage ne change pas le résultat » n'est donc vrai que pour la décroissance ; à documenter et à refléter dans la simulation de 3 jours (cadence fixe de 20 ticks).
-4. **F3-04 — Horloge qui recule (moyen).** `effectiveNow = Math.max(now, last)` : si `now < last` (copie de monde, restauration de sauvegarde, changement de source de temps), la décroissance est gelée jusqu'à ce que le temps dépasse l'ancien horodatage, sans journal ni réinitialisation. **[FAIT]**. P3-07 doit définir la source de `now` (`totalWorldTime` ?) et la politique de remise à zéro.
-5. **F3-05 — Profil marqué modifié à chaque passe (moyen, I/O).** `setLastNeedsTick` et `setLastMoodTick` appellent `markDirty` ; une passe toutes les 20 ticks marque donc le profil dirty en permanence. Un flush naïf écrirait le `.dat` toutes les secondes. **[FAIT]**. Recommandation : throttle de sauvegarde (par exemple 600 ticks) ou séparation entre horodatage et persistance.
-6. **F3-06 — Double application possible des événements (contrat).** `NeedsSystem.applyEvent` et `EmotionSystem.applyEvent` sont publics, et `advance`/`pass` acceptent aussi une liste d'événements. Si le pilote abonne les systèmes au bus **et** leur passe la même liste, les effets sont comptés deux fois. **[FAIT]**. Contrat à figer : un tampon d'événements drainé une seule fois par passe, ou abonnement au bus, jamais les deux. Le rattrapage hors ligne doit précéder les événements temps réel, sinon la restauration est immédiatement consommée par la décroissance.
-7. **F3-07 — Journalisation hors convention (moyen, observabilité).** `CompanionEventBus` utilise `java.util.logging`, alors que le mod utilise `log4j` via `MiyabiCompanions.LOG`. Les erreurs d'abonnés risquent de ne pas figurer dans le journal Forge. **[FAIT]** pour l'incohérence, **[HYPOTHÈSE]** pour l'absence dans `logs/latest.log`. À trancher : accepter JUL pour garder `sim` pur, ou passer par le logger du mod (dépendance Forge assumée).
-8. **F3-08 — Bus sans désinscription (faible à moyen).** Aucune méthode `unsubscribe`/`clear` ; un bus qui survit au chargement d'un monde accumulerait les abonnés. **[FAIT]**. À trancher avec le cycle de vie du pilote.
-
-### Points mineurs
-
-- **F3-09** — `NeedsSystem.applyEvent` ignore `event.getIntensity()` sauf pour `DANGER` : un `FED` d'intensité 0 rend quand même +400 satiété, alors que l'intensité pondère les émotions. À documenter pour `debug event <type> [intensité]`.
-- **F3-10** — `EmotionSystem.dominant` retourne `JOY` quand les huit intensités sont à 0 : il n'existe pas d'état « neutre ». La fiche de debug affichera « JOY (0) ».
-- **F3-11** — `DECAY_PER_10_000_TICKS` est indexé par `ordinal()` sans vérifier sa longueur contre `NeedType.values().length` ; un besoin ajouté produirait une `ArrayIndexOutOfBoundsException` à l'exécution. Un test d'alignement suffirait.
-- **F3-12** — `NeedSource.PROXIMITY` et `NeedSource.SAFE_RECOVERY` ne sont jamais utilisés, et le paramètre `source` de `restore` n'est que vérifié non nul puis ignoré. Assumé (diagnostic), mais trompeur.
-- **F3-13** — `ignoredAlerted` n'est jamais purgé quand un profil disparaît et n'est pas persisté : l'alerte peut se répéter après redémarrage. Limite déjà documentée.
-- **F3-14** — Seules les `RuntimeException` sont isolées ; une `Error` interrompt la diffusion et laisse des événements en file, rejoués à la publication suivante.
-
-### Ce qui n'est pas un défaut
-
-- **F3-15** — La sentinelle `lastNeedsTick == 0` et l'absence de décroissance au premier chargement sont conformes au plan (§4.3).
-- **F3-16** — Les arrondis entiers de `applyPercent` et `decayedPoints` sont déterministes et documentés ; le télescopage de la décroissance est correctement exploité.
-- **F3-17** — L'égalité de dominance est tranchée par l'ordre de l'énumération, jamais par une `HashMap`.
-
-## G. Git
-
-- Branche `master`, HEAD `1b07957` ; arbre non propre avant et après (fichiers du Lot 1 et du Lot 2 modifiés ou non suivis).
-- Aucun staging, commit, push, fetch, merge, rebase ni changement de branche.
-- Fichiers touchés par cette intervention : `RAPPORT.md`, `reports/INT-20261130-01.md`. Aucun fichier Java.
-
-## H. Revue externe (Cline)
-
-**Statut : en attente.** Questions prioritaires :
-
-1. La boucle de diffusion non bornée (F3-01) doit-elle être corrigée avant P3-07, ou peut-elle être traitée comme garde défensive du pilote ?
-2. Le plafond de rattrapage des émotions (F3-02) doit-il être identique à celui des besoins (24 000 ticks) ?
-3. La restauration passive par appel (F3-03) est-elle acceptable, ou faut-il la rendre proportionnelle au temps écoulé ?
-4. La journalisation JUL du bus (F3-07) est-elle un risque d'observabilité suffisant pour imposer `log4j` dans `sim` ?
-5. Les contrats de drainage des événements et de source de temps (F3-04, F3-06) doivent-ils être spécifiés dans `PHASE3_PREPARATION.md` avant l'implémentation de P3-07 ?
 
 ---

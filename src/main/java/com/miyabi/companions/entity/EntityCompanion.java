@@ -10,6 +10,7 @@ import net.minecraft.util.DamageSource;
 import net.minecraft.world.World;
 
 import com.miyabi.companions.MiyabiCompanions;
+import com.miyabi.companions.entity.ai.BehaviorExecutor;
 import com.miyabi.companions.item.ItemMiyabiDebugger;
 import com.miyabi.companions.lifecycle.SimulationHandler;
 
@@ -118,6 +119,9 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
 
     /** Filtre les doubles appels d'interaction d'un même joueur dans le même tick. */
     private final InteractionGate interactionGate = new InteractionGate();
+
+    /** Exécuteur d'intentions, créé à la demande et utilisé côté serveur seulement. */
+    private BehaviorExecutor behavior;
 
     /**
      * Usine d'animations GeckoLib : détient les contrôleurs et l'horloge d'animation de cette entité.
@@ -264,6 +268,14 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
             this.motionY = Math.min(this.motionY + WATER_BUOYANCY, WATER_MAX_UPWARD_MOTION);
         }
         super.onLivingUpdate();
+
+        // Phase 4a : l'exécuteur lit l'intention courante et installe au plus une tâche. Appelé
+        // après super pour ne pas interférer avec la physique de ce tick ; le chemin posé
+        // s'applique au tick suivant, invisible en jeu.
+        if (!this.worldObj.isRemote) {
+            this.getBehavior()
+                .tick();
+        }
     }
 
     // ------------------------------------------------------------------
@@ -497,6 +509,14 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
             throw new IllegalArgumentException("profileUuid must not be nil");
         }
         this.profileUuid = profileUuid;
+    }
+
+    /** Exécuteur d'intentions du compagnon ; jamais {@code null} après le premier appel. */
+    public BehaviorExecutor getBehavior() {
+        if (this.behavior == null) {
+            this.behavior = new BehaviorExecutor(this);
+        }
+        return this.behavior;
     }
 
     public UUID getOwnerUuid() {

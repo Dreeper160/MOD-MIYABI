@@ -152,6 +152,29 @@ public final class CompanionLifecycle {
         return this.claims.get(profileUuid);
     }
 
+    /**
+     * Foyer d'un profil, uniquement s'il appartient à la dimension demandée.
+     *
+     * <p>
+     * Passe par {@link #isActive()} : un fichier illisible ne produit aucun foyer, comme le reste du
+     * cycle de vie. Les appelants (exécuteur de comportement) ne lisent donc jamais les données du
+     * monde directement, et l'échec reste fail-closed.
+     * </p>
+     *
+     * @return les coordonnées, ou {@code null} si le profil est inconnu, le stockage inactif ou le
+     *         foyer situé dans une autre dimension
+     */
+    public HomeLocation findHome(UUID profileUuid, int dimension) {
+        if (profileUuid == null || !isActive()) {
+            return null;
+        }
+        CompanionProfile profile = this.data.get(profileUuid);
+        if (profile == null || profile.getHomeDimension() != dimension) {
+            return null;
+        }
+        return new HomeLocation(profile.getHomeX(), profile.getHomeY(), profile.getHomeZ());
+    }
+
     /** Nombre de revendications actives (diagnostic). */
     public int getClaimCount() {
         return this.claims.size();
