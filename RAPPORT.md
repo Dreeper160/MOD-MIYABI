@@ -202,6 +202,15 @@
 - **[INCONNU]** Le déroulé des essais de `GO_HOME` et `COME` (ce qui a été vu) n'est connu que par la déclaration du testeur.
 - **[PROPOSITION]** Si `STAY`, `REST` et `WANDER` ont aussi été essayés, le dire suffira à passer la preuve 1 en OK sur rapport.
 
+## Addendum A10 — 2026-12-03 — Preuve 6 : OK, et un `FOLLOW` ne survit pas au rechargement
+
+- **[FAIT] Preuve 6 exécutée** (rapport utilisateur, 2026-12-03) : un `FOLLOW`, la sortie du monde pendant que le compagnon suit, puis le rechargement — aucun doublon d'entité, aucun crash.
+- **[FAIT] Comportement observé** : au retour dans le monde, les compagnons qui étaient en `FOLLOW` ne suivent plus ; ils restent sur place.
+- **[DÉCISION] Utilisateur** : garder ce comportement — « je trouve que c'est une bonne chose donc on laisse ça comme ça ». Consigné comme attendu de la 4a, pas comme un défaut.
+- **[HYPOTHÈSE]** La cause est l'absence de persistance d'intention, pas la politique hors-ligne : `config/miyabicompanions.cfg` porte `ownerOfflinePolicy=GO_HOME`, et cette politique ne fait rien sans foyer enregistré. À confirmer par `/miyabi debug profile <uuid>`.
+- **[PROPOSITION]** L'inscrire dans la 4b comme règle explicite — « un ordre ne traverse pas un rechargement » — plutôt que de la laisser dépendre d'un effet de bord.
+- **[FAIT]** Preuve 6 passe de « non vérifié » à **OK sur rapport utilisateur** dans §10.2 du protocole.
+
 
 ---
 

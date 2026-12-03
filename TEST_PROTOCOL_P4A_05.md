@@ -386,7 +386,7 @@ est le reflet, pas la référence.
 | 3 | Thread de `onMessage` | §10.2.2 | **OK** côté serveur : 39 lignes `[NET-THREAD] … "Server thread"` ; volet client non observable |
 | 4 | Aucun chunk chargé par un ordre ou une tâche | §10.2.3 | **N/A faute d'instrumentation** : `F3` ne compte que les renderers du client, aucun compteur de `ChunkEvent.Load` n'est exposé |
 | 5 | Spam léger | §10.2.4 | **N/A à la main** : il faudrait plus de 10 ordres/s soutenus, hors de portée de clics humains |
-| 6 | Redémarrage pendant une tâche | §10.2.5 | **non vérifié** |
+| 6 | Redémarrage pendant une tâche | §10.2.5 | **OK sur rapport utilisateur** : pas de doublon, pas de crash ; un compagnon qui suivait ne suit plus au retour — comportement **accepté** le 2026-12-03 |
 | 7 | Matrice des refus | §10.3 | **partiel** : `COOLDOWN` prouvé trois fois (21:37:32, 21:38:40 ×2) ; `OUT_OF_RANGE` non tracé ; les autres codes hors de portée |
 
 #### 10.2.1 Six ordres, en solo
@@ -427,6 +427,8 @@ Un ordre par ligne, donné **depuis la GUI** (touche `M`, §2.5) et, pour au moi
 - Contrôles, dans cet ordre : `/miyabi debug profiles` (même nombre qu'avant), `/miyabi debug nearby` (au plus une entité par compagnon), `/miyabi debug profile <uuid>` (entité vivante, chunk `lastKnown`).
 - **Piège** : après rechargement, le compagnon peut être dans un chunk non chargé et donc invisible — partir le voir avant de conclure « perdu ».
 - Attendu : aucun doublon, aucun crash, profil intact, et **la tâche ne reprend pas** (aucune intention n'est persistée) : ce n'est pas un échec, c'est le comportement de la 4a. Consigner ce qui est observé, pas ce qui est espéré.
+- **[FAIT] Observé le 2026-12-03** : après un aller-retour hors du monde, un compagnon en `FOLLOW` ne suit plus ; il reste sur place. **[DÉCISION]** L'utilisateur garde ce comportement — c'est un `STAY` de fait, plus sûr qu'un compagnon qui repart tout seul.
+- **[HYPOTHÈSE]** Ce n'est pas la politique hors-ligne qui le produit : `config/miyabicompanions.cfg` porte `ownerOfflinePolicy=GO_HOME`, et cette politique ne fait rien quand aucun foyer n'est enregistré (`BehaviorExecutor` renvoie `false`). L'effet visible vient de l'absence de persistance d'intention. À confirmer par `/miyabi debug profile <uuid>` (foyer enregistré ou non).
 
 ### 10.3 Matrice des refus
 
