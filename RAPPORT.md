@@ -216,7 +216,8 @@
 - **[DÉCISION] Utilisateur** : la phase 4a est close avec les dérogations ci-dessous — demande du 2026-12-03 : « applique dans `TEST_PROTOCOL_P4A_05.md` et `RAPPORT.md` le texte de clôture ».
 - **[FAIT] Prouvé** : cinq ordres sur six tracés et acquittés (`FOLLOW`, `GO_HOME`, `COME`, `REST`, `WANDER` — compteurs : instantané de §9.4) ; `onMessage` sur le thread serveur ; refus `COOLDOWN` et `OUT_OF_RANGE` observés, ces derniers sans `[INTENT]` ; redémarrage pendant `FOLLOW` sans doublon ni perte (A10) ; vitesse `0.35D` confirmée visuellement ; 276 tests, 0 échec ; jar 190 188 o, SHA `4ae23e8d…`, bytecode 52.
 - **[FAIT] Non prouvé** : seul `STAY` n'est pas tracé (preuve 1, 5 ordres sur 6) ; preuve 4 (chunks) ; preuve 5 (spam) ; cas `10` (second compte) ; volet client du thread.
-- **[DÉCISION] Dérogations** : deux clients (§10.1), preuve 4, preuve 5, cas `10`.
+- **[DÉCISION] Dérogations prononcées** : deux clients (§10.1), preuve 4, preuve 5, cas `10`.
+- **[PROPOSITION] Dérogations à prononcer** : ordre `STAY` (non tracé : 5 ordres sur 6) et **volet LAN** (seul le solo est mesuré, alors que `ROADMAP.md` exige les six ordres en solo *et* en LAN). Sans elles, la clôture reste partielle sur ces deux points.
 - **[FAIT]** Les compteurs d'A9 (`FOLLOW` 24, 39 `[NET-THREAD]`) décrivaient l'arrêt de 21:48 ; l'instantané de référence est celui de §9.4, arrêté à **22:24:47**.
 - **[INCONNU]** : la voie employée pour les deux `OUT_OF_RANGE` ; le déroulé visuel de `GO_HOME` et `COME` au-delà de l'acquittement.
 - **[PROPOSITION]** 4b : ordre `STAY` par la GUI (seul ordre non tracé), compteur `ChunkEvent.Load` dans `CompanionLifecycleHandler.onChunkLoad` pour la preuve 4, et test sur serveur dédié.
