@@ -1,6 +1,6 @@
 # Protocole P4A-05 — GUI d'ordres, corrélation des acquittements et choix du plus proche
 
-> **Statut** : protocole **préparé** le 2026-12-03, **aucun test en jeu exécuté** pour le rédiger.
+> **Statut** : protocole **préparé** le 2026-12-03, **aucun test en jeu exécuté** pour le rédiger ; les observations de la session sont en §9.2 à §9.4.
 > Aucun serveur, monde, client, EULA, déploiement ou commit n'a été lancé pour l'établir.
 >
 > **Cible** : GTNH 2.9.2, Forge 10.13.4.1614, JVM Java 8, bytecode 52.
@@ -303,7 +303,7 @@ compagnon de A. **N/A** si le second compte est indisponible.
 | Langue du client | `lang:en_US` (relevé dans `options.txt` de l'instance source) — confirmé à l'écran (libellés anglais « Companion orders », « Follow », « Done » dans la capture du 2026-12-03) |
 | GUI scale | `guiScale:2` (`options.txt`) — à confirmer ; `fullscreen:false`, `overrideWidth/Height:0` donc fenêtre non forcée |
 | Résolution de la fenêtre | **à remplir** (aucune résolution imposée par Prism) |
-| Branche et HEAD (`git log -1 --oneline`) | `master`, `4d83388 P4a-05 : §9.1 renseigné depuis l'instance de test GTNH P4A-05` **au moment du build (20:26)** ; depuis, `00a239b` porte le correctif commité |
+| Branche et HEAD (`git log -1 --oneline`) | `master`, `4d83388 P4a-05 : §9.1 renseigné depuis l'instance de test GTNH P4A-05` **au moment du build (20:26)** ; depuis, le correctif est commité (`00a239b`) ; le HEAD courant se lit par `git log -1`, il n'est pas figé ici |
 | Arbre propre ? (`git status --short`) | **non au moment du build** : 6 fichiers `src/` modifiés (correctifs bus FML et vitesse, plus deux commentaires) et 1 test non suivi ; **oui depuis `00a239b`** (2026-12-03) |
 | Jar installé (nom) | `miyabicompanions-4d83388-master+4d8338833f-dirty.jar` — **190 188 octets**. Le nom est celui du jar précédent : c'est la taille (ou le SHA) qui distingue les deux, pas le menu Mods |
 | SHA-256 du jar (`sha256sum`) | `4ae23e8db53e99d0c493bf500d96e9ba0e61181a097fccae5f2ad372594c6d66` (vérifié deux fois le 2026-12-03 à 20:32 : sur `build/libs/` et sur la copie installée dans `mods/`) |
@@ -337,7 +337,7 @@ est le reflet, pas la référence.
 
 | Heure | Cas | Symptôme observé | Extrait de log / capture | Statut |
 |---|---|---|---|---|
-| 2026-12-03 19:27:49 | avant tout cas | Crash du client au démarrage (`Description: Initializing game`) : `IllegalArgumentException` dans `EventBus.register`, la méthode `CommandQuotaHandler.onServerStopped(FMLServerStoppedEvent)` n'acceptant pas d'événement pour un abonné | `crash-reports/crash-2026-12-03_19.27.49-client.txt`, conservé tel quel ; pile `CommandQuotaHandler.register` → `CommonProxy.init` → `MiyabiCompanions.init` | corrigé avant la relance de 19:34 (3 fichiers : `CommandQuotaHandler`, `MiyabiCompanions`, `CommonProxy` ; build vert, 274 tests relevés le 2026-12-03 à 19:32, non rejoués depuis) ; correctif inclus dans le jar courant, non revu par un tiers |
+| 2026-12-03 19:27:49 | avant tout cas | Crash du client au démarrage (`Description: Initializing game`) : `IllegalArgumentException` dans `EventBus.register`, la méthode `CommandQuotaHandler.onServerStopped(FMLServerStoppedEvent)` n'acceptant pas d'événement pour un abonné | `crash-reports/crash-2026-12-03_19.27.49-client.txt`, conservé tel quel ; pile `CommandQuotaHandler.register` → `CommonProxy.init` → `MiyabiCompanions.init` | corrigé avant la relance de 19:34 (3 fichiers : `CommandQuotaHandler`, `MiyabiCompanions`, `CommonProxy` ; build vert, 274 tests le 2026-12-03 à 19:32 ; la suite rejouée à 20:26 les inclut, 276 tests) ; correctif inclus dans le jar courant, non revu par un tiers |
 | 2026-12-03 après 19:57 | P4A-05-04 / -05 (« Suivre ») | À l'ordre « Suivre », le compagnon se déplace très vite, « comme s'il se téléportait presque » ; l'acquittement est reçu (`OK`) à chaque clic | Cause : `SharedMonsterAttributes.movementSpeed` laissé au défaut 0,7 alors qu'aucune classe de la hiérarchie ne le fixe ; vitesse ≈ 44 × attr² → ~21 blocs/s. Capture utilisateur (deux compagnons, pied de page) ; jar alors installé (relevé à 19:32, ce fichier n'est plus sur disque) : 189 948 o, SHA `e4718a24…` | corrigé dans le jar installé le 2026-12-03 à 20:32 (0,35 + réapplication au chargement NBT ; 276 tests verts, bytecode 52) — **confirmé par le testeur** (observation visuelle le 2026-12-03, après 20:40 : « le correctif de vitesse marche ») ; aucune vitesse en blocs/s mesurée |
 
 ### 9.4 Clôture de la session
