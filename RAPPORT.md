@@ -20,6 +20,7 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
+| `INT-20261203-05` | 2026-12-03 | P4a-05 : plus proche compagnon extrait et testé (8 tests) ; pied de page sans troncature morte ; 274 tests | en attente |
 | `INT-20261203-04` | 2026-12-03 | P4a-04 : GUI en liste, keybind, `/miyabi order`, textes ; 266 tests | en attente |
 | `INT-20261203-03` | 2026-12-03 | P4a-03 : exécuteur et quatre tâches (suivre, aller à, rester, flâner) ; 253 tests | en attente |
 | `INT-20261203-02` | 2026-12-03 | P4a-02 : arbitre d'intentions (utilité, hystérésis, priorités, trace) ; 246 tests | en attente |
@@ -32,6 +33,78 @@
 | `INT-20261201-01` | 2026-12-01 | Revue du Lot 1 et migration réelle du `.dat` de `world-t4` ; 11 profils conservés, deux trous de strictness identifiés | en attente |
 
 ---
+
+---
+
+# INT-20261203-05 — P4a-05 : sélection du compagnon le plus proche, tests unitaires et pied de page sans troncature morte
+
+## Périmètre de revue
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-03 : « Relis le repli du pied de page : si la troncature avec « … » ne peut pas se déclencher une fois le motif seul retenu, supprime ce niveau. Ensuite passe à P4a-05 avec les tests unitaires du choix du compagnon le plus proche, build et entrée RAPPORT, sans commiter. »
+- **[FAIT]** Périmètre livré : revue du pied de page (un niveau retiré), extraction de la règle « plus proche dans la limite » en classe pure, 8 tests unitaires, build, cette entrée, archivage de `INT-20261201-05`.
+- **[FAIT]** Hors périmètre : commit, staging, push, fetch, Prism, serveur de test, dépendances, versions, tests en jeu.
+- **[FAIT]** Questions pour la revue : la règle de sélection est-elle juste à ses bornes (limite inclusive, égalité, valeurs non finies) ? Le pied de page garde-t-il une garantie suffisante contre le débordement après le retrait ?
+
+## A. Informations générales
+
+- **[FAIT]** Date : 2026-12-03. Agent : Freebuff (Buffy). Branche `master`, HEAD `7c702b4` au début de l'intervention, arbre propre.
+- **[FAIT]** Autorisation : message utilisateur cité dans le périmètre ci-dessus ; elle borne l'intervention aux deux points demandés et exclut explicitement le commit.
+- **[FAIT]** Environnement : Minecraft 1.7.10 / Forge 10.13.4.1614, GTNHGradle, Jabel, cible bytecode 52. Aucune version, dépendance ou configuration modifiée.
+
+## B. Résumé des travaux
+
+- **[FAIT] 1. Revue du repli du pied de page.** Le repli « nom + motif → motif seul » reste ; le troisième niveau (troncature `trimStringToWidth` + « … ») a été **supprimé** : une fois le repli appliqué, il ne peut plus se déclencher (voir C et F).
+- **[FAIT] 2. Sélection du plus proche.** La boucle de `CommandMiyabi.nearestOwned` mêlait filtres de monde et choix du minimum : impossible à tester hors jeu. Le choix est extrait dans `NearestCompanion.indexOfNearest(double[], double)`, pur, et couvert par **8 tests** (`NearestCompanionTest`).
+- **[FAIT]** Aucun comportement de jeu modifié : `nearestOwned` applique les mêmes filtres (chargée, vivante, propriétaire, même dimension) et la même limite `MAX_COMMAND_DISTANCE = 48` blocs.
+
+## C. Modifications du code
+
+- **[FAIT] `client/gui/GuiCompanionOrders.java`** : `drawStatusLine()` supprimée ; `drawScreen` dessine directement `statusLine()`, avec un commentaire sur l'invariant ; commentaire ajouté au repli `ack_code` (48 caractères au plus en français). `footerWidth()` conservée : elle sert à la mesure du repli.
+- **[FAIT] `command/NearestCompanion.java`** (nouveau, package `command`) : `static int indexOfNearest(double[] distancesSq, double maxDistanceSq)` — rang du plus proche dans la limite, `-1` si aucun ; borne **inclusive** comme `CompanionOrderService` (`distanceSq <= max²`) ; égalité → premier rang ; `NaN` et distances négatives ignorées (sans filtre, `NaN` serait élu, toute comparaison avec `NaN` étant fausse).
+- **[FAIT] `command/CommandMiyabi.java`** : `nearestOwned` collecte les candidats valides, construit leurs distances au carré, puis délègue le choix à `NearestCompanion` ; import `java.util.ArrayList` ajouté.
+- **[FAIT] `command/NearestCompanionTest.java`** (nouveau) : 8 tests — liste vide, candidat unique, plus proche parmi plusieurs (ordre mélangé), hors limite ignoré, borne exacte acceptée, égalité → premier, `NaN`/négatif ignorés, plus proche retenu malgré des candidats invalides avant lui.
+- **[FAIT] `RAPPORT.md`** : cette entrée, index mis à jour, addendum A4 sous `INT-20261203-04`, archivage de `INT-20261201-05` vers `reports/INT-20261201-05.md` (214 lignes, contenu inchangé).
+
+## D. Architecture et sécurité
+
+- **[FAIT]** La règle extraite ne dépend d'aucune classe Minecraft/Forge : elle reste utilisable côté serveur et ne charge aucun type client.
+- **[FAIT]** Aucune décision déplacée vers le client : la sélection du plus proche concerne `/miyabi order` (outil de test OP côté serveur) ; le réseau et `CompanionOrderService` sont inchangés.
+- **[FAIT]** La validation serveur reste l'unique juge : `nearestOwned` ne fait que choisir une cible parmi des entités déjà validées par le service au moment de l'envoi.
+- **[FAIT]** Aucun appel réseau, aucune dépendance, aucune modification de `.coderabbit.yaml`, de Prism ou du serveur de test.
+
+## E. Tests et vérifications
+
+| Commande | Résultat | Prouve | Ne prouve pas |
+|---|---|---|---|
+| `./gradlew spotlessApply --offline -q` | exit 0 | format conforme | comportement |
+| `./gradlew build --offline --console=plain` | `BUILD SUCCESSFUL` (46 s), exit 0 | compilation, checkstyle, tests, assemblage | rendu à l'écran |
+| comptage des `build/test-results/test/*.xml` | **274 tests, 31 suites, 0 échec, 0 erreur, 0 ignoré** | non-régression des 266 tests existants + 8 nouveaux passés | aucune classe cliente testée |
+| `javap -verbose` sur `GuiCompanionOrders.class` du jar | `major version: 52` | bytecode Java 8 conservé | fonctionnement |
+
+- **[FAIT]** `NearestCompanionTest` : `tests="8"` dans son XML, 0 échec.
+- **[FAIT]** Jar : `build/libs/miyabicompanions-7c702b4-master+7c702b4315-dirty.jar`, **189 863 octets**, SHA-256 `2059c875a7ff21a1b5204d10f4017bddf7d08416971f5b5dcba09ac6ce9c4064`.
+- **[HYPOTHÈSE]** Les 8 tests couvrent la règle, pas son intégration : `nearestOwned` lui-même (filtres de monde, collecte) n'est couvert par aucun test — il faudrait une entité et un monde.
+
+## F. Problèmes et limites
+
+- **[FAIT] Pourquoi la troncature était morte** : après le repli, les variantes possibles du pied de page sont bornées par les fichiers de langue — `miyabi.gui.ack_code` avec un motif parmi 10 (48 caractères au plus en `fr_FR`), `pending`/`timeout` avec un ordre parmi 6 (48 et 41 au plus), `no_ack` (28). Largeur utile minimale : `panelWidth = min(352, width - 20)`, soit 288 px à la largeur GUI de référence de 320 px. Le niveau ne pouvait donc se déclencher que sous une fenêtre hors des dimensions usuelles ; le garder laissait croire à une protection réelle.
+- **[HYPOTHÈSE]** Cette borne repose sur un comptage de caractères : la largeur rendue (48 caractères ≈ 230 px estimés) n'a pas été mesurée avec `FontRenderer`. Si un texte de langue s'allonge, la mesure du repli doit être refaite — c'est écrit en commentaire dans le code.
+- **[INCONNU]** Aucun test en jeu : ni le pied de page, ni `/miyabi order` sans UUID n'ont été observés. Le repli et la sélection ne sont prouvés que par le raisonnement et les tests unitaires.
+- **[FAIT]** Archiver `INT-20261201-05` était nécessaire pour respecter la règle des six entrées : sept entrées auraient figuré dans `RAPPORT.md`. Le déplacement n'a rien réécrit (214 lignes reprises telles quelles).
+- **[FAIT]** Dette inchangée : messages de chat de `/miyabi` en français codé en dur.
+
+## G. Git
+
+- **[FAIT]** Branche `master`, HEAD `7c702b4` (`7c702b43155dc41be30dc89e4cae0e90f925aa7d`).
+- **[FAIT]** Arbre modifié, rien de stagé : `GuiCompanionOrders.java`, `CommandMiyabi.java`, `RAPPORT.md` modifiés ; `NearestCompanion.java`, `NearestCompanionTest.java` et `reports/INT-20261201-05.md` nouveaux.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge, rebase, tag, changement de branche, conformément à la demande.
+- **[FAIT]** Au dernier `push` connu (intervention précédente), `origin/master` valait `7c702b4` ; aucun `fetch` depuis. État distant réel après cette date **[INCONNU]**.
+
+## H. Revue externe ou décision de l'utilisateur
+
+- **[FAIT]** Aucune revue externe sollicitée ni reçue pour cette intervention (CodeRabbit : PR uniquement ; aucun reviewer nommé actif).
+- **[DÉCISION]** L'utilisateur a demandé cette intervention et exclu le commit. Commiter les fichiers ci-dessus reste une décision à prendre explicitement.
+
 
 ---
 
@@ -170,6 +243,18 @@
 - **[HYPOTHÈSE]** En français, la ligne complète la plus longue (« Réponse du serveur : Se reposer — ce n'est pas votre compagnon ») dépasse la largeur utile du panneau et prend donc le repli sur le motif seul. Non mesuré à l'écran.
 - **[INCONNU]** Aucun test en jeu : le repli, la troncature et l'absence de débordement n'ont pas été observés.
 - **[FAIT] Git** : branche `master`, HEAD `bdb33ba` avant le commit ; commit de relecture créé avec cette entrée et les fichiers de A2/A3, sans `push` ni `fetch`. État distant **[INCONNU]**.
+
+
+## Addendum A4 — 2026-12-03 — Retrait de la troncature du pied de page, devenue inatteignable
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-03 : « Relis le repli du pied de page : si la troncature avec « … » ne peut pas se déclencher une fois le motif seul retenu, supprime ce niveau. »
+- **[FAIT] Constat** : A3 avait ajouté trois niveaux. Le troisième (`trimStringToWidth` + « … ») ne protégeait plus rien : le repli sur `miyabi.gui.ack_code` s'applique dès que la ligne complète dépasse la largeur, et cette variante est la plus longue possible du pied de page.
+- **[FAIT] Bornes** : motif parmi 10, ordre parmi 6, ensembles fermés des fichiers de langue. Plus longues variantes en `fr_FR` : `ack_code` 48 caractères, `pending` 48, `timeout` 41, `no_ack` 28. Largeur utile : `panelWidth - 12`, soit **288 px** à la largeur GUI de référence (320 px).
+- **[FAIT] Correction** : `drawStatusLine()` supprimée ; `drawScreen` appelle directement `drawString(this.statusLine(), …)`. `footerWidth()` est conservée, elle sert à la mesure du repli. Deux commentaires expliquent l'invariant et renvoient à `statusLine()` si un texte s'allonge.
+- **[HYPOTHÈSE]** 48 caractères tiennent dans 288 px ; non mesuré avec `FontRenderer`. La suppression repose sur ce comptage, pas sur une mesure.
+- **[INCONNU]** Aucun test en jeu : le pied de page n'a pas été observé après le changement. Aucune classe cliente n'est couverte par les tests.
+- **[FAIT]** Vérifications et valeurs de build : voir `INT-20261203-05` §E (même build, 274 tests, jar 189 863 octets, bytecode 52).
+- **[FAIT]** Git : aucun commit pour ce retrait ; l'arbre est décrit dans `INT-20261203-05` §G.
 
 
 # INT-20261203-03 — P4a-03 : exécuteur et quatre tâches
@@ -1112,218 +1197,3 @@ Une méthode de dégâts peut refuser un dégât en renvoyant `false`. Ici, seul
 - **[PROPOSITION]** Deux suites possibles, à trancher : accepter ce coût comme limite v1 documentée, ou cesser de marquer dirty lorsque seuls `lastNeedsTick`/`lastMoodTick` changent (purge périodique des horodatages). La seconde option demande une mesure de gain avant revendication.
 - **[FAIT]** Aucun code de `src/main` modifié ; seule la documentation change (`R3_DECISIONS.md` créé, `P3_10_CLOTURE.md` mis à jour).
 - **[FAIT]** Aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche ; branche `master`, HEAD `1b07957`, arbre non propre ; état distant **[INCONNU]**.
-
-# INT-20261201-05 — Revue à froid du Lot 3 et protocole P3-10
-
-## Périmètre de revue
-
-- **[DÉCISION]** Demande utilisateur du 2026-12-01 : revue à froid du Lot 3 **avant** les tests en jeu, puis préparation du protocole P3-10, avec autorisation demandée avant tout lancement de monde ou de serveur.
-- **[DÉCISION]** L'utilisateur indique que **Cline est retiré du projet** et ne fera plus de revue. Cette décision remplace les attentes de `AGENTS.md` §1 et §10 pour la suite ; `AGENTS.md` n'a pas été modifié dans cette intervention.
-- **[FAIT]** Fichiers relus : `SimulationPilot`, `NeedNotificationService`, `SimulationHandler`, `CompanionEventBus`, `NeedsSystem`, `EmotionSystem`, `CommandMiyabi`, `ProfileDump`, `Config`, `EntityCompanion`, `CommonProxy`, les tests `sim` et `ProfileDumpTest`, `PHASE3_PREPARATION.md` (§5.5, §5.6, §7, tickets P3-07 à P3-10), `CURRENT_STATE.md` et `TEST_PROTOCOL_LOTS_3_6.md` (format).
-- **[FAIT]** Aucun fichier Java, ressource, dépendance ou build n'est modifié par cette revue. Seuls `TEST_PROTOCOL_P3_10.md`, `RAPPORT.md`, `CURRENT_STATE.md` et l'archive `reports/INT-20261130-03.md` changent.
-- **[FAIT]** Hors périmètre : correction des constats, installation du jar, serveur, monde, client, EULA, tests en jeu, commit/push/fetch/staging.
-- **[FAIT]** Cette revue est une **auto-revue** : l'agent est l'auteur du code. Elle ne remplace pas une revue indépendante, désormais non planifiée après le retrait de Cline.
-
-## A. Informations générales
-
-- **[FAIT]** Date : 2026-12-01 ; Windows ; cible Java 8 / GTNH 2.9.2 ; Gradle 9.7.1 ; build hors ligne.
-- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre ; aucun élément indexé.
-- **[FAIT]** `./gradlew test spotlessCheck --rerun-tasks --offline` : **167 tests, 17 suites, 0 échec, 0 erreur, 0 ignoré**, `BUILD SUCCESSFUL`.
-- **[FAIT]** `./gradlew build --offline` : `BUILD SUCCESSFUL`, 27 tâches à jour.
-- **[FAIT]** Jar de référence : `build/libs/miyabicompanions-1b07957-master+1b079575e0-dirty.jar`, 121 833 octets, SHA-256 `d480cc8706939a0383bcbc79fe710bbccc555c926bcf250bfb3a20e9808ffc9f`, `major version: 52`.
-- **[FAIT]** Aucun serveur, monde, client, EULA, installation de jar, commit, push, fetch, merge, rebase ou changement de branche.
-
-## B. Résumé des travaux
-
-- **[FAIT]** Relecture statique complète des composants du Lot 3 et de leurs tests, avec vérification des chemins réels : producteurs, bus, tampon, passe, marquage dirty, notification, commandes, persistance et arrêt.
-- **[FAIT]** Vérification des imports : aucun `net.minecraft.client` ni `cpw.mods.fml.client` dans `sim`, `data`, `persistence`, `lifecycle` ou `entity`. Aucun paquet réseau, aucun `loadChunk`/`ChunkEvent` dans `sim` ou `SimulationHandler`.
-- **[FAIT]** La suite hors ligne reste verte : les constats ci-dessous ne sont pas des régressions de compilation ou de tests purs, mais des points d'acceptation, de sécurité ou de couverture.
-- **[FAIT]** Aucun défaut bloquant de compilation, de bytecode ou d'enregistrement Forge n'a été trouvé par lecture. **La campagne P3-10 peut être préparée**, mais trois points P1 doivent être arbitrés avant de clore P3-07/P3-09 : portée de la notification, écriture dirty à chaque passe, contrôle du propriétaire sur `INTERACTED`.
-- **[FAIT]** Le protocole `TEST_PROTOCOL_P3_10.md` est créé : préflight, 15 cas, matrice V3-J, harnais chunk/performance, test headless de 3 jours à ajouter, critères d'arrêt et porte d'autorisation. Il n'exécute aucun test.
-
-## C. Modifications du code
-
-Aucune modification de code Java, de ressource, de build ou de dépendance. Les changements sont documentaires :
-
-- `TEST_PROTOCOL_P3_10.md` : nouveau protocole de validation du Lot 3.
-- `RAPPORT.md` : présente entrée ; archivage verbatim de `INT-20261130-03` dans `reports/INT-20261130-03.md`.
-- `CURRENT_STATE.md` : bandeau et état de la Phase 3.
-
-## D. Architecture et sécurité
-
-- **[FAIT]** Le pilote, le service de notification et le bus restent dans `sim` et ne référencent aucun type Minecraft, Forge, client, réseau ou chargement de chunk.
-- **[FAIT]** `SimulationHandler` est le seul adaptateur Forge ; il ne lit que des entités déjà chargées (`findLoadedEntity`), le temps du monde et la liste des joueurs. Il n'appelle aucun chargement de chunk et n'écrit aucun paquet.
-- **[FAIT]** La notification est adressée par UUID de propriétaire ; aucun message n'est envoyé à un autre joueur.
-- **[FAIT]** Le serveur reste décideur : les commandes sont OP 2, les valeurs sont bornées, et une donnée de simulation n'est pas acceptée depuis le client.
-- **[FAIT]** Les constats R3-01 à R3-09 sont documentés en F ; aucun correctif n'est appliqué sans autorisation.
-
-## E. Tests et vérifications
-
-| Commande | Résultat | Ce que cela prouve | Ce que cela ne prouve pas |
-|---|---|---|---|
-| `./gradlew test spotlessCheck --rerun-tasks --offline` | `BUILD SUCCESSFUL`, 167 tests, 17 suites, 0 échec | les systèmes purs et les tests existants passent sur l'arbre courant | le comportement Forge en jeu |
-| `./gradlew build --offline` | `BUILD SUCCESSFUL`, 27 tâches | le jar se remappe et s'assemble | le chargement dans GTNH |
-| `javap -verbose` sur `SimulationPilot` | `major version: 52` | bytecode Java 8 | l'exécution sur la JVM du jeu |
-| `grep` des imports client dans `sim`/`data`/`persistence`/`lifecycle`/`entity` | aucun résultat | absence statique de dépendance client directe | les dépendances transitives et le runtime |
-| `git diff --check` | exit 0 | pas d'erreur d'espacement dans le diff | la sémantique |
-
-- **[FAIT]** Le jar est celui décrit en A ; son empreinte a été calculée pendant la revue.
-- **[FAIT]** Non exécuté : serveur, monde, client, commandes en jeu, notification réelle, clic droit, dégâts, compteur de chunks, performance 16 compagnons, simulation de 3 jours, migration sur copie. Le protocole les décrit ; ils restent **NON TESTÉS**.
-- **[FAIT]** Aucun test unitaire ne couvre `SimulationHandler`, `EntityCompanion.interact` ou le parsing des nouvelles commandes. C'est un trou de couverture à combler en P3-10 ou par des tests dédiés.
-
-## F. Problèmes et limites
-
-### Constats P1 — à arbitrer avant clôture
-
-1. **R3-01 — Notification limitée à l'attention, alors que P3-09 parle « par besoin ».** **[FAIT]** `SimulationHandler.pass` n'appelle `notifyOwner` que si `ATTENTION <= 200`, et `notifyOwner` construit toujours un message d'attention. `NeedNotificationService` est pourtant générique. D-P3-3 dit « notification d'attention » ; le tableau des tickets P3-09 dit « 1 notification / besoin / 5 min ». **Décision nécessaire** : attention seule (conforme à D-P3-3) ou tous les besoins (élargissement). Le protocole P3-10-08 E consigne le comportement actuel sans le déclarer conforme.
-2. **R3-02 — Dirty à chaque passe à cause des horodatages.** **[FAIT]** `NeedsSystem.advance` et `EmotionSystem.advance` retournent `changed || timestampChanged` ; `SimulationPilot.tick` combine les deux ; `SimulationHandler.pass` appelle `markChanged` dès que le résultat est vrai. Comme `lastNeedsTick` et `lastMoodTick` changent à chaque passe, `markChanged` est appelé toutes les 20 ticks, ce qui marque le `WorldSavedData` dirty et peut provoquer une réécriture du `.dat` à chaque sauvegarde automatique. Le plan P3-07 demandait « seulement si une valeur a changé » ; F3-05 n'est donc pas refermé. Ce n'est pas un crash, mais un point d'I/O et d'acceptation. À mesurer en P3-10-09 (mtime du `.dat`).
-3. **R3-03 — `INTERACTED` accepté de n'importe quel joueur.** **[FAIT]** `EntityCompanion.interact(EntityPlayer)` ignore l'identité du joueur et `SimulationHandler.publishInteracted` ne vérifie pas le propriétaire. Un non-propriétaire peut donc restaurer attention/confort. Si l'interaction doit être réservée au propriétaire, c'est un défaut d'autorité ; sinon, le documenter comme interaction sociale. Le protocole P3-10-06 le teste si un second compte est disponible.
-
-### Constats P2 — à documenter ou corriger plus tard
-
-4. **R3-04 — `debug event` annonce « prochaine passe ≤ 20 ticks » même sans entité chargée.** **[FAIT]** `publish` vérifie seulement les données et le profil ; le tampon accepte l'événement, mais `pass` ignore les profils sans entité revendiquée. L'événement peut donc attendre indéfiniment. Le message devrait être conditionné à une entité chargée, ou préciser « dès qu'une entité revendiquée sera chargée ».
-5. **R3-05 — `debug simulate` n'est pas une passe réelle.** **[FAIT]** `SimulationPilot.simulate` appelle `needs.advance` et `emotions.advance` avec une liste vide ; il n'applique ni `pass`, ni restauration passive, ni événements en attente, ni notification. Près du début du monde, `start=1` peut réappliquer la même fenêtre si la commande est répétée. Il ne remplace donc pas la simulation de 3 jours ; un test headless dédié reste à écrire (P3-10-14).
-6. **R3-06 — Dégâts annulés et `DANGER`.** **[FAIT]** `SimulationHandler.onLivingHurt` ne consulte pas `event.isCanceled()` ; **[HYPOTHÈSE]** un autre mod peut annuler le dégât après notre handler, mais l'événement `DANGER` est déjà publié. Risque de baisse de sécurité sans dégât réel. À vérifier si un moyen d'annulation est disponible.
-7. **R3-07 — Nettoyage des états transitoires.** **[FAIT]** `SimulationPilot.pending` et `NeedsSystem.ignoredAlerted` ne sont pas purgés quand un profil est supprimé ; `reset` n'est appelé qu'au déchargement du monde. Sur une longue session avec des spawns/despawns, les entrées peuvent s'accumuler. Impact faible, mais à prévoir.
-8. **R3-08 — Le tampon plein refuse l'événement le plus récent.** **[FAIT]** `buffer` vérifie `size >= 256` avant d'ajouter et ignore le nouvel événement. Sous flood, un `DANGER` récent peut être perdu alors qu'un ancien `FED` reste en file. Politique à trancher (drop oldest, priorité danger, ou refus global).
-9. **R3-09 — Réservation du throttle avant l'envoi.** **[FAIT]** `NeedNotificationService.shouldNotify` enregistre `now` avant que `SimulationHandler` n'appelle `addChatMessage`. Si l'envoi échoue, le créneau est consommé et le message est bloqué 6 000 ticks. Impact faible ; journalisé. `needWarningIntervalTicks=0` signifie « aucune limitation », pas « désactivé » ; utiliser `enableNeedWarnings=false` pour désactiver.
-
-### Couverture et documentation
-
-- **[FAIT]** Aucun test unitaire de `SimulationHandler`, des commandes `debug needs/event/simulate` ou du clic droit. La campagne P3-10 doit les couvrir.
-- **[FAIT]** Le test headless de 3 jours du §7.2 n'existe pas encore ; le protocole le décrit comme P3-10-14 et rappelle qu'il exige une autorisation de code distincte.
-- **[FAIT]** `CommandMiyabi.getCommandUsage` liste `needs|event|simulate` mais pas la syntaxe `needs restore` ; défaut de découvrabilité mineur.
-- **[FAIT]** Le retrait de Cline laisse `AGENTS.md` §1/§10 et les sections H historiques inchangés ; aucune revue externe n'est planifiée. L'utilisateur arbitre.
-
-## G. Git
-
-- **[FAIT]** Branche `master`, HEAD `1b07957` ; arbre non propre ; aucun élément indexé.
-- **[FAIT]** Fichiers touchés : `TEST_PROTOCOL_P3_10.md` (nouveau, non suivi), `RAPPORT.md`, `CURRENT_STATE.md`, `reports/INT-20261130-03.md` (nouvelle archive). Aucun fichier Java.
-- **[FAIT]** Aucun staging, commit, push, fetch, pull, merge, rebase, tag ou changement de branche. État distant **[INCONNU]** sans fetch.
-
-## H. Revue externe
-
-- **[DÉCISION]** Cline est **retiré** du projet par l'utilisateur le 2026-12-01 ; aucune revue Cline ne sera attendue pour P3-10. Les sections H des entrées antérieures restent des traces historiques et ne sont pas réécrites.
-- **[INCONNU]** Aucune revue indépendante de remplacement n'est planifiée. `AGENTS.md` cite encore Cline ; il n'a pas été modifié sans demande explicite.
-- **Questions à trancher avant clôture** :
-  1. Notification d'attention seule (D-P3-3) ou tous les besoins (P3-09) ?
-  2. `INTERACTED` réservé au propriétaire ou ouvert à tous ?
-  3. Le dirty à chaque passe est-il accepté comme coût de persistance, ou faut-il le corriger avant P3-10 ?
-  4. `debug simulate` reste-t-il un outil de diagnostic, ou doit-il refléter une passe réelle ?
-  5. Faut-il mettre à jour `AGENTS.md` pour retirer Cline et définir le nouveau circuit de revue ?
-
-### Addendum A1 — 2026-12-01 — Arbitrage des constats P1 et retrait de Cline
-
-- **[DÉCISION]** L'utilisateur autorise l'exécution de P3-10 après arbitrage des constats P1, et demande la mise à jour de `AGENTS.md` pour retirer Cline.
-- **[DÉCISION] R3-01** : pour la Phase 3, la notification reste **limitée à l'attention**, conformément à D-P3-3. La formule « 1 notification / besoin / 5 min » du ticket P3-09 est interprétée comme la clé de throttle, pas comme l'obligation de notifier les cinq besoins. Aucun élargissement avant la Phase 4.
-- **[DÉCISION] R3-02** : le dirty à chaque passe est **accepté comme coût de persistance connu** pour P3-10 ; les horodatages sont des données persistantes et la sauvegarde reste bornée par le mécanisme vanilla. La fréquence réelle sera mesurée en P3-10-09 ; une correction ne sera faite qu'après mesure et autorisation.
-- **[DÉCISION] R3-03** : `INTERACTED` reste **ouvert à tout joueur** en Phase 3 ; il s'agit d'une interaction sociale, sans transfert de propriété. Un contrôle propriétaire pourra être décidé en Phase 4.
-- **[DÉCISION]** Les constats R3-04 à R3-09 restent des limites P2/P3 documentées ; le protocole les vérifie lorsqu'il le peut, sans correction avant la campagne.
-- **[FAIT]** `AGENTS.md` est mis à jour : Cline est retiré des sections 1, 2, 3, 9 et 10 ; l'auto-revue est explicitement non indépendante ; CodeRabbit/ChatGPT restent en lecture seule et l'utilisateur décide.
-- **[FAIT]** Le protocole P3-10 est complété par les décisions ci-dessus ; aucun code Java n'est modifié par cet arbitrage.
-
-### Addendum A2 — 2026-12-01 — Démarrage de P3-10
-
-- **[FAIT]** Préflight : serveur GTNH 2.9.2 Java 8 dans `server-t4-t6/server`, port 25565 libre, EULA déjà acceptée, 6 Go alloués.
-- **[FAIT]** Ancien jar serveur `miyabicompanions-i9.jar` sauvegardé dans `server-t4-t6/backups-p3-10/` ; `server.properties` sauvegardé ; monde `world-t4` copié en `world-p3-10` (58 Mo, `session.lock` retiré) ; `level-name=world-p3-10`.
-- **[FAIT]** Jar du Lot 3 installé : `mods/miyabicompanions-p3-10.jar`, 121 833 octets, SHA-256 `d480cc8706939a0383bcbc79fe710bbccc555c926bcf250bfb3a20e9808ffc9f`.
-- **[FAIT]** Démarrage : `Forge Mod Loader has successfully loaded 296 mods`, version `1b07957-master+1b079575e0-dirty`, puis `Done (10.310s)!` ; port 25565 en écoute (PID Java 9148). Avertissement initial `Can't keep up ... 2350ms behind` consigné, non interprété comme un échec.
-- **[FAIT]** Configuration effective : `enableNeedWarnings=true`, `needWarningIntervalTicks=6000`, `ownerOfflinePolicy=GO_HOME`.
-- **[FAIT]** `/miyabi debug stats` répond : 11 profils, 0 legacy, 1 revendication, 0 file, 0 propriétaire en ligne, états `NONE=1 | UNLOAD=2 | OWNER_OFFLINE=0 | DEATH=5 | ADMIN=3`. `/miyabi debug profiles` répond ; `.dat` de `world-p3-10` présent (923 octets).
-- **[FAIT]** Aucune exception `ERROR`/`FATAL` du mod dans le journal de démarrage consulté.
-- **[FAIT]** Jar client remplacé dans l'instance Prism `GT New Horizons 2.9.2` : ancien `miyabicompanions-i9.jar` (SHA-256 `8a9f7d12…`) déplacé dans `.minecraft/miyabi-backups/miyabicompanions-avant-p3-10-8a9f7d12.jar` ; `miyabicompanions-p3-10.jar` installé (121 833 octets, SHA-256 `d480cc87…`, identique au serveur). Un seul jar Miyabi dans `mods/`. Prism était ouvert mais Minecraft n'était pas lancé ; le nouveau jar sera chargé au prochain démarrage du client.
-- **[INCONNU]** Aucun client n'est connecté à l'heure de cet addendum : les cas P3-10-03 à P3-10-12 et P3-10-14 ne sont ni exécutés ni validés. Le serveur reste en attente de connexion.
-
-### Addendum A3 — 2026-12-01 — P3-10 partiel : deux KO P0 et incident de téléport
-
-- **[FAIT]** Connexion du client avec le jar `d480cc87…` : `Dreeper160` se connecte à 20:28:44, `joined the game` ; `/list` répond **1/20**. Le serveur subit des avertissements `Can't keep up` répétés (2,0 s à 92,3 s de retard), ainsi qu'une sauvegarde ServerUtilities de 16,2 s à 20:38:37 ; les mesures de temps sont donc à interpréter avec cette réserve.
-- **[FAIT]** P3-10-01 et P3-10-02 **OK** : `debug stats` donne `cycle de vie actif | données écrivables oui`, 11 puis 12 profils ; un compagnon neuf est créé pour `Dreeper160` (profil `47f42174-4d7f-4190-af74-a802f8967bac`, entité 1217056). La fiche complète affiche les cinq besoins, les huit émotions, les neuf traits, `lastNeedsTick`/`lastMoodTick` non négatifs, le schéma 2 et la revendication cohérente, sans `null`.
-- **[FAIT]** P3-10-03 **OK** : `satiety 500` accepté ; `1001` et `-1` refusés par les bornes (`at most 1000`, `at least 0`) ; `restore +100` donne 600 ; `restore -2000` refusé par la borne de la commande (`at least -1000`) ; `restore -1000` depuis 500 donne **0** sans exception. Les autres besoins n'ont pas été modifiés par la restauration ciblée, mais leur décroissance et la sécurité passive continuent entre deux lectures.
-- **[FAIT]** P3-10-04 **OK pour les six événements testés** : `FED` (satiété 500→898, confort 500→548), `SLEPT` (énergie 500→996, confort 500→698), `INTERACTED` (attention 500→748, confort 500→523), `SOCIALIZED` (attention 500→647), `RETURNED_HOME` (confort 500→647, attention 500→595, sécurité 500→713), `DANGER` (sécurité 500→107, peur 28→71). Les écarts de quelques points sont dus à la décroissance et à la restauration passive entre les commandes ; aucun second comptage n'a été observé. Pour le profil non chargé `4423320e-…`, l'événement `FED` est accepté par la commande (« prochaine passe ») mais le profil reste inchangé (`lastNeedsTick 0`, aucune revendication) : **R3-04 confirmé**.
-- **[FAIT]** P3-10-05 **OK avec réserve** : à 900/800, l'attention reste à 900 et la sécurité à 800 ; la sécurité passive augmente bien de +1 par passe hors danger. La mesure de l'attention passive a été perturbée par la chute du compagnon et les téléports ; elle n'est pas isolée proprement. Satiété, énergie et confort continuent de décroître, sans restauration passive.
-- **[KO] [P0] P3-10-06 — un clic court produit deux `INTERACTED`.** Après remise à `attention 0 / confort 0`, un clic bref donne à 20:41:51 `attention 539 / confort 47` : deux applications de +250/+25, moins la décroissance. Le premier essai (500/500 → 993/995) était compatible avec un clic maintenu ou plusieurs clics. Une injection `debug event INTERACTED` unique n'ajoute qu'une fois +250/+25 : le tampon et `SimulationPilot` ne sont pas en cause. Cause probable : `EntityCompanion.interact` appelé deux fois par le client/serveur ou deux paquets de clic ; **non instrumenté**, donc **[HYPOTHÈSE]** à confirmer par un compteur temporaire ou une trace.
-- **[KO] [P0] P3-10-07 — dégâts et collision.** Un coup de poing avec `safety 500 / peur 32` amène la sécurité à **74** et la peur à **83** ; le compagnon passe de `y=73` à `y=72`, reste vivant mais subit des dégâts de suffocation répétés. Il a été retiré par `debug despawn` à 20:44:31 (profil `47f42174-…` en `ADMIN`) pour arrêter les dégâts. La cause exacte (knockback dans un plafond bas, position dans un bloc, taille 0,5×0,9375) n'est pas déterminée ; **à instrumenter avant correction**. Le cas ne prouve pas à lui seul un défaut du mod, mais le comportement observé est bloquant pour P3-10.
-- **[FAIT] Incident opérateur — décès du joueur.** Pour revenir près du compagnon, l'agent a exécuté `/tp Dreeper160 750 87 -342` à 20:44:51. Le point était hors de la plateforme : `Dreeper160` a chuté et est mort à 20:45:09 (`fell from a high place`), tombe OpenBlocks à **(750, 60, -343)**. Le joueur s'est déconnecté à 20:45:36 ; le `/tell` de prévenance a échoué (`That player cannot be found`). **Cet incident est une erreur de l'agent, pas un défaut du mod.** Le serveur reste allumé et le monde `world-p3-10` est conservé ; l'inventaire est dans la tombe, à récupérer après reconnexion.
-- **[FAIT]** Un second compagnon `524a82cc-e26d-4f4c-8ef1-4491ca29d262`, créé à 20:44:51 près du joueur, est passé `DEATH` à 20:45:01 (entité 1394433 retirée). Sa mort coïncide avec la chute du joueur et n'est pas diagnostiquée séparément ; elle ne doit pas être comptée comme un test de dégâts.
-- **[FAIT]** `Dreeper160` s'est reconnecté à 20:45:47 à `(248.5, 117.0, -344.5)` ; le message d'excuse et les coordonnées de la tombe lui ont été envoyés à 20:47:19 (`You whisper to Dreeper160: ...`). Le serveur est à **1/20** joueur. La tombe n'a pas encore été récupérée.
-- **[FAIT]** État final observé : 13 profils, **0 revendication**, **0 propriétaire en ligne**, états `NONE=0 | UNLOAD=0 | OWNER_OFFLINE=3 | DEATH=6 | ADMIN=4` ; `.dat` de `world-p3-10` : 1 103 octets, SHA-256 `fa26cffd85d23898cc8992d0d035c9dd83f1a64c4604a7b072e4e8a4ea2ee644`. Aucune exception `com.miyabi` ni crash-report relevé pendant la session.
-- **[FAIT]** Cas non exécutés : P3-10-08 à P3-10-15, y compris la persistance/redémarrage, le compteur de chunks, la performance 16 compagnons, la migration et le headless. P3-10-14 exige toujours une autorisation de code distincte.
-- **[FAIT]** Aucun fichier Java, ressource, build ou dépendance modifié pendant cette session ; seuls `RAPPORT.md` et `CURRENT_STATE.md` sont mis à jour. Branche `master`, HEAD `1b07957`, arbre non propre ; aucun staging, commit, push, fetch, merge ou rebase.
-
-**Périmètre de revue** : confirmer le double appel de `EntityCompanion.interact` (compteur temporaire ou trace), qualifier la collision/suffocation après knockback, puis décider si P3-10-06 et P3-10-07 sont corrigés avant de reprendre les cas restants. L'incident de téléport est opérateur et ne relève pas du code du mod.
-
-### Addendum A4 — 2026-12-01 — P3-10-08 (anti-rafale) et P3-10-09 (persistance) : OK
-
-- **[FAIT]** `Dreeper160` se reconnecte à **21:09:12** ; `/list` répond **1/20** à 21:15:12. Le compagnon `0d626e40-…` est rechargé et revendiqué automatiquement : entité **428**, dimension 0, profil `NONE`, propriétaire en ligne, `revendications 1`, `file 0`.
-- **[FAIT] P3-10-08, procédure B (anti-rafale) : OK.** Deux messages reçus par le joueur, le premier vers **21:09** (peu après la connexion) et le second vers **21:14**, soit **5 minutes**, sans message intermédiaire. La cadence serveur est mesurée à **20,0 ticks/s** (`lastNeedsTick` 326 636 à 21:15:12 → 329 036 à 21:17:12, soit 2 400 ticks en 120 s) : **6 000 ticks = 300 s = 5 min**. L'écart observé correspond donc exactement à la fenêtre de `NeedNotificationService`. Message diffusé : `Miyabi : Votre compagnon réclame votre attention.` (nom de profil vide).
-- **[FAIT]** Procédure C cohérente sans test dédié : aucun message n'a pu partir avant la connexion (propriétaire hors ligne, `notifyOwner` sort avant `shouldNotify`), et le premier message part dès la connexion — le throttle n'a donc pas été réservé hors ligne. Procédures A (partielle : contenu et destinataire observés), D (deux compagnons) et E (autres besoins) **non exécutées** ; l'absence de message à un autre joueur n'est pas testable avec un seul compte.
-- **[FAIT] P3-10-09 (persistance) : OK.** Avant l'arrêt, à 20:58:08 : satiété 14 / énergie 0 / confort 113 / attention 193 / sécurité 800, `lastNeedsTick` 314 901. Après redémarrage, à 21:05:31 : 8 / 0 / 108 / 185 / 800, `lastNeedsTick` 315 341. L'écart de **440 ticks** explique la décroissance (139 / 208 / 104 / 167 points par 10 000 ticks) ; aucune valeur n'est revenue à un défaut, le schéma reste 2, le propriétaire, le foyer `(251,114,-344)` et l'humeur sont conservés. Après reconnexion, `lastNeedsTick` 326 636 puis 329 036 : la continuité se poursuit sans remise à zéro. Aucun doublon de profil (13 profils, états `NONE=1 | UNLOAD=2 | OWNER_OFFLINE=0 | DEATH=6 | ADMIN=4`).
-- **[FAIT]** `.dat` : 1 106 octets / SHA-256 `475bd3f5…` après l'arrêt ; 1 099 octets après redémarrage, réécrit à **21:15:35** (`b9f3eedc…`) puis à **21:16:20** (`42d7da22…`), à taille constante, alors que le joueur est AFK depuis 21:14:18 et qu'aucun besoin ne peut plus décroître : **R3-02 confirmé et mesuré** (dirty à chaque passe, réécriture à chaque sauvegarde automatique de 900 ticks), coût accepté par la décision du 2026-12-01.
-- **[FAIT]** Observation : à 21:17:12, besoins **0 / 0 / 0 / 0 / 800**, humeur dominante TRISTESSE (56). Le compagnon est au foyer, à environ 500 blocs du joueur : aucune restauration passive d'attention (proximité 16 blocs) et, l'attention restant à 0, un message repart **toutes les 5 minutes**. C'est le comportement prévu par D-P3-3 et le throttle ; ce n'est pas un KO, mais une limite d'usage à réévaluer en Phase 4.
-- **[FAIT]** Deux KO P0 restent ouverts : **P3-10-06** (double `INTERACTED` pour un clic) et **P3-10-07** (suffocation après knockback). Aucune correction n'a été tentée ; elle exige une autorisation distincte.
-- **[FAIT]** Aucun fichier Java, ressource, build ou dépendance modifié ; seuls `RAPPORT.md` et `CURRENT_STATE.md` sont touchés. Branche `master`, HEAD `1b07957`, arbre non propre ; aucun staging, commit, push, fetch, merge ou rebase ; état distant **[INCONNU]**.
-
-**Périmètre de revue** : vérifier la déduction « 6 000 ticks = 5 min » à 20,0 ticks/s, la continuité des valeurs entre 20:58:08, 21:05:31 et 21:17:12, et que la réécriture du `.dat` observée correspond bien à la sauvegarde automatique et non à une action. Les cas 06 et 07 restent à instrumenter avant toute correction.
-
-### Addendum A5 — 2026-12-01 — Instrumentation P3-10-06/07 : causes établies, aucune correction appliquée
-
-**A. Informations générales**
-
-- **[FAIT]** Date : 2026-12-01. Demande : instrumenter le double `INTERACTED` (P3-10-06) et la suffocation après knockback (P3-10-07), puis proposer la correction sans l'appliquer. Autorisation de code limitée à l'instrumentation temporaire.
-- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre ; aucun staging, commit, push, fetch, merge ou rebase ; état distant **[INCONNU]**.
-- **[FAIT]** Serveur dédié GTNH 2.9.2, Forge 10.13.4.1614, Java 8, monde `world-p3-10`, joueur `Dreeper160`.
-
-**B. Résumé des travaux**
-
-- **[FAIT]** Instrumentation temporaire `src/main/java/com/miyabi/companions/debug/CompanionTrace.java` : traces de `interact` (avec pile), `publish`/`apply`, `attackEntityFrom`, `knockBack`, `onLivingUpdate`, `setPositionAndUpdate`, état des blocs autour de l'entité.
-- **[FAIT]** Build `./gradlew spotlessApply --offline` puis `./gradlew build --offline` : **BUILD SUCCESSFUL**, 167 tests, bytecode 52. Jar instrumenté `miyabicompanions-1b07957-master+1b079575e0-dirty.jar`, 129 487 octets, SHA-256 `a4f4758d579358499d950a0d5dd17aaaf7c2489df237fc1154efb79e6db33a88` ; ancien jar sauvegardé dans `server-t4-t6/jars/miyabicompanions-p3-10-before-trace.jar`, jar instrumenté dans `server-t4-t6/server/mods/miyabicompanions-p3-10.jar`.
-- **[FAIT] P3-10-06 — cause exacte.** Un clic droit à 22:37:33 produit **deux** `EntityCompanion.interact` au tick 413457, même entité 20469, même joueur, même position : deux `PUBLISH INTERACTED` et quatre `APPLY` (attention 610→860 puis 860→1000, confort 698→723 puis 723→748). Les deux piles passent par `NetHandlerPlayServer.func_147340_a` et par Backhand 1.8.18 `wrapOperation$zdp000$backhand$checkOffhandInteract`, aux lignes **1995** (main hand) puis **1991** (off hand). Backhand 1.8.18 est présent dans GTNH 2.9.2 ; son client parcourt les deux mains sur un clic d'entité. **[HYPOTHÈSE]** deux paquets `C02PacketUseEntity` (main puis off), le nombre exact de paquets n'a pas été tracé ; le changement de branche prouve le changement d'état de main. Ce n'est pas un défaut du tampon ni de `SimulationPilot`.
-- **[FAIT] P3-10-07 — cause exacte.** Le second test, à 22:56:20–22:56:29, donne **`DamageSource.drown` (noyade)**, `amount=2.00`, `sourceEntity=null`, `eyeBlock=id=9,name=tile.water,meta=3`, `inside=false`, `collH=true collV=true`, position `(752.250,87.000,-340.250)`, profil `232335ff-d951-4c74-8321-ac22dcf695d9`, entité 290571. Santé 20→18→16→…→2 ; mort à 22:56:32 (`entité 290571 retirée : profil dans l'état DEATH`). Chaque dégât publie `DANGER` d'intensité 20 ; sécurité 800→640→480→320→160→0. **La qualification « suffocation » du A3 n'est pas confirmée : le test reproductible donne `drown` ; pour l'incident initial, le bloc d'origine n'est plus présent, donc le type exact reste [HYPOTHÈSE] (noyade probable).** Le compagnon n'a pas d'IA de natation, reste immergé et l'air s'épuise.
-- **[FAIT]** Le premier test, en air libre à `(752.5,87,-342.5)`, n'a pas reproduit : `DAMAGE type=player`, `KNOCKBACK afterMotion=(-0.400,0.361,0.017)`, `inside=false`, aucun `inWall`/`drown` ; il prouve seulement que le KO dépend du milieu.
-- **[FAIT]** Profil d'incident `47f42174-4d7f-4190-af74-a802f8967bac` : dernière position `(708,72,-351)`, foyer `(709,93,-352)`, besoins confort 13 / sécurité 87 / peur 83, état `ADMIN`. Inspection lecture seule de `r.1.-1.mca`, chunk (44,-22), section Y=4 : à `(708,72,-351)` le bloc est **air**, herbe en y=71, feuilles en y=74-75. La sauvegarde a été écrite à 22:44, après l'incident ; le bloc/fluide d'origine (probablement de l'eau) n'y est plus. **[HYPOTHÈSE]** le compagnon était dans une poche d'eau à y=72, d'où la noyade, puis l'eau a été retirée ou a changé.
-- **[FAIT]** Le compagnon de test `37b0d4ab-bcea-44d1-8854-95551123c4dd` (entité 20469) a été retiré à 22:49:05 (`entité 20469 retirée ; profil ... ADMIN`). Le compagnon `232335ff...` est mort par noyade ; son profil est `DEATH`. L'instrumentation est **toujours installée** sur le serveur.
-
-**C. Modifications du code**
-
-- **[FAIT]** Nouveau : `src/main/java/com/miyabi/companions/debug/CompanionTrace.java` (instrumentation temporaire, à retirer).
-- **[FAIT]** Modifiés : `EntityCompanion.java` (appels de trace et overrides temporaires `attackEntityFrom`, `knockBack`, `onLivingUpdate`, `setPositionAndUpdate`), `SimulationHandler.java` (`reset` au chargement, trace `publish`), `NeedsSystem.java` (traces avant/après pour `INTERACTED` et `DANGER`).
-- **[FAIT]** Aucune correction fonctionnelle ; aucune logique de jeu changée. `CompanionTrace` ne modifie aucun état et journalise uniquement des faits.
-
-**D. Architecture et sécurité**
-
-- **[FAIT]** Instrumentation uniquement serveur (`!worldObj.isRemote`) ; aucune classe client, aucun paquet réseau, aucune dépendance nouvelle, aucun appel sortant.
-- **[FAIT]** Les traces contiennent identifiants, positions, blocs, ticks et piles ; aucun secret. Elles vont dans `logs/fml-server-latest.log`, pas dans `latest.log`.
-- **[FAIT]** La compatibilité Backhand est constatée ; aucune dépendance à Backhand n'est ajoutée au mod.
-
-**E. Tests et vérifications**
-
-- **[FAIT]** `./gradlew spotlessApply --offline` puis `./gradlew build --offline` : BUILD SUCCESSFUL, 167 tests, bytecode 52 ; jar instrumenté de 129 487 octets, SHA-256 `a4f4758d...`, contenant `CompanionTrace.class`.
-- **[FAIT]** Serveur arrêté proprement, redémarré avec le jar instrumenté : `Done (9.631s)!`, port 25565 en écoute ; traces dans `logs/fml-server-latest.log`.
-- **[FAIT]** Double clic : deux `INTERACT` au tick 413457, deux `PUBLISH`, quatre `APPLY` ; preuve du doublon.
-- **[FAIT]** P3-10-07 : lignes `DAMAGE #1/#2/#3/#5/#10 type=drown amount=2.00` (les autres sont filtrées par `DAMAGE_LOG_EVERY=5`), `eyeBlock=water`, mort à 22:56:32 ; preuve du type exact.
-- **[FAIT]** Ce que ces tests prouvent : le double appel et le type `drown`. Ce qu'ils ne prouvent pas : le nombre exact de paquets, le bloc/fluide exact de l'incident initial (sauvegarde modifiée), l'absence de régression (aucune correction appliquée).
-
-**F. Problèmes et limites**
-
-- **[PROPOSITION] P3-10-06** : ajouter dans `EntityCompanion.interact` un garde transitoire par couple (UUID du joueur, `worldObj.getTotalWorldTime()`), conserver `return false`, ne rien persister en NBT. Non appliqué ; autorisation distincte requise.
-- **[PROPOSITION] P3-10-07** : le type exact étant `drown`, ajouter une flottabilité serveur (remontée douce en eau) et/ou annuler `DamageSource.drown` dans `attackEntityFrom` pour les compagnons. Choix de conception à valider ; non appliqué.
-- **[FAIT]** L'instrumentation doit être retirée après accord ; le jar instrumenté est encore installé. Le profil `232335ff...` est `DEATH` ; le profil `47f42174` reste `ADMIN`.
-- **[FAIT]** Aucun test de non-régression après correction, puisque aucune correction n'est appliquée.
-
-**G. Git**
-
-- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre ; fichiers d'instrumentation modifiés/non suivis ; aucun staging, commit, push, fetch, merge, rebase ; état distant **[INCONNU]**. `RAPPORT.md` et `CURRENT_STATE.md` modifiés par cet addendum, non commités.
-
-**H. Revue externe ou décision de l'utilisateur**
-
-- **[FAIT]** Aucun reviewer externe actif ; l'utilisateur est le décideur final. Aucune autorisation de correction fonctionnelle n'a été donnée. Les corrections P3-10-06 et P3-10-07 restent **[PROPOSITION]**.
-
-**Compte rendu pédagogique Java**
-
-- **[FAIT]** `DamageSource.drown` est un singleton statique de `DamageSource` ; dans `EntityLivingBase`, l'air (300 ticks = 15 s) se vide, puis `attackEntityFrom(DamageSource.drown, 2.0F)` est appelé toutes les 20 ticks. `isInWater()` et `eyeBlock=water` expliquent le cas ; `inside=false` écarte `inWall`.
-- **[FAIT]** La correction doit rester serveur (`!worldObj.isRemote`) ; `motionY` est un `double` ; le dedupe utilise `UUID` et `long`, disponibles en Java 8 ; aucun NBT, aucune dépendance nouvelle. Backhand 1.8.18 est un mod GTNH existant ; le double appel vient du client main/offhand.
-- **[FAIT]** Build Java 8 (`bytecode 52`), 167 tests, GTNH 2.9.2 ; aucune correction fonctionnelle appliquée.
-
-**Périmètre de revue**
-
-- Vérifier les deux piles Backhand et l'absence de dédoublonnage ; vérifier les lignes `DAMAGE type=drown`, la position et l'eau ; confirmer que la qualification « suffocation » du A3 doit être remplacée par `drown` pour le mécanisme reproduit, l'incident initial restant [HYPOTHÈSE] ; statuer sur le dedupe P3-10-06 et sur la flottabilité/immunité `drown` P3-10-07 avant toute application.

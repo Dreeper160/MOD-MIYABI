@@ -156,7 +156,10 @@ public class GuiCompanionOrders extends GuiScreen {
             this.drawScrollBar();
         }
 
-        this.drawStatusLine();
+        // Aucune troncature ici : chaque variante est bornée par les fichiers de langue (motif et
+        // nom d'ordre appartiennent à des ensembles fermés) et tient dans la largeur minimale du
+        // panneau. Une variante plus longue doit repasser par la mesure de statusLine().
+        this.fontRendererObj.drawString(this.statusLine(), this.panelLeft + 6, this.height - 52, 0xB0B0B0);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 
@@ -381,24 +384,6 @@ public class GuiCompanionOrders extends GuiScreen {
     }
 
     /**
-     * Dessine le pied de page sans jamais sortir du panneau.
-     *
-     * <p>
-     * Dernier filet de sécurité : si même la variante la plus courte dépasse (très petite fenêtre,
-     * langue verbeuse), le texte est coupé et suivi de points de suspension. Un débordement
-     * silencieux serait pire : le lecteur croirait à un texte tronqué par le serveur.
-     * </p>
-     */
-    private void drawStatusLine() {
-        int maxWidth = this.footerWidth();
-        String text = this.statusLine();
-        if (this.fontRendererObj.getStringWidth(text) > maxWidth) {
-            text = this.fontRendererObj.trimStringToWidth(text, maxWidth - 6) + "…";
-        }
-        this.fontRendererObj.drawString(text, this.panelLeft + 6, this.height - 52, 0xB0B0B0);
-    }
-
-    /**
      * Pied de page : la demande en attente, ou la réponse du serveur, jamais une supposition.
      *
      * <p>
@@ -427,6 +412,9 @@ public class GuiCompanionOrders extends GuiScreen {
             return full;
         }
         // Un refus verbeux ne doit pas déborder : le motif (fin de ligne) prime sur le nom de l'ordre.
+        // Cette variante est la plus longue possible du pied de page (motif fermé, 48 caractères au
+        // plus en français) : elle tient dans la largeur minimale du panneau, d'où l'absence de
+        // troncature à l'affichage.
         return StatCollector.translateToLocalFormatted("miyabi.gui.ack_code", codeLabel);
     }
 

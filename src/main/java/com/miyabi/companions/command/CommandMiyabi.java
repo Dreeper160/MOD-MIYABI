@@ -1,5 +1,6 @@
 package com.miyabi.companions.command;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -694,12 +695,16 @@ public class CommandMiyabi extends CommandBase {
         }
     }
 
-    /** Compagnon chargé, possédé par le joueur, le plus proche dans la limite de commande. */
+    /**
+     * Compagnon chargé, possédé par le joueur, le plus proche dans la limite de commande.
+     *
+     * <p>
+     * Ne garde ici que ce qui dépend du monde (chargement, propriété, dimension) ; la règle de
+     * sélection elle-même est dans {@link NearestCompanion}, testable hors jeu.
+     * </p>
+     */
     private static EntityCompanion nearestOwned(EntityPlayerMP player) {
-        EntityCompanion best = null;
-        double bestDistanceSq = Double.MAX_VALUE;
-        double maxDistanceSq = MessageCompanionCommand.MAX_COMMAND_DISTANCE
-            * MessageCompanionCommand.MAX_COMMAND_DISTANCE;
+        List<EntityCompanion> candidates = new ArrayList<>();
         for (Object element : player.worldObj.loadedEntityList) {
             if (!(element instanceof EntityCompanion)) {
                 continue;
@@ -712,13 +717,18 @@ public class CommandMiyabi extends CommandBase {
                 .equals(companion.getOwnerUuid()) || companion.dimension != player.dimension) {
                 continue;
             }
-            double distanceSq = companion.getDistanceSqToEntity(player);
-            if (distanceSq <= maxDistanceSq && distanceSq < bestDistanceSq) {
-                bestDistanceSq = distanceSq;
-                best = companion;
-            }
+            candidates.add(companion);
         }
-        return best;
+
+        double[] distancesSq = new double[candidates.size()];
+        for (int i = 0; i < candidates.size(); i++) {
+            distancesSq[i] = candidates.get(i)
+                .getDistanceSqToEntity(player);
+        }
+        double maxDistanceSq = MessageCompanionCommand.MAX_COMMAND_DISTANCE
+            * MessageCompanionCommand.MAX_COMMAND_DISTANCE;
+        int nearest = NearestCompanion.indexOfNearest(distancesSq, maxDistanceSq);
+        return nearest < 0 ? null : candidates.get(nearest);
     }
 
     /** Charge les données de l'Overworld, ou signale l'échec. */
