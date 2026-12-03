@@ -135,6 +135,19 @@
 - **[FAIT]** §2.4 étape 1 ne répète plus le SHA-256 : elle renvoie au §9.1, conformément à l'en-tête qui promet une source unique.
 - **[FAIT]** Aucun code modifié, aucun test relancé, aucun commit ni push. Les trois audits de ce tour n'ont produit que des corrections documentaires ; le vivier identifié (fusion de §4 et §9.2 dans §5) reste une [PROPOSITION].
 
+## Addendum A4 — 2026-12-03 — Instance de test préparée pour la session
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-03 : « tu peux préparer ma session si oui fait le ».
+- **[FAIT] Instance créée** : `%APPDATA%\PrismLauncher\instances\GTNH P4A-05`, copie de `GT New Horizons 2.9.2` par `robocopy /E /MT:8` — code 1, **0 erreur**, **1 175 Mo**, **249** fichiers dans `mods/` de part et d'autre, `instance.cfg` (renommé `name=GTNH P4A-05`), `mmc-pack.json` et `gtnh_icon.png` présents.
+- **[FAIT] Échange de jar dans la copie seulement** : `miyabicompanions-p3-10.jar` retiré, `miyabicompanions-90204cc.jar` ajouté (189 800 o, SHA-256 `c14f7fd9…`) — seul fichier `miyabi*` du dossier. Contrôle inverse : l'instance d'origine contient toujours `p3-10` **et** aucun `90204cc`.
+- **[FAIT] Relevés sur disque** : Forge `10.13.4.1614` et LWJGL `2.9.4-nightly-20150209` (`mmc-pack.json`), JVM `Temurin 8.0.512.9` (`JavaPath`), mémoire 2 048–6 144 Mo, `guiScale:2`, `lang:en_US`, `fullscreen:false`, `overrideWidth/Height:0`.
+- **[FAIT] Prérequis de commande** : `allowCommands = 1` sur les trois mondes copiés (`New World`, `test phase 2`, `test phase 2(2)`), lu dans `level.dat` (décompression gzip, recherche de la balise `allowCommands`). Le niveau de permission 2 exigé par `/miyabi` devrait donc être disponible.
+- **[FAIT] Conflit de touche** : `options.txt` contient 280 lignes `key_` et **aucune** n'utilise `key.keyboard.m` ; le libellé anglais à chercher est « Open companion orders » (`en_US.lang`).
+- **[FAIT] `TEST_PROTOCOL_P4A_05.md` §9.1** renseigné avec ces valeurs (instance, langue, GUI scale, Forge/JVM, note sur HEAD `33fceec`). Aucun cas §9.2 n'est renseigné : rien n'a été observé en jeu.
+- **[INCONNU]** Le chargement du jar n'est pas observé ; deux `java.exe` tournaient pendant la copie (identité non établie) — la copie est complète, mais un fichier réécrit pendant l'écriture ne serait pas à jour.
+- **[FAIT]** Aucun lancement de client, de monde ou de serveur, aucune EULA, aucune écriture dans l'instance d'origine, aucun fichier de `src/` touché, aucun test relancé.
+- **[HYPOTHÈSE]** `robocopy` préserve les fichiers sans recompresser ni réécrire les mondes : la copie est fidèle octet pour octet, ce que les 249/249 et l'absence d'erreur soutiennent sans le prouver fichier par fichier.
+
 
 ---
 

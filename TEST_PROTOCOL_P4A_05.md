@@ -287,20 +287,20 @@ compagnon de A. **N/A** si le second compte est indisponible.
 
 | Champ | Valeur |
 |---|---|
-| Date et heure de début | 2026-12-03, build à 18:31 — **session de jeu non ouverte** |
+| Date et heure de début | préparation de l'instance le 2026-12-03 à 18:58 ; build à 18:31 — **session de jeu pas encore ouverte** |
 | Testeur | **à remplir** (session conduite par l'utilisateur) |
 | Mode (solo / serveur dédié) | solo (demandé) |
-| Instance Prism utilisée | `GT New Horizons 2.9.2` (présente sur le poste) — **à confirmer** |
+| Instance Prism utilisée | **`GTNH P4A-05`**, copie de `GT New Horizons 2.9.2` créée le 2026-12-03 (1 175 Mo) ; `mods/` recopié, `miyabicompanions-p3-10.jar` retiré, `miyabicompanions-90204cc.jar` ajouté — **seul** fichier `miyabi*` de la copie |
 | Monde (copie de quel monde ?) | **à remplir** — copie de test, jamais le monde principal |
-| Langue du client | **à remplir** |
-| GUI scale | **à remplir** |
-| Résolution de la fenêtre | **à remplir** |
+| Langue du client | `lang:en_US` (relevé dans `options.txt` de l'instance source) — à confirmer à l'écran |
+| GUI scale | `guiScale:2` (`options.txt`) — à confirmer ; `fullscreen:false`, `overrideWidth/Height:0` donc fenêtre non forcée |
+| Résolution de la fenêtre | **à remplir** (aucune résolution imposée par Prism) |
 | Branche et HEAD (`git log -1 --oneline`) | `master`, `90204cc P4a-05 : fiche de preuve et matrice alignées sur les fiches du protocole` |
-| Arbre propre ? (`git status --short`) | oui **au moment du build** (`90204cc`, aucune sortie) ; modifié ensuite par la documentation de `INT-20261203-07` |
+| Arbre propre ? (`git status --short`) | oui **au moment du build** (`90204cc`, aucune sortie) ; documentation commitée ensuite (`33fceec`), sans effet sur le jar |
 | Jar installé (nom) | `build/libs/miyabicompanions-90204cc.jar` — 189 800 octets, 135 entrées |
 | SHA-256 du jar (`sha256sum`) | `c14f7fd9ec3e571747003b20b28c542736459dd942b223ef007840d63cba45c4` |
 | Bytecode (`javap -verbose … \| grep major`) | `52` (vérifié sur `GuiCompanionOrders` et `NearestCompanion`) |
-| GTNH / Forge / JVM | GTNH 2.9.2 / Forge 10.13.4.1614 / Temurin 8.0.512 (documenté `AGENTS.md` §5, à confirmer par `F3`) |
+| GTNH / Forge / JVM | GTNH 2.9.2 / Forge **10.13.4.1614** (`mmc-pack.json`) / **Temurin 8.0.512.9** (`instance.cfg`, `JavaPath`) / LWJGL 2.9.4 ; mémoire 2 048–6 144 Mo — lu sur disque, pas encore par `F3` en jeu |
 | Nombre de compagnons du joueur | **à remplir** |
 | Second compte disponible ? (oui/non) | **à remplir** |
 
