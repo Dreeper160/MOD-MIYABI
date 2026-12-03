@@ -7,12 +7,10 @@
 >
 > **Code de référence** : `751d6a0` — aucun fichier de `src/` n'a changé depuis (vérifiable par
 > `git log --oneline -- src/`). Ce document a été révisé le 2026-12-03 après audit : le HEAD courant
-> peut lui être postérieur, seul le code de `src/` fait foi. Jar de référence :
-> `build/libs/miyabicompanions-7c702b4-master+7c702b4315-dirty.jar`,
-> **189 863 octets**, SHA-256
-> `2059c875a7ff21a1b5204d10f4017bddf7d08416971f5b5dcba09ac6ce9c4064`, bytecode 52.
-> Le nom du jar porte encore `7c702b4` (construit avant le commit P4a-05, sources identiques) :
-> **revérifier l'empreinte** avant installation, toute reconstruction en produit une autre.
+> peut lui être postérieur, seul le code de `src/` fait foi.
+>
+> **Jar de référence : voir §9.1** — nom, taille et SHA-256 y sont consignés une seule fois. Toute
+> reconstruction produit une nouvelle empreinte : la vérifier avant installation.
 >
 > **Autorisation requise** : lancer le monde, le serveur, accepter une EULA ou installer le jar dans
 > Prism n'est **pas** autorisé par ce document. Chaque étape qui touche l'instance demande un accord
@@ -42,13 +40,13 @@ git log -1 --oneline
 git status --short
 ./gradlew build --offline
 ls -l build/libs/
-sha256sum build/libs/miyabicompanions-*.jar
+sha256sum build/libs/miyabicompanions-90204cc.jar   # nom exact : le -dev.jar ne s'installe pas
 ```
 
 Consigner branche, HEAD, état de l'arbre, nom, taille et SHA-256 du jar, puis vérifier le bytecode :
 
 ```bash
-unzip -p build/libs/<jar> com/miyabi/companions/client/gui/GuiCompanionOrders.class > /tmp/g.class
+unzip -p build/libs/miyabicompanions-90204cc.jar com/miyabi/companions/client/gui/GuiCompanionOrders.class > /tmp/g.class
 javap -verbose /tmp/g.class | grep major      # attendu : 52
 ```
 
@@ -64,6 +62,58 @@ javap -verbose /tmp/g.class | grep major      # attendu : 52
 
 Copier le dossier du monde avant les essais (les commandes ci-dessous créent et déplacent des
 entités). Aucune sauvegarde n'est modifiée en place.
+
+### 2.4 Lancement sur le poste (à conduire par l'utilisateur)
+
+L'exécution du protocole suppose un joueur aux commandes : elle n'est pas automatisable, et l'agent
+ne pilote ni la souris ni le clavier de la machine.
+
+1. **Empreinte** : `sha256sum build/libs/miyabicompanions-90204cc.jar` doit correspondre au SHA-256
+   consigné au §9.1 (189 800 octets).
+2. **Copie d'instance** : dans Prism, clic droit sur `GT New Horizons 2.9.2` → *Copy Instance*.
+   Ne **jamais** ajouter le jar à l'instance de jeu principale.
+3. **Retirer l'ancien jar, puis ajouter le nouveau** : l'instance d'origine contient déjà
+   `miyabicompanions-p3-10.jar` (constaté le 2026-12-03 : **un seul** fichier `miyabicompanions*`).
+   Dans la **copie**, supprimer ou renommer ce fichier, puis *Edit* → *Mods* → *Add* →
+   `build/libs/miyabicompanions-90204cc.jar`. Vérifier qu'il ne reste **qu'un seul** fichier
+   `miyabicompanions*` : deux jars de même `modid` dans Forge 1.7.10 rendent tous les cas non
+   concluants. Équivalent manuel :
+   `%APPDATA%\PrismLauncher\instances\<copie>\.minecraft\mods\`.
+4. **Monde** : copier le dossier du monde de test avant les essais, ou en créer un neuf. Les
+   commandes du protocole créent des entités.
+5. **Lancement** : entrer dans le monde, noter la version Forge/JVM (`F3`) et le GUI scale
+   (*Options → Video Settings*).
+6. **Déroulé** : cas §5 dans l'ordre du §6, fiche §9.2 remplie au fur et à mesure, texte exact
+   entre guillemets.
+
+> Sans accord explicite, l'agent ne lance ni client, ni monde, ni serveur, et ne modifie pas le
+> dossier de l'instance.
+
+### 2.5 Préparer la session (avant le premier cas)
+
+Cinq vérifications, dans cet ordre. Sans elles, la session s'arrête au cas 01 et les résultats sont
+invalides sur un build sain.
+
+1. **Ne pas installer le mauvais jar.** `build/libs/` contient côte à côte
+   `miyabicompanions-90204cc.jar` (réobfusqué, **le bon**) et `miyabicompanions-90204cc-dev.jar`
+   (noms MCP, prévu pour `runClient`). Seul le premier s'installe ; le second n'a pas été testé
+   dans une instance, mais rien ne justifie de l'y mettre.
+2. **Vérifier le chargement** : écran *Mods* → « Miyabi Companions », version `90204cc`. Sinon,
+   chercher `miyabi` dans `logs/latest.log` de l'instance. Un mod absent rend tous les cas
+   impossibles — ce n'est pas un défaut du code.
+3. **Touche** : *Options → Controls*, chercher « Ouvrir les ordres du compagnon ». La touche par
+   défaut est `M` ; si GTNH l'occupe déjà, remapper et **noter la touche utilisée** dans §9.2
+   (cas 01).
+4. **Permission 2** : `/miyabi` exige le niveau OP
+   (`getRequiredPermissionLevel` renvoie `2`). En solo : monde créé avec les triches, ou
+   *Open to LAN* → *Allow Cheats*. Sans cela, aucune commande `/miyabi` ne passe — y compris
+   `/miyabi spawn` : **tous** les cas en jeu (01 à 10) sont bloqués, pas seulement 08 et 09.
+5. **Créer les compagnons** : `/miyabi spawn` crée un compagnon devant le joueur. Répéter
+   `visibleRows + 1` fois (§5 cas 03) si l'on veut tester le défilement, sinon deux suffisent.
+   Noter le nombre obtenu dans §9.1.
+
+> Toutes ces étapes modifient le monde de test, pas celui du serveur : travailler sur une copie
+> (§2.3) et jamais sur l'instance de jeu principale.
 
 ## 3. Conventions de preuve
 
@@ -95,7 +145,7 @@ reflet, pas la référence.
 ### P4A-05-00 — Build et empreinte (P0)
 
 Exécuter §2.1, consigner les valeurs. **Attendu** : `BUILD SUCCESSFUL`, bytecode `52`, SHA-256
-identique à celui consigné dans `RAPPORT.md` (`INT-20261203-05` §E) si le jar est celui livré.
+identique au SHA-256 du §9.1 si le jar est celui livré.
 
 ### P4A-05-01 — Ouverture par la touche (P0)
 
@@ -237,28 +287,28 @@ compagnon de A. **N/A** si le second compte est indisponible.
 
 | Champ | Valeur |
 |---|---|
-| Date et heure de début | |
-| Testeur | |
-| Mode (solo / serveur dédié) | |
-| Instance Prism utilisée | |
-| Monde (copie de quel monde ?) | |
-| Langue du client | |
-| GUI scale | |
-| Résolution de la fenêtre | |
-| Branche et HEAD (`git log -1 --oneline`) | |
-| Arbre propre ? (`git status --short`) | |
-| Jar installé (nom) | |
-| SHA-256 du jar (`sha256sum`) | |
-| Bytecode (`javap -verbose … \| grep major`) | |
-| GTNH / Forge / JVM | |
-| Nombre de compagnons du joueur | |
-| Second compte disponible ? (oui/non) | |
+| Date et heure de début | 2026-12-03, build à 18:31 — **session de jeu non ouverte** |
+| Testeur | **à remplir** (session conduite par l'utilisateur) |
+| Mode (solo / serveur dédié) | solo (demandé) |
+| Instance Prism utilisée | `GT New Horizons 2.9.2` (présente sur le poste) — **à confirmer** |
+| Monde (copie de quel monde ?) | **à remplir** — copie de test, jamais le monde principal |
+| Langue du client | **à remplir** |
+| GUI scale | **à remplir** |
+| Résolution de la fenêtre | **à remplir** |
+| Branche et HEAD (`git log -1 --oneline`) | `master`, `90204cc P4a-05 : fiche de preuve et matrice alignées sur les fiches du protocole` |
+| Arbre propre ? (`git status --short`) | oui **au moment du build** (`90204cc`, aucune sortie) ; modifié ensuite par la documentation de `INT-20261203-07` |
+| Jar installé (nom) | `build/libs/miyabicompanions-90204cc.jar` — 189 800 octets, 135 entrées |
+| SHA-256 du jar (`sha256sum`) | `c14f7fd9ec3e571747003b20b28c542736459dd942b223ef007840d63cba45c4` |
+| Bytecode (`javap -verbose … \| grep major`) | `52` (vérifié sur `GuiCompanionOrders` et `NearestCompanion`) |
+| GTNH / Forge / JVM | GTNH 2.9.2 / Forge 10.13.4.1614 / Temurin 8.0.512 (documenté `AGENTS.md` §5, à confirmer par `F3`) |
+| Nombre de compagnons du joueur | **à remplir** |
+| Second compte disponible ? (oui/non) | **à remplir** |
 
 ### 9.2 Résultats par cas
 
 | Cas | Heure | Environnement | Action / commande | Sortie clé (texte exact) | Statut |
 |---|---|---|---|---|---|
-| P4A-05-00 |  | poste de build | `gradlew build --offline`, `sha256sum` | `BUILD SUCCESSFUL` ; jar … o ; SHA-256 … ; bytecode … |  |
+| P4A-05-00 | 2026-12-03 18:31 | poste de build (Git Bash, Windows) | `gradlew build --offline`, `sha256sum`, `javap -verbose` | `BUILD SUCCESSFUL` (21 s) ; **274 tests, 31 suites, 0 échec, 0 erreur** ; jar `miyabicompanions-90204cc.jar`, 189 800 o, 135 entrées ; SHA-256 `c14f7fd9…` ; bytecode 52 | **OK** |
 | P4A-05-01 |  | client | touche `M`, puis `Échap` | GUI ouverte : oui/non ; monde actif derrière : oui/non |  |
 | P4A-05-02 |  | client | reculer de 10 blocs ; clic ligne ; clic marge ; clic hors liste | distance `… m` → `… m` ; sélection avant/après : … |  |
 | P4A-05-03 |  | client | molette haut/bas ; butée (`visibleRows + 1` compagnons) | `visibleRows` observé : … ; barre visible : oui/non ; dernière ligne sélectionnable : oui/non |  |

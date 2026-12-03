@@ -20,6 +20,7 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
+| `INT-20261203-07` | 2026-12-03 | P4a-05 : build propre `90204cc`, cas P4A-05-00 **OK**, fiche §9 armée, procédure de lancement §2.4 ; session de jeu non conduite | en attente |
 | `INT-20261203-06` | 2026-12-03 | P4a-05 : push, relecture à froid de `NearestCompanion` (aucune régression), protocole de test en jeu ; addendum A1 (commit `dbc19d6`), A2 (protocole corrigé après audit) ; aucun code modifié | en attente |
 | `INT-20261203-05` | 2026-12-03 | P4a-05 : plus proche compagnon extrait et testé (8 tests) ; pied de page sans troncature morte ; 274 tests | en attente |
 | `INT-20261203-04` | 2026-12-03 | P4a-04 : GUI en liste, keybind, `/miyabi order`, textes ; 266 tests | en attente |
@@ -34,6 +35,106 @@
 | `INT-20261201-01` | 2026-12-01 | Revue du Lot 1 et migration réelle du `.dat` de `world-t4` ; 11 profils conservés, deux trous de strictness identifiés | en attente |
 
 ---
+
+---
+
+# INT-20261203-07 — P4a-05 : protocole armé, cas 00 exécuté, session de jeu non conduite
+
+## Périmètre de revue
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-03 : « Exécute le protocole P4A-05 en session solo avec le jar courant, remplis la fiche §9 et dis-moi ce qui reste non vérifié. Dis-moi d'abord ce qu'il faut lancer sur mon poste. »
+- **[FAIT]** Livré : build propre sur `90204cc`, jar daté et empreinté, cas **P4A-05-00** exécuté et consigné **OK**, fiche §9.1 renseignée pour les **neuf champs sur seize** vérifiables sans jouer, procédure de lancement §2.4, cette entrée.
+- **[FAIT]** Non livré : la session de jeu elle-même. Aucun cas P4A-05-01 à -10 n'a été exécuté. Motif en §F : elle exige un joueur aux commandes.
+- **[FAIT]** Hors périmètre respecté : aucun lancement de client, monde ou serveur ; aucune installation dans Prism ; aucune modification du dossier de l'instance ; aucun commit, push ni fetch.
+- **[FAIT]** Revue demandée : la fiche §9 distingue-t-elle clairement le prouvé du non vérifié, et les instructions de lancement sont-elles exécutables telles quelles ?
+
+## A. Informations générales
+
+- **[FAIT]** Date : 2026-12-03, build à 18:31 (Git Bash, Windows). Agent : Freebuff (Buffy).
+- **[FAIT]** Branche `master`, HEAD `90204ccd3e1501d4a57d2a33dbaac42197225ea9`, arbre propre avant l'intervention.
+- **[FAIT]** Environnement cible : Minecraft 1.7.10, Forge 10.13.4.1614, GTNH 2.9.2, Temurin 8.0.512, bytecode 52. Aucune version ni dépendance modifiée.
+- **[FAIT]** Instance repérée en lecture seule : `%APPDATA%\PrismLauncher\instances\GT New Horizons 2.9.2\.minecraft\mods` existe (249 fichiers). Aucun fichier y a été ajouté, retiré ou ouvert.
+
+## B. Résumé des travaux
+
+- **[FAIT] 1. Build propre** : `./gradlew build --offline` sur arbre propre → `BUILD SUCCESSFUL` (21 s), **274 tests, 31 suites, 0 échec, 0 erreur, 0 ignoré**. Le jar produit est `build/libs/miyabicompanions-90204cc.jar` ; le précédent (`…7c702b4-master+7c702b4315-dirty.jar`) datait d'un arbre modifié et ne correspondait plus au HEAD.
+- **[FAIT] 2. Empreinte** : 189 800 octets, SHA-256 `c14f7fd9ec3e571747003b20b28c542736459dd942b223ef007840d63cba45c4`, 135 entrées, bytecode **52** vérifié sur `GuiCompanionOrders` et `NearestCompanion`.
+- **[FAIT] 3. Cas P4A-05-00** : seul cas du protocole exécutable sans lancer le jeu. Consigné **OK** dans §9.2 avec commandes, sorties et horodatage.
+- **[FAIT] 4. Fiche §9.1** : renseignée pour branche, HEAD, état de l'arbre, nom du jar, SHA-256, bytecode, versions documentées et mode ; les sept champs qui dépendent de la session (testeur, monde, langue, GUI scale, résolution, nombre de compagnons, second compte) restent marqués **à remplir**.
+- **[FAIT] 5. Procédure §2.4** : ajoutée au protocole — empreinte, copie d'instance, ajout du jar, sauvegarde du monde, lancement, déroulé.
+
+## C. Modifications du code
+
+- **[FAIT] Aucun fichier de `src/`** modifié : ni production, ni test.
+- **[FAIT] `TEST_PROTOCOL_P4A_05.md`** : §2.4 nouvelle (procédure de lancement), §9.1 renseignée, ligne P4A-05-00 de §9.2 passée à **OK** avec ses preuves.
+- **[FAIT] `RAPPORT.md`** : cette entrée, index mis à jour, archivage de `INT-20261203-01` vers `reports/INT-20261203-01.md`.
+
+## D. Architecture et sécurité
+
+- **[FAIT]** Aucune règle d'architecture touchée : le protocole n'exécute aucun code du mod.
+- **[FAIT]** Aucune opération sur l'instance Prism : seuls deux noms de dossiers ont été lus pour rendre la procédure exacte. Aucune sauvegarde, aucun log, aucune configuration ouverte.
+- **[FAIT]** Aucun lancement de client, de monde ou de serveur, aucune acceptation d'EULA, aucun déploiement.
+
+## E. Tests et vérifications
+
+| Commande | Résultat | Prouve | Ne prouve pas |
+|---|---|---|---|
+| `git status --short` | aucune sortie | arbre propre avant build | — |
+| `./gradlew build --offline` | `BUILD SUCCESSFUL` (21 s), exit 0 | compilation, checkstyle, 274 tests, assemblage | tout comportement en jeu |
+| comptage des XML de tests | 274 / 31 suites / 0/0/0 | non-régression sur l'arbre `90204cc` | aucune classe cliente testée |
+| `sha256sum` sur le jar | `c14f7fd9…` | identité exacte du fichier à installer | que ce fichier charge dans Forge |
+| `javap -verbose` | `major version: 52` sur deux classes | bytecode Java 8 | exécution sous Java 8 réel |
+| `unzip -l` | 135 entrées, 189 800 o | jar complet et non tronqué | contenu fonctionnel |
+| `test -d` sur l'instance | `.minecraft/mods` existe, 249 fichiers | la procédure §2.4 vise le bon dossier | que le jar y soit installé (non fait) |
+
+## F. Problèmes et limites
+
+- **[FAIT] La session de jeu n'a pas été exécutée et ne peut pas l'être par l'agent.** Les cas P4A-05-01 à -10 demandent de cliquer dans une interface, de lire des textes affichés et de déplacer un personnage ; cela suppose un joueur. Piloter la souris et le clavier de l'utilisateur est exclu par les règles du poste, et aucun rendu de jeu n'est observable depuis l'agent.
+- **[FAIT]** En conséquence, la fiche §9.2 ne contient qu'une ligne remplie (P4A-05-00) ; les dix autres sont **non vérifiées**, pas « à faire par l'agent ».
+- **[HYPOTHÈSE]** L'instance `GT New Horizons 2.9.2` présente sur le poste est bien celle visée par le protocole ; non confirmé par l'utilisateur.
+- **[INCONNU]** Le jar n'a pas été chargé : on ne sait pas s'il apparaît dans la liste des mods, ni si Forge le refuse (signature, `mcmod.info`).
+- **[INCONNU]** Deux cas restent conditionnés à un second compte (P4A-05-07 partiellement, P4A-05-10) et un autre à une perte d'acquittement (P4A-05-06, N/A par défaut).
+
+## G. Git
+
+- **[FAIT]** Avant : `master`, HEAD `90204cc`, arbre propre, `origin/master` = `90204cc`.
+- **[FAIT]** Après cette intervention, **non commité** : `RAPPORT.md` modifié, `TEST_PROTOCOL_P4A_05.md` modifié, `reports/INT-20261203-01.md` nouveau. Aucun commit, staging, push, fetch, pull, merge ou rebase dans cette intervention.
+- **[INCONNU]** État réel du distant : non revérifié par `fetch`.
+
+## H. Revue externe ou décision de l'utilisateur
+
+- **[FAIT]** Aucune revue externe sollicitée ni reçue.
+- **[DÉCISION]** L'utilisateur a demandé l'exécution ; l'agent a livré tout ce qui précède la session et **demande explicitement** la conduite de celle-ci par l'utilisateur, ou son accord pour l'assister pas à pas pendant qu'il joue.
+- **[PROPOSITION]** Commiter `RAPPORT.md`, `TEST_PROTOCOL_P4A_05.md` et l'archivage après relecture ; remplir §9.2 au fil des observations transmises.
+
+## Addendum A1 — 2026-12-03 — Audit du tour : un ancien jar occupait déjà l'instance
+
+- **[FAIT] Constat manqué avant l'audit** : `%APPDATA%\PrismLauncher\instances\GT New Horizons 2.9.2\.minecraft\mods` contient déjà **`miyabicompanions-p3-10.jar`** — un seul fichier `miyabicompanions*`, mais un build antérieur (`p3-10`), pas celui du protocole. Le §2.4 initial se contentait de « vérifier qu'aucune autre version n'est présente », sans dire de la retirer.
+- **[FAIT] Conséquence** : suivie à la lettre, la procédure aurait laissé **deux jars de même `modid`** dans `mods/` — résultats non concluants pour les cas P4A-05-01 à -10, même avec un code correct. C'est le faux négatif que le protocole doit éviter.
+- **[FAIT] Correction du §2.4** : l'étape 3 devient « retirer l'ancien jar, puis ajouter le nouveau », dans la **copie** d'instance, avec vérification qu'il ne reste qu'un seul fichier `miyabicompanions*`. Le jar d'origine n'a **pas** été touché : l'instance n'est pas modifiée par l'agent.
+- **[FAIT] Empreintes divergentes** : l'en-tête du protocole citait encore le jar `7c702b4` (SHA-256 `2059c875…`) alors que §2.4 et §9.1 citent `90204cc` (`c14f7fd9…`) ; le cas 00 renvoyait à `INT-20261203-05` §E. En-tête et cas 00 renvoient désormais au **§9.1**, seule source du nom, de la taille et du SHA-256.
+- **[FAIT] `§9.1`** : la ligne « arbre propre » précise « au moment du build », l'arbre étant modifié ensuite par la documentation de cette entrée.
+- **[FAIT] Aucune écriture dans l'instance** : lecture d'une liste de fichiers (`ls | grep -i miyabi`) uniquement. Aucun lancement, aucune EULA, aucun serveur.
+- **[FAIT] Git** : toujours aucun commit ni push dans cette intervention ; trois chemins modifiés/nouveaux (`RAPPORT.md`, `TEST_PROTOCOL_P4A_05.md`, `reports/INT-20261203-01.md`).
+
+## Addendum A2 — 2026-12-03 — Second audit : la session n'aurait pas pu démarrer
+
+- **[FAIT] Constat** : le protocole supposait des compagnons déjà présents et une commande accessible, sans jamais dire comment les obtenir. Vérifié dans le code : `/miyabi` exige **le niveau de permission 2** (`CommandMiyabi.getRequiredPermissionLevel`, l.127-130), la sous-commande est `/miyabi spawn [joueur]`, et la touche par défaut est `Keyboard.KEY_M` (`CompanionKeyHandler`, l.30-33). Un monde solo neuf sans triches refuse la commande, et rien ne demandait de vérifier que le mod est chargé ni que `M` n'est pas déjà pris par GTNH.
+- **[FAIT] Deuxième piège** : `build/libs/` contient `miyabicompanions-90204cc.jar` (réobfusqué) **et** `miyabicompanions-90204cc-dev.jar` (noms MCP, non réobfusqué). Le second casse au chargement ; le protocole ne le signalait pas.
+- **[FAIT] Correction** : ajout d'un **§2.5 « Préparer la session »** (cinq étapes : bon jar, chargement vérifié, touche, permission 2, `/miyabi spawn` × `visibleRows + 1`).
+- **[FAIT] Correction de forme** : le §D de cette entrée affirmait « seuls deux noms de dossiers ont été lus » ; c'est inexact — un `test -d` sur deux sous-dossiers **et** un `ls | grep -i miyabi` filtré ont été exécutés. C'est la formulation d'A1 (« lecture d'une liste de fichiers ») qui décrit les faits ; §D reste tel quel (entrée non commitée, mais déjà écrite) et cet addendum fait foi sur ce point.
+- **[FAIT]** Aucun fichier de `src/` touché, aucun test lancé à nouveau (aucun code modifié), aucun commit ni push.
+- **[INCONNU]** La liste des touches occupées par GTNH n'est pas connue : le protocole demande de constater, pas de supposer.
+
+## Addendum A3 — 2026-12-03 — Troisième audit : trois formulations surévaluées
+
+- **[FAIT]** Trois affirmations du protocole n'étaient pas soutenues et sont corrigées :
+  - le `-dev.jar` était dit « casse au chargement » — non testé ; il est maintenant décrit comme prévu pour `runClient`, à ne pas installer, sans prétendre connaître son mode d'échec ;
+  - « sans OP, les cas 08 et 09 sont bloqués » était faux : `/miyabi spawn` exige aussi le niveau 2, donc **tous** les cas en jeu sont bloqués ;
+  - §2.1 proposait `sha256sum build/libs/miyabicompanions-*.jar`, qui produit **deux** empreintes (release et dev) ; le nom exact est désormais écrit, et l'archive à décompresser aussi.
+- **[FAIT]** §2.4 étape 1 ne répète plus le SHA-256 : elle renvoie au §9.1, conformément à l'en-tête qui promet une source unique.
+- **[FAIT]** Aucun code modifié, aucun test relancé, aucun commit ni push. Les trois audits de ce tour n'ont produit que des corrections documentaires ; le vivier identifié (fusion de §4 et §9.2 dans §5) reste une [PROPOSITION].
+
 
 ---
 
@@ -584,83 +685,3 @@
 - **[FAIT]** Conclusion : côté serveur, `onMessage` s'exécute sur le thread qui exécute `updateTimeLightAndEntities`, c'est-à-dire le thread serveur. `NETWORK_DESIGN.md` §5 est exact ; l'hypothèse « thread réseau » retenue dans `INT-20261203-01` §D est **infirmée**.
 - **[PROPOSITION]** Correction, **non appliquée** : supprimer `ServerCommandQueue` (fichier, enregistrement dans `CommonProxy`, appel dans le handler) et appeler `handle(...)` directement ; conserver le log `[NET-THREAD]` jusqu'à observation en jeu ; consigner l'infirmation dans `INT-20261203-01`. Gain : un tick de latence en moins, environ 136 lignes supprimées. En attente de l'accord de l'utilisateur.
 - **[FAIT]** La file reste en place dans le commit P4a-02, conformément à la consigne de ne pas appliquer la correction avant accord.
-
-# INT-20261203-01 — P4a-01 : réseau minimal et quotas serveur
-
-## Périmètre de revue
-
-- **[DÉCISION]** Demande utilisateur : démarrer P4a-01 (réseau minimal : `CompanionCommand` + `Ack`, codecs bornés, validation propriétaire/distance/dimension/chunk, token bucket, log temporaire du thread) sans toucher à Prism ni au serveur ; puis corriger la purge du limiteur (n'écarter que les seaux inactifs, retirer un joueur à sa déconnexion), et committer/pousser P4a-01.
-- **[FAIT]** Périmètre livré : 14 nouvelles classes de production, `CommonProxy` et `ClientProxy` modifiés, 5 suites de tests réseau, la correction de purge et le handler de déconnexion.
-- **[FAIT]** Hors périmètre : P4a-02 (arbitre), P4a-03 (exécuteur), P4a-04 (GUI), Prism, serveur, `dist/`, dépendances, versions.
-- **[FAIT]** Revue demandée : le serveur ne fait jamais confiance au client (UUID, propriété, dimension, distance, chunk, fréquence) ; aucune classe cliente n'est chargée côté serveur ; le monde n'est jamais lu depuis le thread réseau ; la purge ne remet jamais le quota d'un joueur actif.
-
-## A. Informations générales
-
-- **[FAIT]** Date : 2026-12-03 ; Windows ; cible Minecraft 1.7.10, Forge 10.13.4.1614, GTNH 2.9.2, Java 8.
-- **[FAIT]** Branche `master`, HEAD `1d53655`, arbre initial non propre : P4a-01 non commité (14 fichiers non suivis, 2 proxies modifiés).
-- **[FAIT]** `./gradlew spotlessApply --offline` → exit 0 ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (41 s), `spotlessCheck`, `checkstyleMain`, `checkstyleTest` verts.
-- **[FAIT]** Tests : **223 tests, 25 suites, 0 échec, 0 erreur, 0 ignoré** (XML `build/test-results/test`).
-- **[FAIT]** Jar : `build/libs/miyabicompanions-1d53655-master+1d53655b8b-dirty.jar`, **155 518 octets**, SHA-256 `44cc8ce75f45da56330cf923a1f3d91b46216618215637106c96fb91db18227a`, bytecode `major 52`.
-- **[INCONNU]** Aucun client ni serveur lancé : la réception réelle des paquets, le thread effectif et l'acquittement en jeu ne sont pas observés.
-
-## B. Résumé des travaux
-
-- **[FAIT]** Deux paquets sur le canal `MIYABICOMP` : `MessageCompanionCommand` (0x01, 18 ou 30 octets) et `MessageAck` (0x14, 18 octets).
-- **[FAIT]** Codecs défensifs : tampon court, drapeau position incohérent, type inconnu, UUID nul, coordonnées hors bornes → message `damaged` ou invalide, jamais d'exception.
-- **[FAIT]** Validation serveur en priorité fixe : INVALID → LIMIT_REACHED → NOT_FOUND → NOT_OWNER → OUT_OF_RANGE (dimension, puis distance 48 blocs) → UNLOADED → COOLDOWN (20 ticks par compagnon) → OK.
-- **[FAIT]** Quotas : token bucket 10 ordres/s, rafale 10, par joueur ; purge des seuls seaux inactifs depuis plus de 60 s ; retrait du seau à la déconnexion ; purge à l'arrêt du serveur.
-- **[FAIT]** Thread : dans ce mapping, ni `MinecraftServer` ni `World` n'exposent de méthode à paramètre `Runnable` (sonde par réflexion, test supprimé ensuite). Les ordres passent donc par `ServerCommandQueue`, bornée à 256 entrées et 64 par tick, vidée au `ServerTickEvent.END`.
-- **[FAIT]** Log temporaire `[NET-THREAD]` à l'entrée du handler, marqué pour retrait en P4a-10.
-- **[FAIT]** Aucun effet de gameplay : un ordre valide est acquitté `OK` sans modification d'état ; l'intention arrive en P4a-02.
-
-## C. Modifications du code
-
-- **[FAIT]** Nouvelles classes : `network/AckCode`, `CompanionCommandType`, `CommandChecks`, `CommandValidator`, `TokenBucket`, `CommandRateLimiter`, `CommandCooldowns`, `AckSink`, `MessageCompanionCommand`, `MessageAck`, `CompanionNetwork`, `ServerCommandQueue`, `CommandQuotaHandler` ; `client/state/ClientCommandFeedback`.
-- **[FAIT]** Classes modifiées : `CommonProxy` (enregistrement du canal, de la file et des quotas), `ClientProxy` (installation de `ClientCommandFeedback` comme `AckSink`), `TokenBucket` (horodatage `lastUsedMillis`), `CommandRateLimiter` (purge sélective, `IDLE_TTL_MILLIS` et `MAX_ENTRIES` publics, plus aucun `clear()` automatique).
-- **[FAIT]** Tests : `CommandValidatorTest`, `TokenBucketTest`, `CommandRateLimiterTest`, `CommandCooldownsTest`, `CompanionNetworkCodecTest` ; **43 tests réseau**, dont 4 sur la purge et 1 sur l'horodatage d'usage.
-
-## D. Architecture et sécurité
-
-- **[FAIT]** Aucun import client dans `network/` : l'acquittement passe par l'interface `AckSink`, implémentée par `client/state/ClientCommandFeedback` et installée par `ClientProxy`. Un serveur dédié garde l'implémentation par défaut, qui journalise seulement.
-- **[FAIT]** Le serveur ne fait jamais confiance au client : UUID reçu, entité retrouvée parmi les entités chargées, propriétaire comparé à `player.getUniqueID()`, dimension, distance, chunk cible, puis quotas.
-- **[FAIT]** Le monde n'est lu que sur le thread de jeu : le handler réseau journalise et dépose une tâche dans la file.
-- **[FAIT]** Aucune dépendance nouvelle, aucun appel réseau sortant, aucun changement de version.
-- **[FAIT]** La purge ne peut plus remettre le quota de tous : elle ne retire que les seaux dont `lastUsedMillis` dépasse 60 s, et jamais celui du joueur en cours d'appel.
-
-## E. Tests et vérifications
-
-- **[FAIT]** `./gradlew build --offline` → `BUILD SUCCESSFUL`, **223 tests, 25 suites**, 0 échec.
-- **[FAIT]** `purgeRemovesOnlyTheIdleBucket` : Alice (0 ms) évincée, Bob (60 000 ms) conservé et toujours épuisé.
-- **[FAIT]** `growingMapDoesNotResetActivePlayers` : 257 seaux créés à 0 ms, appel à 100 ms → taille inchangée à 257 ; l'ancien `clear()` donnait 1.
-- **[FAIT]** `idleBucketsAreEvictedWhenTheMapGrows` : à 60 001 ms, les 256 seaux inactifs sont retirés et l'appelant reste → taille 1.
-- **[FAIT]** `backwardsClockKeepsTheBuckets`, `lastUsedTracksAcquisitionsOnly`, codecs tronqués, validation de chaque code.
-- **[FAIT]** Ce que ces tests prouvent : la logique de quota, de purge, de validation et de codec. Ce qu'ils ne prouvent pas : la réception réelle d'un paquet, le thread effectif en jeu, ni le nettoyage à la déconnexion (handler non couvert par un test).
-
-## F. Problèmes et limites
-
-- **[INCONNU]** Thread effectif de `SimpleImpl` dans cette build : déduit de l'absence d'API de planification, non observé en jeu. La file rend le code sûr dans les deux cas.
-- **[FAIT]** `CommandQuotaHandler` n'a pas de test unitaire (dépend d'un événement Forge et d'un `EntityPlayer`) ; seule sa logique est relue.
-- **[FAIT]** `ServerCommandQueue` n'a pas de test unitaire dédié ; bornes et vidage sont relus, pas mesurés.
-- **[INCONNU]** Aucun test en solo ni en serveur dédié ; aucun affichage d'`Ack` avant P4a-04.
-- **[FAIT]** Latence ajoutée : au plus un tick (50 ms) entre la réception et le traitement.
-
-## G. Git
-
-- **[FAIT]** Avant : branche `master`, HEAD `1d53655`, arbre non propre (fichiers P4a-01 non suivis, deux proxies modifiés).
-- **[FAIT]** Commit de cette intervention : hash visible par `git log -1` ; push sur `origin/master`. État distant au-delà de ce push **[INCONNU]** sans `fetch`.
-- **[FAIT]** Aucun `fetch`, `merge`, `rebase`, `tag`, changement de branche, reset ni force.
-
-## H. Revue externe ou décision de l'utilisateur
-
-- **[DÉCISION]** L'utilisateur autorise explicitement la correction de la purge puis le commit et le push de P4a-01.
-- **[INCONNU]** Aucune revue externe (CodeRabbit, ChatGPT) sur ces fichiers ; aucune auto-revue demandée.
-
-## Addendum A1 — 2026-12-03 — Thread du handler : hypothèse infirmée, file supprimée
-
-- **[DÉCISION]** L'utilisateur autorise l'application de la correction proposée : suppression de `ServerCommandQueue` et appel direct du traitement depuis le handler.
-- **[FAIT]** Vérification sur le bytecode (chaîne détaillée dans `INT-20261203-02`, addendum A1) : `NetworkManager.channelRead0` ne traite en ligne que si `Packet.hasPriority()` est vrai ; `Packet.hasPriority()` compile en `iconst_0; ireturn` ; `FMLProxyPacket` ne le redéfinit pas ; la file `receivedPacketsQueue` est vidée par `NetworkSystem.networkTick()`, appelé depuis `MinecraftServer.updateTimeLightAndEntities()`, donc sur le thread serveur.
-- **[FAIT]** L'affirmation de §D (« SimpleImpl appelle le handler sur le thread réseau ») est **infirmée**.
-- **[FAIT]** `network/ServerCommandQueue.java` supprimé ; `MessageCompanionCommand.Handler.onMessage` appelle directement `handle(...)` ; `CommonProxy` n'enregistre plus la file ; Javadoc corrigée ; log `[NET-THREAD]` conservé.
-- **[FAIT]** Aucune référence à `ServerCommandQueue` ne subsiste dans `src/`.
-- **[FAIT]** `./gradlew build --offline` → `BUILD SUCCESSFUL` (38 s), **246 tests, 28 suites, 0 échec** ; jar `miyabicompanions-755e24a-master+755e24a79e-dirty.jar`, **164917 octets**, SHA-256 `24e90ad3483b96c1fc3b12c72534d298fc936fc72d65063a0e1c3f4ca09866e9`, bytecode 52.
-- **[INCONNU]** Observation en jeu du nom de thread : non faite.
