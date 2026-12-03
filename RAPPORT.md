@@ -182,6 +182,17 @@
 - **[FAIT] Statuts inchangés** : `2 / 11` cas **distincts** (le cas `00` porte deux lignes, builds de 18:31 et 20:26), `P4A-05-00` OK, `P4A-05-04` PARTIEL.
 - **[FAIT]** Cet addendum n'est pas commité : l'arbre porte A6, A7 et la retouche du §9.4, en attente d'un mot de l'utilisateur.
 
+## Addendum A8 — 2026-12-03 — Session solo conduite : 7 OK, 2 partiels, 2 N/A
+
+- **[DÉCISION]** L'utilisateur déclare le 2026-12-03, après la session : « tous les cas sont validés, tout marche comme prévu ». C'est un **rapport global**, sans détail par cas.
+- **[FAIT] Session** : monde `P4` en pause à 20:45:03, ordres entre **21:36 et 21:39** (deux autres à 20:40), sauvegarde à 21:39:47 ; jar `4ae23e8d…` (190 188 o), client PID 15664, aucun nouveau rapport de crash.
+- **[FAIT] Preuves tirées des journaux** (`fml-client-latest.log`) : **27** lignes `[NET-THREAD] … "Server thread"` (dont 25 entre 21:36 et 21:39 ; volet serveur de la preuve 3), **24** `[INTENT] ORDER_FOLLOW` (dont 22 dans cette fenêtre), **27** `Ack recu` : 24 `OK` et 3 `COOLDOWN` (21:37:32, 21:38:40 ×2), avec 3 `[NET] Ordre refuse` — un refus réel observé.
+- **[FAIT] §9.2 et §9.4 remplis** : **7 cas OK** (`00`, `01`, `02`, `03`, `04`, `07`, `08`), **2 partiels** (`05` et `09`, comportements déclarés mais non tracés) et **2 N/A** (`06` faute de perte d'acquittement, `10` par dérogation §10.1). Les cas visuels portent « OK sur rapport utilisateur » et citent la phrase exacte du testeur, pas une observation inventée.
+- **[FAIT] Réserves consignées** : seuls des ordres `FOLLOW` sont tracés — `stay`, `come`, `go_home`, `rest`, `wander` n'apparaissent pas dans le journal ; `OUT_OF_RANGE` non tracé ; texte du pied de page non transcrit ; preuves 4 (chunks) et 6 (redémarrage) de §10 toujours **non vérifiées**.
+- **[INCONNU]** Le déroulé exact de la session (quels cas, dans quel ordre, avec quels compagnons) n'est connu que par la déclaration de l'utilisateur ; les journaux ne le reconstituent pas.
+- **[PROPOSITION]** Clore la 4a « avec dérogation deux clients » une fois les preuves 4 et 6 faites ou explicitement dérogées ; committer alors §9.2, §9.4 et cet addendum.
+- **[FAIT]** Non commité à ce stade : `RAPPORT.md` et `TEST_PROTOCOL_P4A_05.md` sont modifiés dans l'arbre.
+
 
 ---
 
