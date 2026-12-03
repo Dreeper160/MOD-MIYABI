@@ -319,20 +319,20 @@ compagnon de A. **N/A** si le second compte est indisponible.
 |---|---|---|---|---|---|
 | P4A-05-00 | 2026-12-03 18:31 | poste de build (Git Bash, Windows) | `gradlew build --offline`, `sha256sum`, `javap -verbose` | `BUILD SUCCESSFUL` (21 s) ; **274 tests, 31 suites, 0 échec, 0 erreur** ; jar `miyabicompanions-90204cc.jar`, 189 800 o, 135 entrées ; SHA-256 `c14f7fd9…` ; bytecode 52 | **OK** |
 | P4A-05-00 | 2026-12-03 20:26 | poste de build (Git Bash, Windows) | `gradlew build --offline`, `sha256sum`, `javap -verbose` — jar reconstruit après le correctif de vitesse | `BUILD SUCCESSFUL` (22 s) ; **276 tests, 32 suites, 0 échec, 0 erreur** (274 + 2 nouveaux) ; jar `miyabicompanions-4d83388-master+4d8338833f-dirty.jar`, **190 188 o** ; SHA-256 `4ae23e8d…` ; bytecode 52 | **OK** (empreinte de la suite de la session ; la ligne de 18:31 reste celle du début de session) |
-| P4A-05-01 | 2026-12-03 21:36–21:39 | client, solo | touche `M`, puis `Échap` | déclaration globale du 2026-12-03 : « tous les cas sont validés, tout marche comme prévu » — aucun détail par cas | **OK sur rapport utilisateur** |
-| P4A-05-02 | 2026-12-03 21:36–21:39 | client, solo | reculer de 10 blocs ; clic ligne ; clic marge ; clic hors liste | déclaration globale du 2026-12-03 — aucun détail par cas | **OK sur rapport utilisateur** |
-| P4A-05-03 | 2026-12-03 21:36–21:39 | client, solo | molette haut/bas ; butée | déclaration globale du 2026-12-03 ; `visibleRows` non noté | **OK sur rapport utilisateur** |
+| P4A-05-01 | 2026-12-03 21:36–21:48 | client, solo | touche `M`, puis `Échap` | déclaration globale du 2026-12-03 : « tous les cas sont validés, tout marche comme prévu » — aucun détail par cas | **OK sur rapport utilisateur** |
+| P4A-05-02 | 2026-12-03 21:36–21:48 | client, solo | reculer de 10 blocs ; clic ligne ; clic marge ; clic hors liste | déclaration globale du 2026-12-03 — aucun détail par cas | **OK sur rapport utilisateur** |
+| P4A-05-03 | 2026-12-03 21:36–21:48 | client, solo | molette haut/bas ; butée | déclaration globale du 2026-12-03 ; `visibleRows` non noté | **OK sur rapport utilisateur** |
 | P4A-05-04 | 2026-12-03 20:40 puis 21:36–21:39 | client, solo | clic « Suivre » depuis la GUI, sur plusieurs compagnons | journaux : `ORDER_FOLLOW` + `Ack recu : OK` à 20:40:28 (profil `45417a55…`), 20:40:37 (profil `3a748f34…`), puis **24 `ORDER_FOLLOW`, 10 `ORDER_GO_HOME` et 2 `ORDER_COME` jusqu'à 21:48**, avec `Ack recu : OK` pour chacun ; texte exact du pied de page : **non relevé** | **OK sur rapport utilisateur** (acquittement prouvé ; texte non transcrit) |
-| P4A-05-05 | 2026-12-03 21:36–21:39 | client, solo | « Suivre », puis « Se reposer » sur le même compagnon | déclaration globale du 2026-12-03 ; **aucun `ORDER_REST` dans `fml-client-latest.log`** — seuls des `ORDER_FOLLOW` y figurent | **PARTIEL** : comportement déclaré, non tracé |
+| P4A-05-05 | 2026-12-03 21:36–21:48 | client, solo | « Suivre », puis « Se reposer » sur le même compagnon | déclaration globale du 2026-12-03 ; **aucun `ORDER_REST` dans `fml-client-latest.log`** — seuls des `ORDER_FOLLOW` y figurent | **PARTIEL** : comportement déclaré, non tracé |
 | P4A-05-06 | — | — | perte d'acquittement non provoquée | aucune expiration observée ; condition du cas non remplie | **N/A par défaut** |
 | P4A-05-07 | 2026-12-03 21:37:32 et 21:38:40 | client, solo | deux ordres à moins d'1 s (`COOLDOWN`) ; éloignement (`OUT_OF_RANGE`) | journaux : **3 `Ack recu : COOLDOWN`** et 3 `[NET] Ordre refuse (COOLDOWN)` à **21:37:32** et **21:38:40** (×2) ; `OUT_OF_RANGE` non tracé | **OK sur rapport utilisateur** (repli `COOLDOWN` prouvé ; `OUT_OF_RANGE` non tracé) |
-| P4A-05-08 | 2026-12-03 21:36–21:39 | client + serveur | `/miyabi order follow` sans UUID | déclaration globale du 2026-12-03 ; journaux : 24 `ORDER_FOLLOW` au total, sans distinction entre GUI et commande | **OK sur rapport utilisateur** |
-| P4A-05-09 | 2026-12-03 21:36–21:39 | client + serveur | `> 48` blocs ; à 47 blocs ; autre dimension | déclaration globale du 2026-12-03 ; **aucun `OUT_OF_RANGE` dans les journaux** | **PARTIEL** : comportement déclaré, non tracé |
+| P4A-05-08 | 2026-12-03 21:36–21:48 | client + serveur | `/miyabi order follow` sans UUID | déclaration globale du 2026-12-03 ; journaux : 24 `ORDER_FOLLOW` au total, sans distinction entre GUI et commande | **OK sur rapport utilisateur** |
+| P4A-05-09 | 2026-12-03 21:36–21:48 | client + serveur | `> 48` blocs ; à 47 blocs ; autre dimension | déclaration globale du 2026-12-03 ; **aucun `OUT_OF_RANGE` dans les journaux** | **PARTIEL** : comportement déclaré, non tracé |
 | P4A-05-10 | — | — | second compte, `/miyabi order stay` | dérogation §10.1 : pas de second compte ni de second poste | **N/A — dérogation** |
 
 Statuts autorisés : **OK**, **OK sur rapport utilisateur** (déclaration du testeur, sans observation par cas), **ÉCHEC**, **PARTIEL** (préciser), **N/A** (justifier), vide = non vérifié.
 
-Les heures des cas `01`, `02`, `03`, `08` et `09` sont la **fenêtre d'activité déduite des journaux** (21:36–21:39), pas un horodatage par cas : ces cas ne laissent aucune trace.
+Les heures des cas `01`, `02`, `03`, `08` et `09` sont la **fenêtre d'activité déduite des journaux** (21:36–21:48), pas un horodatage par cas : ces cas ne laissent aucune trace.
 En cas d'écart entre cette fiche et les fiches §5, **les fiches §5 font foi** : la table ci-dessus en
 est le reflet, pas la référence.
 
@@ -383,7 +383,7 @@ est le reflet, pas la référence.
 |---|---|---|---|
 | 1 | Six ordres en solo | §10.2.1 | **PARTIEL** : `FOLLOW` (24), `GO_HOME` (10) et `COME` (2) sont tracés dans les journaux ; `STAY`, `REST` et `WANDER` ne le sont pas, seulement déclarés |
 | 2 | Six ordres à deux clients | — | **N/A — dérogation §10.1** |
-| 3 | Thread de `onMessage` | §10.2.2 | **OK** côté serveur : 27 lignes `[NET-THREAD] … "Server thread"` ; volet client non observable |
+| 3 | Thread de `onMessage` | §10.2.2 | **OK** côté serveur : 39 lignes `[NET-THREAD] … "Server thread"` ; volet client non observable |
 | 4 | Aucun chunk chargé par un ordre ou une tâche | §10.2.3 | **N/A faute d'instrumentation** : `F3` ne compte que les renderers du client, aucun compteur de `ChunkEvent.Load` n'est exposé |
 | 5 | Spam léger | §10.2.4 | **N/A à la main** : il faudrait plus de 10 ordres/s soutenus, hors de portée de clics humains |
 | 6 | Redémarrage pendant une tâche | §10.2.5 | **non vérifié** |
