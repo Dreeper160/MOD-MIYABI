@@ -5,11 +5,11 @@
 >
 > **Cible** : GTNH 2.9.2, Forge 10.13.4.1614, JVM Java 8, bytecode 52.
 >
-> **Code de référence** : le dernier commit touchant `src/` est `751d6a0` (`git log -1 --oneline --
-> src/`), mais **six fichiers de `src/` et un test portent des modifications non commitées**
-> (+94/−6) : c'est ce code-là que porte le jar du §9.1, pas celui de `751d6a0`. Ce document a été
-> révisé le 2026-12-03 ; le HEAD courant peut lui être postérieur, seul le code effectivement
-> empaqueté fait foi.
+> **Code de référence** : `00a239b` (2026-12-03), qui porte le correctif de vitesse et celui du
+> crash `FMLServerStoppedEvent`. Le jar du §9.1 a été construit à 20:26 depuis **exactement ce
+> contenu**, alors que HEAD était encore `4d83388` et que six fichiers de `src/` et un test
+> n'étaient pas commités : c'est bien ce code-là qui est empaqueté, et il est désormais dans
+> l'historique. Seul le code effectivement empaqueté fait foi.
 >
 > **Jar de référence : voir §9.1** — nom, taille et SHA-256 y sont consignés une seule fois. Toute
 > reconstruction produit une nouvelle empreinte : la vérifier avant installation.
@@ -303,8 +303,8 @@ compagnon de A. **N/A** si le second compte est indisponible.
 | Langue du client | `lang:en_US` (relevé dans `options.txt` de l'instance source) — confirmé à l'écran (libellés anglais « Companion orders », « Follow », « Done » dans la capture du 2026-12-03) |
 | GUI scale | `guiScale:2` (`options.txt`) — à confirmer ; `fullscreen:false`, `overrideWidth/Height:0` donc fenêtre non forcée |
 | Résolution de la fenêtre | **à remplir** (aucune résolution imposée par Prism) |
-| Branche et HEAD (`git log -1 --oneline`) | `master`, `4d83388 P4a-05 : §9.1 renseigné depuis l'instance de test GTNH P4A-05` |
-| Arbre propre ? (`git status --short`) | **non** : au moment du build, 6 fichiers `src/` modifiés (correctifs bus FML et vitesse, plus deux commentaires) et 1 test non suivi ; rien n'est commité |
+| Branche et HEAD (`git log -1 --oneline`) | `master`, `4d83388 P4a-05 : §9.1 renseigné depuis l'instance de test GTNH P4A-05` **au moment du build (20:26)** ; depuis, `00a239b` porte le correctif commité |
+| Arbre propre ? (`git status --short`) | **non au moment du build** : 6 fichiers `src/` modifiés (correctifs bus FML et vitesse, plus deux commentaires) et 1 test non suivi ; **oui depuis `00a239b`** (2026-12-03) |
 | Jar installé (nom) | `miyabicompanions-4d83388-master+4d8338833f-dirty.jar` — **190 188 octets**. Le nom est celui du jar précédent : c'est la taille (ou le SHA) qui distingue les deux, pas le menu Mods |
 | SHA-256 du jar (`sha256sum`) | `4ae23e8db53e99d0c493bf500d96e9ba0e61181a097fccae5f2ad372594c6d66` (vérifié deux fois le 2026-12-03 à 20:32 : sur `build/libs/` et sur la copie installée dans `mods/`) |
 | Bytecode (`javap -verbose … \| grep major`) | `52` (vérifié sur `EntityCompanion` extrait du jar installé) |
