@@ -10,7 +10,6 @@ import com.miyabi.companions.lifecycle.CompanionLifecycleHandler;
 import com.miyabi.companions.lifecycle.SimulationHandler;
 import com.miyabi.companions.network.CommandQuotaHandler;
 import com.miyabi.companions.network.CompanionNetwork;
-import com.miyabi.companions.network.ServerCommandQueue;
 
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.ModContainer;
@@ -88,8 +87,6 @@ public class CommonProxy {
         // serveur. Aucun import client n'est nécessaire dans le code commun.
         CompanionLifecycleHandler.register();
         SimulationHandler.register();
-        // Ordres réseau : consommés au tick serveur, jamais sur le thread réseau.
-        ServerCommandQueue.register();
         // Quotas réseau : libérés à la déconnexion et à l'arrêt du serveur.
         CommandQuotaHandler.register();
     }

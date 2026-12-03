@@ -196,10 +196,12 @@ public class MessageCompanionCommand implements IMessage {
      * Traitement serveur de l'ordre.
      *
      * <p>
-     * En 1.7.10, {@code SimpleImpl} appelle le handler sur le <b>thread réseau</b>, et l'API du
-     * serveur n'offre aucune file de tâches planifiées. Lire {@code loadedEntityList} depuis ce
-     * thread exposerait à une {@code ConcurrentModificationException} : l'ordre est donc déposé dans
-     * {@link ServerCommandQueue}, vidée au tick serveur. Coût : un tick de latence au plus.
+     * En 1.7.10, {@code SimpleImpl} exécute ce handler sur le <b>thread de jeu</b> : un paquet
+     * ordinaire est mis dans {@code receivedPacketsQueue} par {@code NetworkManager.channelRead0}
+     * (car {@code Packet.hasPriority()} vaut {@code false}), puis traité par
+     * {@code NetworkSystem.networkTick()} depuis {@code MinecraftServer.updateTimeLightAndEntities}.
+     * Le monde peut donc être lu directement, sans file intermédiaire. Vérifié sur le bytecode le
+     * 3 décembre 2026 (addendum A1 de {@code INT-20261203-02}).
      * </p>
      *
      * <p>
@@ -227,10 +229,8 @@ public class MessageCompanionCommand implements IMessage {
                         .getName()
                     + "\"");
 
-            // Thread réseau -> file vidée au tick serveur : le monde n'est lu que sur le thread de jeu.
-            if (!ServerCommandQueue.enqueue(() -> handle(message, player, server))) {
-                MiyabiCompanions.LOG.warn("[NET] File d'ordres saturee : ordre abandonne.");
-            }
+            // Déjà sur le thread de jeu : traitement direct, sans file intermédiaire.
+            handle(message, player, server);
             return null;
         }
 

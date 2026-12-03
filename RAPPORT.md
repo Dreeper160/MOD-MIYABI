@@ -179,6 +179,16 @@
 - **[DÉCISION]** L'utilisateur autorise explicitement la correction de la purge puis le commit et le push de P4a-01.
 - **[INCONNU]** Aucune revue externe (CodeRabbit, ChatGPT) sur ces fichiers ; aucune auto-revue demandée.
 
+## Addendum A1 — 2026-12-03 — Thread du handler : hypothèse infirmée, file supprimée
+
+- **[DÉCISION]** L'utilisateur autorise l'application de la correction proposée : suppression de `ServerCommandQueue` et appel direct du traitement depuis le handler.
+- **[FAIT]** Vérification sur le bytecode (chaîne détaillée dans `INT-20261203-02`, addendum A1) : `NetworkManager.channelRead0` ne traite en ligne que si `Packet.hasPriority()` est vrai ; `Packet.hasPriority()` compile en `iconst_0; ireturn` ; `FMLProxyPacket` ne le redéfinit pas ; la file `receivedPacketsQueue` est vidée par `NetworkSystem.networkTick()`, appelé depuis `MinecraftServer.updateTimeLightAndEntities()`, donc sur le thread serveur.
+- **[FAIT]** L'affirmation de §D (« SimpleImpl appelle le handler sur le thread réseau ») est **infirmée**.
+- **[FAIT]** `network/ServerCommandQueue.java` supprimé ; `MessageCompanionCommand.Handler.onMessage` appelle directement `handle(...)` ; `CommonProxy` n'enregistre plus la file ; Javadoc corrigée ; log `[NET-THREAD]` conservé.
+- **[FAIT]** Aucune référence à `ServerCommandQueue` ne subsiste dans `src/`.
+- **[FAIT]** `./gradlew build --offline` → `BUILD SUCCESSFUL` (38 s), **246 tests, 28 suites, 0 échec** ; jar `miyabicompanions-755e24a-master+755e24a79e-dirty.jar`, **164917 octets**, SHA-256 `24e90ad3483b96c1fc3b12c72534d298fc936fc72d65063a0e1c3f4ca09866e9`, bytecode 52.
+- **[INCONNU]** Observation en jeu du nom de thread : non faite.
+
 # INT-20261201-06 — P3-10-07 : flottabilité, annulation de `DamageSource.drown` et outil de debug
 
 ## Périmètre de revue
