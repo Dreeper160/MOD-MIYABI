@@ -1,5 +1,7 @@
 package com.miyabi.companions.network;
 
+import com.miyabi.companions.sim.intent.IntentKind;
+
 /**
  * Ordres qu'un joueur peut donner à son compagnon (Phase 4a).
  *
@@ -43,6 +45,34 @@ public enum CompanionCommandType {
     /** Identifiant transmis sur le réseau. */
     public byte getId() {
         return this.id;
+    }
+
+    /**
+     * Intention correspondante, telle qu'installée par l'arbitre.
+     *
+     * <p>
+     * La correspondance vit ici, dans le paquet réseau, et non dans `sim.intent` : le domaine ne
+     * doit pas dépendre du protocole. Un ordre donne toujours une intention de niveau
+     * {@link com.miyabi.companions.sim.intent.IntentPriority#ORDER ORDER}.
+     * </p>
+     */
+    public IntentKind toIntent() {
+        switch (this) {
+            case FOLLOW:
+                return IntentKind.ORDER_FOLLOW;
+            case STAY:
+                return IntentKind.ORDER_STAY;
+            case COME:
+                return IntentKind.ORDER_COME;
+            case GO_HOME:
+                return IntentKind.ORDER_GO_HOME;
+            case REST:
+                return IntentKind.ORDER_REST;
+            case WANDER:
+                return IntentKind.ORDER_WANDER;
+            default:
+                throw new IllegalStateException("Ordre sans intention : " + this);
+        }
     }
 
     /** Convertit un identifiant reçu, ou {@code null} si la valeur n'existe pas. */

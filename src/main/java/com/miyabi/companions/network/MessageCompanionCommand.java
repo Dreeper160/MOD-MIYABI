@@ -8,6 +8,8 @@ import net.minecraft.server.MinecraftServer;
 import com.miyabi.companions.MiyabiCompanions;
 import com.miyabi.companions.entity.EntityCompanion;
 import com.miyabi.companions.lifecycle.CompanionLifecycleHandler;
+import com.miyabi.companions.sim.intent.ArbitrationResult;
+import com.miyabi.companions.sim.intent.IntentArbiter;
 
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
 import cpw.mods.fml.common.network.simpleimpl.IMessageHandler;
@@ -263,6 +265,9 @@ public class MessageCompanionCommand implements IMessage {
 
             AckCode code = CommandValidator.validate(checks);
             if (code == AckCode.OK) {
+                code = installOrder(message, worldTick);
+            }
+            if (code == AckCode.OK) {
                 CompanionNetwork.cooldowns()
                     .mark(message.getProfileUuid(), worldTick);
             } else {
@@ -271,6 +276,31 @@ public class MessageCompanionCommand implements IMessage {
             }
 
             CompanionNetwork.sendAck(player, new MessageAck(message.getProfileUuid(), message.getCommandId(), code));
+        }
+
+        /**
+         * Traduit un ordre validé en intention.
+         *
+         * <p>
+         * L'arbitre peut encore le refuser : un réflexe en cours rend le compagnon indisponible
+         * ({@link AckCode#BUSY}). Un refus ici n'a modifié aucun état, et le gardien reçoit la raison.
+         * </p>
+         */
+        private static AckCode installOrder(MessageCompanionCommand message, long worldTick) {
+            ArbitrationResult result = IntentArbiter.INSTANCE.submitOrder(
+                message.getProfileUuid(),
+                message.getType()
+                    .toIntent(),
+                worldTick);
+            if (result != ArbitrationResult.ACCEPTED) {
+                return result == ArbitrationResult.REFUSED_BUSY ? AckCode.BUSY : AckCode.INVALID;
+            }
+            // Trace de décision (P4a-02) : une ligne par ordre accepté, sans coût mesurable.
+            MiyabiCompanions.LOG.info(
+                "[INTENT] " + message.getType()
+                    .toIntent()
+                    .name() + " installe a " + worldTick + " (profil " + message.getProfileUuid() + ")");
+            return AckCode.OK;
         }
 
         /**

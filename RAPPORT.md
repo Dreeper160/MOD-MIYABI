@@ -20,6 +20,7 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
+| `INT-20261203-02` | 2026-12-03 | P4a-02 : arbitre d'intentions (utilité, hystérésis, priorités, trace) ; 246 tests | en attente |
 | `INT-20261203-01` | 2026-12-03 | P4a-01 : réseau minimal CompanionCommand/Ack, validation serveur, quotas ; purge sélective du limiteur | en attente |
 | `INT-20261201-06` | 2026-12-01 | P3-10-07 : flottabilité, annulation de `DamageSource.drown`, outil de debug OP ; addendum A4 : P3-10-06, retrait de `CompanionTrace` ; 171 tests | en attente |
 | `INT-20261201-05` | 2026-12-01 | Revue à froid du Lot 3 avant tests en jeu et protocole P3-10 ; 167 tests, 9 constats P1/P2, aucun code modifié | décision utilisateur |
@@ -29,6 +30,84 @@
 | `INT-20261201-01` | 2026-12-01 | Revue du Lot 1 et migration réelle du `.dat` de `world-t4` ; 11 profils conservés, deux trous de strictness identifiés | en attente |
 
 ---
+
+# INT-20261203-02 — P4a-02 : arbitre d'intentions serveur
+
+## Périmètre de revue
+
+- **[DÉCISION]** Demande utilisateur : passer à P4a-02, l'arbitre d'intentions côté serveur, en consommant les ordres validés de P4a-01, sans toucher à Prism ni au serveur de test.
+- **[FAIT]** Périmètre livré : 8 nouvelles classes dans `sim/intent`, la correspondance ordre → intention dans `CompanionCommandType`, l'installation de l'ordre par le handler réseau, 23 tests.
+- **[FAIT]** Hors périmètre : exécuteur et tâches (P4a-03), GUI (P4a-04), scheduler budgété, persistance de l'intention, synchronisation client, `ServerCommandQueue` (non modifiée), Prism, serveur, dépendances.
+- **[FAIT]** Revue demandée : vérifier que l'arbitre ne dépend ni du réseau concret ni du monde, que les priorités réflexe > ordre > autonomie sont respectées, que l'hystérésis empêche l'oscillation, et que la trace de décision est exploitable.
+
+## A. Informations générales
+
+- **[FAIT]** Date : 2026-12-03 ; Windows ; cible Minecraft 1.7.10, Forge 10.13.4.1614, GTNH 2.9.2, Java 8.
+- **[FAIT]** Branche `master`, HEAD `9bf1138`, arbre non propre : 2 fichiers suivis modifiés et 3 ensembles non suivis (P4a-02), `RAPPORT.md` mis à jour par la présente entrée.
+- **[FAIT]** `./gradlew spotlessApply --offline` → exit 0 ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (40 s), `spotlessCheck`, `checkstyleMain`, `checkstyleTest` verts.
+- **[FAIT]** Tests : **246 tests, 28 suites, 0 échec, 0 erreur, 0 ignoré** (XML `build/test-results/test`), soit +23.
+- **[FAIT]** Jar : `build/libs/miyabicompanions-9bf1138-master+9bf11387de-dirty.jar`, **167 675 octets**, SHA-256 `d0e1a2895989fbde71f1d2438dd10fcce45280ace4d67e44319f22e0dfcb351e`, bytecode `major 52`.
+- **[INCONNU]** Aucun client ni serveur lancé : un ordre réel, sa trace `[INTENT]` et le `Ack` ne sont pas observés en jeu.
+
+## B. Résumé des travaux
+
+- **[FAIT]** `IntentKind` : six intentions autonomes (`IDLE`, `FOLLOW`, `STAY`, `GO_HOME`, `REST`, `EAT`, `WANDER`), un réflexe (`FLEE`) et six intentions d'ordre (`ORDER_*`), chacune portant sa `IntentPriority`.
+- **[FAIT]** `IntentDirector` : scores d'utilité en 0–1 à partir des besoins normalisés, de la personnalité et du contexte ; danger → `FLEE` immédiat ; hystérésis de 0,10 pour conserver une intention proche du meilleur score.
+- **[FAIT]** `DecisionInput` : entrées bornées (satiété, énergie, attention, sécurité, personnalité, distance au gardien, danger, nuit), aucune référence au monde.
+- **[FAIT]** `IntentDecision` : intention retenue, score, second, raison (`danger`, `hysteresis`, `meilleur score`), plus `describe()` pour la trace.
+- **[FAIT]** `IntentArbiter` : un ordre remplace toute intention non réflexe (y compris un ordre précédent) ; un réflexe bloque l'ordre (`REFUSED_BUSY`) et interrompt un ordre ; une intention autonome ne remplace qu'une autonome de priorité strictement inférieure.
+- **[FAIT]** `CompanionCommandType.toIntent()` : table de correspondance des six ordres vers `ORDER_*`, placée dans le paquet réseau pour que `sim.intent` ne dépende pas du protocole.
+- **[FAIT]** Handler `MessageCompanionCommand` : après validation, soumission à l'arbitre ; `BUSY` si un réflexe est en cours, sinon `OK` et ligne `[INTENT]` de trace ; le cooldown n'est marqué que sur `OK`.
+
+## C. Modifications du code
+
+- **[FAIT]** Nouveaux : `sim/intent/IntentPriority`, `IntentKind`, `DecisionInput`, `IntentDecision`, `IntentDirector`, `ActiveIntent`, `ArbitrationResult`, `IntentArbiter`.
+- **[FAIT]** Modifiés : `network/CompanionCommandType` (méthode `toIntent`), `network/MessageCompanionCommand` (soumission à l'arbitre, `BUSY`, trace).
+- **[FAIT]** Tests : `sim/intent/IntentDirectorTest` (10), `sim/intent/IntentArbiterTest` (11), `network/CompanionCommandTypeIntentTest` (2).
+
+## D. Architecture et sécurité
+
+- **[FAIT]** `sim.intent` n'importe ni le paquet réseau, ni le client, ni Minecraft : l'arbitre reçoit une `IntentKind` déjà traduite, le directeur ne lit que des nombres et une `Personality`.
+- **[FAIT]** Aucune référence à une entité ou à un monde dans l'arbitre : la map est indexée par UUID de profil et ne retient que type, tick, score.
+- **[FAIT]** Une intention d'ordre est non interruptible par l'autonomie ; seul un réflexe la remplace. Un nouvel ordre du gardien remplace l'ancien : l'autorité reste au propriétaire.
+- **[FAIT]** Aucun effet de gameplay : l'intention est mémorisée, aucune tâche n'est installée avant P4a-03.
+- **[FAIT]** Aucune dépendance nouvelle, aucun changement de version, aucun état persistant.
+
+## E. Tests et vérifications
+
+- **[FAIT]** `./gradlew build --offline` → `BUILD SUCCESSFUL`, **246 tests, 28 suites**, 0 échec.
+- **[FAIT]** Directeur : faim → `EAT` ; nuit + fatigue → `REST` ; danger → `FLEE` sans score ; curiosité haute → `WANDER` ; curiosité basse → `FOLLOW` ; deux personnalités → deux choix ; hystérésis conserve `FOLLOW` ; un écart net remplace `STAY` ; déterminisme sur deux appels identiques ; 0 oscillation sur 1 000 ticks.
+- **[FAIT]** Arbitre : ordre accepté, ordre sur autonomie, ordre le plus récent gagne, `BUSY` pendant un réflexe, réflexe sur ordre, autonomie refusée pendant un ordre, même priorité refusée, ordre nul refusé, `offerReflex` refuse un non-réflexe, `forget`, durée en ticks.
+- **[FAIT]** Correspondance : les six ordres donnent une intention `ORDER_*`.
+- **[FAIT]** Ce que ces tests prouvent : les règles de priorité, d'hystérésis et de déterminisme. Ce qu'ils ne prouvent pas : l'effet en jeu (aucune tâche), la valeur de calibration du barème, ni l'intégration avec un scheduler.
+
+## F. Problèmes et limites
+
+- **[FAIT] Contradiction signalée, non tranchée.** `NETWORK_DESIGN.md` §5 affirme : « Fait vérifié dans le code 1.7.10 (pas dans la documentation 1.8+) : un handler `SimpleImpl` s'exécute sur le thread de jeu » et « Conséquence : aucune file de hand-off n'est nécessaire, et aucune n'est prévue ». L'entrée `INT-20261203-01` §D et le code de P4a-01 (`ServerCommandQueue`) retiennent l'inverse (thread réseau). Conformément à `AGENTS.md` §3, la contradiction est signalée avec ses passages exacts et laissée à l'arbitrage de l'utilisateur : `ServerCommandQueue` n'a pas été modifiée.
+- **[FAIT]** Le barème du directeur est une calibration 4a lisible, non mesurée ; les poids seront révisés en 4b.
+- **[FAIT]** L'arbitre n'est encore alimenté que par les ordres ; `IntentDirector` n'est appelé par aucun code de production avant P4a-03. Ses tests sont donc sa seule preuve.
+- **[INCONNU]** Aucun test en solo ni en serveur dédié ; la ligne `[INTENT]` et le code `BUSY` ne sont pas observés en jeu.
+- **[FAIT]** Une intention active survit à un changement de dimension ou à un rechargement de chunk ; elle ne porte aucune référence de monde, donc rien ne fuit, mais sa validité spatiale n'est pas revérifiée avant P4a-03.
+
+## G. Git
+
+- **[FAIT]** Branche `master`, HEAD `9bf1138`, arbre non propre : `CompanionCommandType` et `MessageCompanionCommand` modifiés, `sim/intent/` et deux tests non suivis, `RAPPORT.md` modifié.
+- **[FAIT]** Aucun staging, commit, push, fetch, pull, merge, rebase, tag ou changement de branche : la demande ne l'autorisait pas.
+- **[INCONNU]** État distant sans `fetch`.
+
+## H. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** L'utilisateur autorise P4a-02 sans Prism ni serveur de test.
+- **[INCONNU]** Aucune revue externe ; aucune auto-revue demandée. L'arbitrage sur la contradiction de thread est en attente.
+
+## Addendum A1 — 2026-12-03 — Vérification du thread du handler `SimpleImpl`
+
+- **[FAIT]** Vérification statique sur le bytecode réellement compilé, sans lancer de serveur : `javap -p -c` sur `build/rfg/recompiled_minecraft-1.7.10.jar` et sur `p3-dec-01-spike/server/forge-1.7.10-10.13.4.1614-1.7.10-universal.jar`.
+- **[FAIT]** Chaîne constatée : `MinecraftServer.updateTimeLightAndEntities()` → `NetworkSystem.networkTick()` → `NetworkManager.processReceivedPackets()` → `receivedPacketsQueue.poll()` → `Packet.processPacket(...)` → `FMLProxyPacket.processPacket` → `EmbeddedChannel.writeInbound(...)` → `SimpleChannelHandlerWrapper.channelRead0` → `IMessageHandler.onMessage(...)`.
+- **[FAIT]** `NetworkManager.channelRead0` n'appelle `Packet.processPacket` en ligne que si `Packet.hasPriority()` est vrai ; sinon il exécute `receivedPacketsQueue.add`. `Packet.hasPriority()` compile en `iconst_0; ireturn`, et `FMLProxyPacket` ne déclare aucune méthode `hasPriority`.
+- **[FAIT]** Conclusion : côté serveur, `onMessage` s'exécute sur le thread qui exécute `updateTimeLightAndEntities`, c'est-à-dire le thread serveur. `NETWORK_DESIGN.md` §5 est exact ; l'hypothèse « thread réseau » retenue dans `INT-20261203-01` §D est **infirmée**.
+- **[PROPOSITION]** Correction, **non appliquée** : supprimer `ServerCommandQueue` (fichier, enregistrement dans `CommonProxy`, appel dans le handler) et appeler `handle(...)` directement ; conserver le log `[NET-THREAD]` jusqu'à observation en jeu ; consigner l'infirmation dans `INT-20261203-01`. Gain : un tick de latence en moins, environ 136 lignes supprimées. En attente de l'accord de l'utilisateur.
+- **[FAIT]** La file reste en place dans le commit P4a-02, conformément à la consigne de ne pas appliquer la correction avant accord.
 
 # INT-20261203-01 — P4a-01 : réseau minimal et quotas serveur
 
@@ -1169,83 +1248,5 @@ Aucune modification de code. Aucun fichier Java, ressource, build ou dépendance
 3. La restauration passive par appel (F3-03) est-elle acceptable, ou faut-il la rendre proportionnelle au temps écoulé ?
 4. La journalisation JUL du bus (F3-07) est-elle un risque d'observabilité suffisant pour imposer `log4j` dans `sim` ?
 5. Les contrats de drainage des événements et de source de temps (F3-04, F3-06) doivent-ils être spécifiés dans `PHASE3_PREPARATION.md` avant l'implémentation de P3-07 ?
-
----
-
-# INT-20261201-02 — Lot 2 : systèmes purs `NeedsSystem`, `CompanionEventBus`, `EmotionSystem`
-
-## Périmètre de revue
-
-- **[DÉCISION]** Demande utilisateur : commencer le Lot 2 de la Phase 3 — `NeedsSystem`, `CompanionEventBus`, `EmotionSystem` — avec les tests d'abord, sans HUD ni GeckoLib.
-- **[FAIT]** Fichiers créés : `src/main/java/com/miyabi/companions/sim/CompanionEvent.java`, `CompanionEventBus.java`, `NeedSource.java`, `NeedsSystem.java`, `EmotionSystem.java`.
-- **[FAIT]** Tests créés avant l'implémentation : `src/test/java/com/miyabi/companions/sim/CompanionEventBusTest.java` (5 tests), `NeedsSystemTest.java` (13 tests), `EmotionSystemTest.java` (6 tests).
-- **[FAIT]** Documentation : `RAPPORT.md` (présente entrée, index) et `CURRENT_STATE.md` ; l'entrée `INT-20261129-20` est archivée dans `reports/INT-20261129-20.md`.
-- **[FAIT]** Hors périmètre : pilote serveur P3-07, commandes de debug P3-08, notification chat P3-09, HUD, GeckoLib, configuration Forge, paquets réseau, persistance et modification d'un monde.
-
-## A. Informations générales
-
-- **[FAIT]** Date : 2026-12-01 ; Windows 11 ; cible Java 8 / GTNH 2.9.2 ; Gradle 9.7.1 ; build hors ligne.
-- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre ; aucun élément indexé.
-- **[FAIT]** Avant le Lot 2 : 122 tests, 12 suites, 0 échec. Après : 146 tests, 15 suites, 0 échec.
-- **[FAIT]** Aucun serveur, monde, client, EULA, commit, push, fetch, merge, rebase ou changement de branche.
-
-## B. Résumé des travaux
-
-- **[FAIT]** Les trois tests du Lot 2 ont été écrits en premier. `./gradlew compileTestJava --offline` a échoué avec 30 erreurs de symboles manquants (`CompanionEvent`, `CompanionEventBus`, `NeedSource`, `NeedsSystem`, `EmotionSystem`), ce qui confirme que le rouge initial venait bien de l'absence d'implémentation.
-- **[FAIT]** Implémentation de cinq classes pures dans `com.miyabi.companions.sim`, sans aucune dépendance Minecraft, Forge, client ou réseau.
-- **[FAIT]** `CompanionEventBus` : ordre d'inscription, isolation des exceptions, gestionnaire d'erreur injectable, file de publication réentrante, aucun type Minecraft dans l'API.
-- **[FAIT]** `NeedsSystem` : décroissance par temps de monde, rattrapage borné, sentinelle `lastNeedsTick == 0`, effets d'événements exacts, restauration passive avec plafonds 900/800, hystérésis d'attention 200/350.
-- **[FAIT]** `EmotionSystem` : cibles dérivées des besoins, neuf vecteurs d'impulsion, pondérations de personnalité, inertie asymétrique, dominance avec égalité tranchée dans l'ordre de `EmotionType`, valence/arousal bornés.
-- **[FAIT]** Aucun fichier de production existant n'a été modifié pour le Lot 2 ; seuls les nouveaux fichiers `sim` et la documentation changent.
-
-## C. Modifications du code
-
-- **[FAIT]** `CompanionEvent` : événement immuable `{UUID profil, CompanionEventType, intensité 0–100}` ; constructeur borné, `of(...)` à intensité 100, `equals`/`hashCode`/`toString`.
-- **[FAIT]** `CompanionEventBus` : `subscribe(Listener)`, `publish(CompanionEvent)`, `getSubscriberCount()`, `ErrorHandler` ; les abonnés sont parcourus par index sur une taille capturée, une exception `RuntimeException` est signalée sans interrompre les suivants, et une publication réentrante est ajoutée à une `ArrayDeque` puis traitée après la diffusion courante.
-- **[FAIT]** `NeedSource` : identifiants de diagnostic `FED`, `SLEPT`, `INTERACTED`, `SOCIALIZED`, `RETURNED_HOME`, `DANGER`, `PROXIMITY`, `SAFE_RECOVERY` ; aucune influence sur le calcul.
-- **[FAIT]** `NeedsSystem` : taux de décroissance par 10 000 ticks `{139, 208, 104, 167, 0}` pour `SATIETY`, `ENERGY`, `COMFORT`, `ATTENTION`, `SAFETY` ; multiplicateur 0,1–10 converti en pour-mille ; plafond de rattrapage par défaut 24 000 ticks.
-- **[FAIT]** La décroissance utilise des points cumulés entiers depuis le début du monde, puis la différence entre deux instants. Cette différence est télescopique : découper la même durée en pas de 1 tick ou de 20 ticks donne le même total, à l'arrondi près.
-- **[FAIT]** `advance` applique les événements avant la décroissance, puis met à jour `lastNeedsTick` ; `restore` ne touche pas à cet horodatage ; `pass` ajoute la restauration passive après la décroissance ; `DANGER` inhibe la sécurité passive de la passe.
-- **[FAIT]** `pollIgnoredLongTime` maintient une alerte par UUID : déclenchement à `ATTENTION <= 200`, réarmement à `ATTENTION > 350`, un seul événement par franchissement.
-- **[FAIT]** `EmotionSystem` : cibles de besoin (joie, tristesse, curiosité, peur, frustration, excitation, calme, fierté), vecteurs d'événements conformes au plan, pondérations courage/patience/curiosité/intelligence/affection/sociabilité/discipline/motivation/indépendance, montée `0,0125/tick`, descente `0,0025/tick`.
-- **[FAIT]** `EmotionSystem.applyEvent` applique les gains immédiatement ; `advance` fait ensuite évoluer les intensités vers les cibles et met à jour valence/arousal ; `dominant` parcourt `EmotionType` dans l'ordre fixe et ne remplace le maximum qu'en cas d'intensité strictement supérieure.
-
-## D. Architecture et sécurité
-
-- **[FAIT]** Le paquet `sim` ne référence aucun type Minecraft, Forge, client, réseau ou chargement de chunk ; il ne dépend que de `java.*` et du paquet `data`.
-- **[FAIT]** Le bus est documenté comme réservé au thread serveur et n'est pas synchronisé ; aucun envoi réseau n'est effectué.
-- **[FAIT]** Aucun calcul de besoin ou d'émotion n'est exposé au client et aucune donnée cliente n'est acceptée par ces classes.
-- **[FAIT]** Aucun événement n'est publié automatiquement par ce lot : le futur pilote P3-07 devra appeler `pass`/`advance` et publier les événements issus des producteurs réels.
-- **[FAIT]** Aucune dépendance nouvelle, aucun changement de schéma NBT, aucune migration supplémentaire.
-
-## E. Tests et vérifications
-
-- **[FAIT]** Rouge initial : `./gradlew compileTestJava --offline` → `BUILD FAILED`, 30 erreurs « cannot find symbol » portant uniquement sur les classes `sim` absentes.
-- **[FAIT]** Tests ciblés : `./gradlew test --tests 'com.miyabi.companions.sim.*' --rerun-tasks --offline` → `BUILD SUCCESSFUL`, 3 suites, **24 tests**, 0 échec, 0 erreur, 0 ignoré.
-- **[FAIT]** Suite complète : `./gradlew test --rerun-tasks --offline` → `BUILD SUCCESSFUL`, 15 suites, **146 tests**, 0 échec, 0 erreur, 0 ignoré.
-- **[FAIT]** Formatage : `./gradlew spotlessCheck --rerun-tasks --offline` → `BUILD SUCCESSFUL`.
-- **[FAIT]** `git diff --check` → exit 0.
-- **[FAIT]** Couverture des critères : V3-01/V3-02 (bornes et monotonie), V3-03 (1 tick vs 20 ticks), V3-04 (10 jours plafonnés à 1 jour), V3-05 (sentinelle), V3-07 (bornes après 500 événements/passes), V3-08 (inertie sans oscillation), V3-09 (égalité de dominance), V3-10 (courage faible/fort), V3-11 (ordre et isolation), V3-12 (réentrance), V3-17 (restaurations exactes), V3-18 (passif et plafonds), V3-19 (`restore` ne touche pas l'horodatage, ordre d'une passe).
-- **[FAIT]** Ce que ces tests prouvent : les systèmes purs respectent leurs bornes, leur déterminisme et les valeurs du plan sur les cas testés. Ce qu'ils ne prouvent pas : le chargement par un serveur GTNH, l'intégration au cycle de jeu, les performances réelles, le rendu ou le gameplay.
-
-## F. Problèmes et limites
-
-- **[FAIT]** Les valeurs de décroissance, d'inertie et de pondération sont des **valeurs de travail** du plan, pas un équilibrage validé en jeu.
-- **[FAIT]** Le plafond de rattrapage est appliqué sur une fenêtre absolue ; deux départs différents peuvent différer d'un point à cause de l'arrondi entier. Le test V3-04 tolère explicitement cet écart de 1.
-- **[FAIT]** L'état d'hystérésis `IGNORED_LONG_TIME` est transitoire et non persisté : après un rechargement, une attention déjà basse peut déclencher une nouvelle alerte. Aucun consommateur de notification n'existe encore.
-- **[FAIT]** `CompanionEvent` ne transporte pas d'horodatage ; l'ordre du bus est l'ordre de publication et les systèmes reçoivent `now` séparément. Une future mémoire datée devra ajouter ce champ ou l'horodater à la publication.
-- **[FAIT]** Aucun pilote serveur ne branche encore les systèmes : P3-07, P3-08 et P3-09 restent à faire. Aucun HUD, aucune GeckoLib, aucun paquet réseau.
-- **[INCONNU]** Aucun test en jeu, aucun test de performance sur 16 compagnons, aucune simulation headless de 3 jours (Lot 4).
-- **[INCONNU]** Le comportement exact de `EmotionSystem` sur des séquences longues et des personnalités extrêmes n'a été vérifié que par les bornes et les cas ciblés, pas calibré.
-
-## G. Git
-
-- **[FAIT]** Branche `master`, HEAD `1b07957`, arbre non propre ; les fichiers du Lot 1, les cinq classes `sim`, les trois tests `sim` et la documentation sont non suivis ou modifiés ; aucun élément indexé.
-- **[FAIT]** Aucun staging, commit, push, fetch, pull, merge, rebase, tag ou changement de branche. État distant **[INCONNU]** sans fetch.
-- **[FAIT]** `reports/INT-20261129-20.md` est créé par déplacement verbatim de l'entrée la plus ancienne ; `RAPPORT.md` conserve les six entrées les plus récentes.
-
-## H. Revue externe (Cline)
-
-- **[INCONNU]** Revue indépendante en attente. Points à vérifier en priorité : (1) la décroissance par points cumulés et l'effet de phase du plafond ; (2) l'ordre événements → décroissance → passif et l'inhibition de la sécurité sous `DANGER` ; (3) l'isolation et la réentrance du bus, notamment la capture de la taille des abonnés ; (4) les pondérations de personnalité et l'absence de calibration ; (5) l'état transitoire de l'hystérésis ; (6) l'absence d'horodatage dans `CompanionEvent` avant la mémoire Phase 5.
 
 ---
