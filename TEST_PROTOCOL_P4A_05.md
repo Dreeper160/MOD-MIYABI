@@ -384,10 +384,10 @@ est le reflet, pas la référence.
 | 1 | Six ordres en solo | §10.2.1 | **OK sur rapport utilisateur** ; journaux : 24 `ORDER_FOLLOW` seulement — les cinq autres ordres ne sont pas tracés |
 | 2 | Six ordres à deux clients | — | **N/A — dérogation §10.1** |
 | 3 | Thread de `onMessage` | §10.2.2 | **OK** côté serveur : 27 lignes `[NET-THREAD] … "Server thread"` ; volet client non observable |
-| 4 | Aucun chunk chargé par un ordre ou une tâche | §10.2.3 | **non vérifié** (mesure indirecte `F3` non relevée) |
+| 4 | Aucun chunk chargé par un ordre ou une tâche | §10.2.3 | **N/A faute d'instrumentation** : `F3` ne compte que les renderers du client, aucun compteur de `ChunkEvent.Load` n'est exposé |
 | 5 | Spam léger | §10.2.4 | **N/A à la main** : il faudrait plus de 10 ordres/s soutenus, hors de portée de clics humains |
 | 6 | Redémarrage pendant une tâche | §10.2.5 | **non vérifié** |
-| 7 | Matrice des refus | §10.3 | **partiel** : `COOLDOWN` prouvé trois fois à 21:38:40 ; `OUT_OF_RANGE` non tracé ; les autres codes hors de portée |
+| 7 | Matrice des refus | §10.3 | **partiel** : `COOLDOWN` prouvé trois fois (21:37:32, 21:38:40 ×2) ; `OUT_OF_RANGE` non tracé ; les autres codes hors de portée |
 
 #### 10.2.1 Six ordres, en solo
 
@@ -411,9 +411,9 @@ Un ordre par ligne, donné **depuis la GUI** (touche `M`, §2.5) et, pour au moi
 
 #### 10.2.3 Aucun chunk chargé par un ordre ni par une tâche
 
-- Il n'existe **pas** de compteur de `ChunkEvent.Load` exposé, et `/miyabi debug perf` n'existe pas dans ce build. Mesure indirecte : relever le nombre de chunks affiché par `F3` avant l'ordre, pendant, et 30 s après ; il ne doit pas augmenter de façon imputable au compagnon.
-- Cas à faire : un `follow` ne doit jamais précéder le joueur dans un chunk non chargé, et un `GO_HOME` lointain ne doit pas faire apparaître de chunks autour du foyer. En revanche, `UNLOADED` n'est **pas atteignable** en 4a : aucun ordre ne transporte de position (§10.3).
-- **[PROPOSITION]** Un compteur temporaire serait plus probant ; il exige une autorisation de modification du code et n'est pas inclus ici.
+- Il n'existe **pas** de compteur de `ChunkEvent.Load` exposé, et `/miyabi debug perf` n'existe pas dans ce build. **`F3` ne peut pas prouver ce critère** : la seule ligne de chunks, `C: a/b`, vaut `renderersBeingRendered/renderersLoaded` (`RenderGlobal.getDebugInfoRenders`) et ne compte que les renderers du **client** dans sa distance de rendu. Un chunk chargé par une tâche au-delà n'y apparaît jamais, et le chiffre ne bouge pas si le joueur reste immobile : une mesure « stable » ne prouverait rien.
+- **Statut : N/A faute d'instrumentation.** La contre-mesure est un compteur temporaire de `ChunkEvent.Load` (incrément par événement, remis à zéro autour de l'ordre) ; elle demande une autorisation de modification du code et n'est pas faite.
+- Ce qui reste observable sans instrumenter, sans valoir preuve du critère : `UNLOADED` n'est pas atteignable en 4a (aucun ordre ne transporte de position, §10.3), et un `follow` ne place jamais le compagnon hors des chunks du joueur.
 
 #### 10.2.4 Spam léger
 
@@ -423,8 +423,10 @@ Un ordre par ligne, donné **depuis la GUI** (touche `M`, §2.5) et, pour au moi
 
 #### 10.2.5 Redémarrage pendant une tâche
 
-- Lancer un `GO_HOME` vers un foyer éloigné, puis quitter le monde (ou se déconnecter) pendant le trajet, et recharger.
-- Attendu : aucun doublon d'entité, aucun crash, profil intact (`/miyabi debug profile <uuid>`), et la tâche ne reprend pas de façon incohérente. Consigner ce qui est observé, pas ce qui est espéré.
+- Lancer un `FOLLOW`, marcher, puis **quitter le monde pendant que le compagnon suit** (retour au menu, puis recharger le monde). Le `FOLLOW` est préférable à `GO_HOME`, qui ne fait rien sans foyer enregistré (`BehaviorExecutor` renvoie `false` sans message).
+- Contrôles, dans cet ordre : `/miyabi debug profiles` (même nombre qu'avant), `/miyabi debug nearby` (au plus une entité par compagnon), `/miyabi debug profile <uuid>` (entité vivante, chunk `lastKnown`).
+- **Piège** : après rechargement, le compagnon peut être dans un chunk non chargé et donc invisible — partir le voir avant de conclure « perdu ».
+- Attendu : aucun doublon, aucun crash, profil intact, et **la tâche ne reprend pas** (aucune intention n'est persistée) : ce n'est pas un échec, c'est le comportement de la 4a. Consigner ce qui est observé, pas ce qui est espéré.
 
 ### 10.3 Matrice des refus
 
