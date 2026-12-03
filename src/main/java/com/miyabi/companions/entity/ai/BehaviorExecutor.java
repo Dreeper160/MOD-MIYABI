@@ -41,7 +41,16 @@ import com.miyabi.companions.sim.intent.IntentKind;
  */
 public final class BehaviorExecutor {
 
-    /** Vitesse de marche des tâches ; 1,0 correspond à la vitesse vanilla d'un mob passif. */
+    /**
+     * Multiplicateur de vitesse transmis aux tâches, volontairement neutre (1,0).
+     *
+     * <p>
+     * Il ne règle pas la vitesse : {@code EntityMoveHelper} le multiplie par l'attribut
+     * {@code movementSpeed} de l'entité, fixé une seule fois par
+     * {@code EntityCompanion#MOVE_SPEED} (0,35). Changer cette constante ne rendrait donc pas un
+     * compagnon plus rapide, seulement plus rapide pour une entité dont l'attribut serait plus élevé.
+     * </p>
+     */
     private static final double WALK_SPEED = 1.0D;
 
     private final EntityCompanion companion;

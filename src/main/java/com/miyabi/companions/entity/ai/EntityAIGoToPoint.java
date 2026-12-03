@@ -15,7 +15,7 @@ import com.miyabi.companions.entity.EntityCompanion;
  *
  * <p>
  * Deux garde-fous : arrêt à {@value #ARRIVAL_BLOCKS} blocs (on ne cherche pas à se superposer au
- * point) et abandon après {@value #TIMEOUT_TICKS} ticks (10 s) — un chemin impossible doit échouer
+ * point) et abandon après {@value #TIMEOUT_TICKS} ticks (30 s) — un chemin impossible doit échouer
  * proprement, pas tourner indéfiniment.
  * </p>
  */

@@ -3,6 +3,7 @@ package com.miyabi.companions.entity;
 import java.util.UUID;
 
 import net.minecraft.entity.EntityCreature;
+import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -71,6 +72,28 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
 
     /** Nom du contrôleur d'animation ; unique par entité et utilisé par le diagnostic. */
     private static final String CONTROLLER_MOVEMENT = "movement";
+
+    /**
+     * Vitesse de déplacement de base, dans l'unité de l'attribut {@code movementSpeed}.
+     *
+     * <p>
+     * Cette valeur doit être fixée <b>explicitement</b>. {@code EntityCreature} n'en fixe aucune et
+     * le défaut de {@code SharedMonsterAttributes.movementSpeed} est 0,7 ; chaque mob vanilla écrase
+     * donc cette valeur dans son propre {@code applyEntityAttributes}. La vitesse réelle varie comme
+     * le <b>carré</b> de cet attribut (la tâche demande 1,0, et le déplacement multiplie la vitesse
+     * d'IA par la direction, elle-même égale à cette vitesse) : 0,7 donne ~21 blocs/s, près de quatre
+     * fois un sprint. Constaté en jeu le 2026-12-03 sur l'ordre « suivre », où le compagnon semblait
+     * se téléporter.
+     * </p>
+     *
+     * <p>
+     * 0,35 le place à ~5,4 blocs/s : au-dessus de la marche du joueur (~4,4) pour qu'il puisse
+     * rejoindre son gardien, en dessous du sprint (~5,7) pour qu'il ne le double pas. Un loup vanilla
+     * (0,3, ~4,0 blocs/s) est plus lent que la marche : il ne tient ce rôle que grâce à sa
+     * téléportation de secours, que ce mod s'interdit.
+     * </p>
+     */
+    private static final double MOVE_SPEED = 0.35D;
 
     /** Vitesse verticale ajoutée par tick en eau, avant la physique de déplacement. */
     private static final double WATER_BUOYANCY = 0.04D;
@@ -156,6 +179,30 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
         // donc après entityInit().
         this.setVariant((byte) 0);
         this.setName("");
+    }
+
+    /**
+     * Applique la vitesse du code à la construction (voir {@link #MOVE_SPEED}).
+     *
+     * <p>
+     * Appelée par le constructeur de {@code EntityLivingBase}, donc <b>avant</b> l'initialisation des
+     * champs de cette classe : {@link #MOVE_SPEED} est une constante de compilation, utilisable à ce
+     * moment-là, mais aucun champ d'instance ne doit être lu ici.
+     * </p>
+     */
+    @Override
+    protected void applyEntityAttributes() {
+        super.applyEntityAttributes();
+        applyMoveSpeed();
+    }
+
+    /**
+     * Écrit la vitesse du code dans l'attribut. Point d'écriture unique, partagé par la construction
+     * et par la lecture du NBT : deux écritures séparées finiraient par diverger.
+     */
+    private void applyMoveSpeed() {
+        this.getEntityAttribute(SharedMonsterAttributes.movementSpeed)
+            .setBaseValue(MOVE_SPEED);
     }
 
     @Override
@@ -332,6 +379,11 @@ public class EntityCompanion extends EntityCreature implements IEntityAdditional
         this.setName(storedName);
 
         this.ownerUuid = readUuid(tag, "MiyabiOwnerUuidMost", "MiyabiOwnerUuidLeast");
+
+        // Les attributs sont sauvegardés en NBT : EntityLivingBase.readEntityFromNBT restaure
+        // movementSpeed depuis la sauvegarde, donc un compagnon enregistré avant ce correctif
+        // reviendrait à 0,7. La vitesse est une propriété du code, on la réimpose en dernier.
+        applyMoveSpeed();
     }
 
     /**

@@ -5,9 +5,11 @@
 >
 > **Cible** : GTNH 2.9.2, Forge 10.13.4.1614, JVM Java 8, bytecode 52.
 >
-> **Code de référence** : `751d6a0` — aucun fichier de `src/` n'a changé depuis (vérifiable par
-> `git log --oneline -- src/`). Ce document a été révisé le 2026-12-03 après audit : le HEAD courant
-> peut lui être postérieur, seul le code de `src/` fait foi.
+> **Code de référence** : le dernier commit touchant `src/` est `751d6a0` (`git log -1 --oneline --
+> src/`), mais **six fichiers de `src/` et un test portent des modifications non commitées**
+> (+94/−6) : c'est ce code-là que porte le jar du §9.1, pas celui de `751d6a0`. Ce document a été
+> révisé le 2026-12-03 ; le HEAD courant peut lui être postérieur, seul le code effectivement
+> empaqueté fait foi.
 >
 > **Jar de référence : voir §9.1** — nom, taille et SHA-256 y sont consignés une seule fois. Toute
 > reconstruction produit une nouvelle empreinte : la vérifier avant installation.
@@ -40,13 +42,17 @@ git log -1 --oneline
 git status --short
 ./gradlew build --offline
 ls -l build/libs/
-sha256sum build/libs/miyabicompanions-90204cc.jar   # nom exact : le -dev.jar ne s'installe pas
+# Nom, taille et SHA-256 : voir §9.1, source unique. Ne pas figer un nom ici : plusieurs builds
+# cohabitent dans build/libs/, et le `-dev.jar` (noms MCP, pour `runClient`) ne s'installe pas.
+# S'il y a plusieurs builds, retenir celui dont le SHA-256 correspond au §9.1.
+JAR=$(ls -t build/libs/miyabicompanions-*.jar | grep -v -e '-dev\.jar$' -e '-sources\.jar$' | head -1)
+echo "$JAR"; sha256sum "$JAR"   # doit rendre le SHA-256 du §9.1
 ```
 
 Consigner branche, HEAD, état de l'arbre, nom, taille et SHA-256 du jar, puis vérifier le bytecode :
 
 ```bash
-unzip -p build/libs/miyabicompanions-90204cc.jar com/miyabi/companions/client/gui/GuiCompanionOrders.class > /tmp/g.class
+unzip -p "$JAR" com/miyabi/companions/client/gui/GuiCompanionOrders.class > /tmp/g.class
 javap -verbose /tmp/g.class | grep major      # attendu : 52
 ```
 
@@ -68,14 +74,14 @@ entités). Aucune sauvegarde n'est modifiée en place.
 L'exécution du protocole suppose un joueur aux commandes : elle n'est pas automatisable, et l'agent
 ne pilote ni la souris ni le clavier de la machine.
 
-1. **Empreinte** : `sha256sum build/libs/miyabicompanions-90204cc.jar` doit correspondre au SHA-256
-   consigné au §9.1 (189 800 octets).
+1. **Empreinte** : le `sha256sum` du jar doit rendre exactement le nom, la taille et le SHA-256
+   consignés au §9.1 — cette section est la source unique, aucun nom n'est figé ici.
 2. **Copie d'instance** : dans Prism, clic droit sur `GT New Horizons 2.9.2` → *Copy Instance*.
    Ne **jamais** ajouter le jar à l'instance de jeu principale.
 3. **Retirer l'ancien jar, puis ajouter le nouveau** : l'instance d'origine contient déjà
    `miyabicompanions-p3-10.jar` (constaté le 2026-12-03 : **un seul** fichier `miyabicompanions*`).
    Dans la **copie**, supprimer ou renommer ce fichier, puis *Edit* → *Mods* → *Add* →
-   `build/libs/miyabicompanions-90204cc.jar`. Vérifier qu'il ne reste **qu'un seul** fichier
+   le jar identifié au §9.1. Vérifier qu'il ne reste **qu'un seul** fichier
    `miyabicompanions*` : deux jars de même `modid` dans Forge 1.7.10 rendent tous les cas non
    concluants. Équivalent manuel :
    `%APPDATA%\PrismLauncher\instances\<copie>\.minecraft\mods\`.
@@ -94,12 +100,14 @@ ne pilote ni la souris ni le clavier de la machine.
 Cinq vérifications, dans cet ordre. Sans elles, la session s'arrête au cas 01 et les résultats sont
 invalides sur un build sain.
 
-1. **Ne pas installer le mauvais jar.** `build/libs/` contient côte à côte
-   `miyabicompanions-90204cc.jar` (réobfusqué, **le bon**) et `miyabicompanions-90204cc-dev.jar`
-   (noms MCP, prévu pour `runClient`). Seul le premier s'installe ; le second n'a pas été testé
-   dans une instance, mais rien ne justifie de l'y mettre.
-2. **Vérifier le chargement** : écran *Mods* → « Miyabi Companions », version `90204cc`. Sinon,
-   chercher `miyabi` dans `logs/latest.log` de l'instance. Un mod absent rend tous les cas
+1. **Ne pas installer le mauvais jar.** `build/libs/` contient plusieurs builds côte à côte : le jar
+   réobfusqué (**le bon**, celui du §9.1), son `-dev.jar` (noms MCP, prévu pour `runClient`) et des
+   builds antérieurs. Seul le premier s'installe ; le `-dev.jar` n'a pas été testé dans une
+   instance, mais rien ne justifie de l'y mettre.
+2. **Vérifier le chargement** : écran *Mods* → « Miyabi Companions ». **Le nom du fichier et la
+   chaîne de version sont identiques d'un build à l'autre** : eux seuls ne prouvent pas que le bon
+   jar est chargé — comparer la taille (ou le SHA-256) du fichier de `mods/` avec le §9.1. Sinon,
+   chercher `miyabi` dans `logs/fml-client-latest.log`. Un mod absent rend tous les cas
    impossibles — ce n'est pas un défaut du code.
 3. **Touche** : *Options → Controls*, chercher « Ouvrir les ordres du compagnon ». La touche par
    défaut est `M` ; si GTNH l'occupe déjà, remapper et **noter la touche utilisée** dans §9.2
@@ -287,21 +295,21 @@ compagnon de A. **N/A** si le second compte est indisponible.
 
 | Champ | Valeur |
 |---|---|
-| Date et heure de début | préparation de l'instance le 2026-12-03 à 18:58 ; build à 18:31 — **session de jeu pas encore ouverte** |
+| Date et heure de début | instance préparée le 2026-12-03 à 18:58 ; session ouverte à 19:24:44 (début du journal), relancée à 19:34, puis à 20:32 avec le jar corrigé (monde chargé à 20:38:36) |
 | Testeur | **à remplir** (session conduite par l'utilisateur) |
 | Mode (solo / serveur dédié) | solo (demandé) |
-| Instance Prism utilisée | **`GTNH P4A-05`**, copie de `GT New Horizons 2.9.2` créée le 2026-12-03 (1 175 Mo) ; `mods/` recopié, `miyabicompanions-p3-10.jar` retiré, `miyabicompanions-90204cc.jar` ajouté — **seul** fichier `miyabi*` de la copie |
+| Instance Prism utilisée | **`GTNH P4A-05`**, copie de `GT New Horizons 2.9.2` créée le 2026-12-03 (1 175 Mo) ; `mods/` recopié, `miyabicompanions-p3-10.jar` retiré ; jar du mod remplacé le 2026-12-03 à 20:32 — **seul** fichier `miyabi*` de la copie (`ls mods/ \| grep -ci miyabi` → `1`) |
 | Monde (copie de quel monde ?) | **à remplir** — copie de test, jamais le monde principal |
-| Langue du client | `lang:en_US` (relevé dans `options.txt` de l'instance source) — à confirmer à l'écran |
+| Langue du client | `lang:en_US` (relevé dans `options.txt` de l'instance source) — confirmé à l'écran (libellés anglais « Companion orders », « Follow », « Done » dans la capture du 2026-12-03) |
 | GUI scale | `guiScale:2` (`options.txt`) — à confirmer ; `fullscreen:false`, `overrideWidth/Height:0` donc fenêtre non forcée |
 | Résolution de la fenêtre | **à remplir** (aucune résolution imposée par Prism) |
-| Branche et HEAD (`git log -1 --oneline`) | `master`, `90204cc P4a-05 : fiche de preuve et matrice alignées sur les fiches du protocole` |
-| Arbre propre ? (`git status --short`) | oui **au moment du build** (`90204cc`, aucune sortie) ; documentation commitée ensuite (`33fceec`), sans effet sur le jar |
-| Jar installé (nom) | `build/libs/miyabicompanions-90204cc.jar` — 189 800 octets, 135 entrées |
-| SHA-256 du jar (`sha256sum`) | `c14f7fd9ec3e571747003b20b28c542736459dd942b223ef007840d63cba45c4` |
-| Bytecode (`javap -verbose … \| grep major`) | `52` (vérifié sur `GuiCompanionOrders` et `NearestCompanion`) |
+| Branche et HEAD (`git log -1 --oneline`) | `master`, `4d83388 P4a-05 : §9.1 renseigné depuis l'instance de test GTNH P4A-05` |
+| Arbre propre ? (`git status --short`) | **non** : au moment du build, 6 fichiers `src/` modifiés (correctifs bus FML et vitesse, plus deux commentaires) et 1 test non suivi ; rien n'est commité |
+| Jar installé (nom) | `miyabicompanions-4d83388-master+4d8338833f-dirty.jar` — **190 188 octets**. Le nom est celui du jar précédent : c'est la taille (ou le SHA) qui distingue les deux, pas le menu Mods |
+| SHA-256 du jar (`sha256sum`) | `4ae23e8db53e99d0c493bf500d96e9ba0e61181a097fccae5f2ad372594c6d66` (vérifié deux fois le 2026-12-03 à 20:32 : sur `build/libs/` et sur la copie installée dans `mods/`) |
+| Bytecode (`javap -verbose … \| grep major`) | `52` (vérifié sur `EntityCompanion` extrait du jar installé) |
 | GTNH / Forge / JVM | GTNH 2.9.2 / Forge **10.13.4.1614** (`mmc-pack.json`) / **Temurin 8.0.512.9** (`instance.cfg`, `JavaPath`) / LWJGL 2.9.4 ; mémoire 2 048–6 144 Mo — lu sur disque, pas encore par `F3` en jeu |
-| Nombre de compagnons du joueur | **à remplir** |
+| Nombre de compagnons du joueur | 2 (les deux lignes de la liste, capture du 2026-12-03) |
 | Second compte disponible ? (oui/non) | **à remplir** |
 
 ### 9.2 Résultats par cas
@@ -309,10 +317,11 @@ compagnon de A. **N/A** si le second compte est indisponible.
 | Cas | Heure | Environnement | Action / commande | Sortie clé (texte exact) | Statut |
 |---|---|---|---|---|---|
 | P4A-05-00 | 2026-12-03 18:31 | poste de build (Git Bash, Windows) | `gradlew build --offline`, `sha256sum`, `javap -verbose` | `BUILD SUCCESSFUL` (21 s) ; **274 tests, 31 suites, 0 échec, 0 erreur** ; jar `miyabicompanions-90204cc.jar`, 189 800 o, 135 entrées ; SHA-256 `c14f7fd9…` ; bytecode 52 | **OK** |
+| P4A-05-00 | 2026-12-03 20:26 | poste de build (Git Bash, Windows) | `gradlew build --offline`, `sha256sum`, `javap -verbose` — jar reconstruit après le correctif de vitesse | `BUILD SUCCESSFUL` (22 s) ; **276 tests, 32 suites, 0 échec, 0 erreur** (274 + 2 nouveaux) ; jar `miyabicompanions-4d83388-master+4d8338833f-dirty.jar`, **190 188 o** ; SHA-256 `4ae23e8d…` ; bytecode 52 | **OK** (empreinte de la suite de la session ; la ligne de 18:31 reste celle du début de session) |
 | P4A-05-01 |  | client | touche `M`, puis `Échap` | GUI ouverte : oui/non ; monde actif derrière : oui/non |  |
 | P4A-05-02 |  | client | reculer de 10 blocs ; clic ligne ; clic marge ; clic hors liste | distance `… m` → `… m` ; sélection avant/après : … |  |
 | P4A-05-03 |  | client | molette haut/bas ; butée (`visibleRows + 1` compagnons) | `visibleRows` observé : … ; barre visible : oui/non ; dernière ligne sélectionnable : oui/non |  |
-| P4A-05-04 |  | client | clic « Suivre » | réponse : « … » ; attente d'un tick vue : oui/non (**non vue ≠ échec**) |  |
+| P4A-05-04 | 2026-12-03 20:40 | client, solo | clic « Suivre » depuis la GUI, sur deux compagnons différents | journaux : `ORDER_FOLLOW` + `Ack recu : OK` à 20:40:28 (profil `45417a55…`) et 20:40:37 (profil `3a748f34…`) ; texte exact du pied de page : **à relever par le testeur** (rapporté oralement : « server reply accepted ») ; attente d'un tick : non renseignée | **PARTIEL** (acquittement prouvé par les journaux ; observation à l'écran non consignée ; vitesse de déplacement : voir §9.3) |
 | P4A-05-05 |  | client | « Suivre », puis « Se reposer » sur le même compagnon | ordre nommé : … (attendu : Se reposer) ; « Suivre » affiché après le second clic : oui/non |  |
 | P4A-05-06 |  | serveur dédié (facultatif) | clic puis suspension du serveur > 5 s | « Pas de réponse pour l'ordre : … » à +… s ; sinon **N/A** justifié |  |
 | P4A-05-07 |  | client | ordre à 49–60 blocs (`OUT_OF_RANGE`) ; deux ordres < 1 s (`COOLDOWN`) | ligne : « … » ; débordement : oui/non ; repli motif seul : oui/non (attendu : non exerçable) |  |
@@ -328,8 +337,8 @@ est le reflet, pas la référence.
 
 | Heure | Cas | Symptôme observé | Extrait de log / capture | Statut |
 |---|---|---|---|---|
-|  |  |  |  |  |
-|  |  |  |  |  |
+| 2026-12-03 19:27:49 | avant tout cas | Crash du client au démarrage (`Description: Initializing game`) : `IllegalArgumentException` dans `EventBus.register`, la méthode `CommandQuotaHandler.onServerStopped(FMLServerStoppedEvent)` n'acceptant pas d'événement pour un abonné | `crash-reports/crash-2026-12-03_19.27.49-client.txt`, conservé tel quel ; pile `CommandQuotaHandler.register` → `CommonProxy.init` → `MiyabiCompanions.init` | corrigé avant la relance de 19:34 (3 fichiers : `CommandQuotaHandler`, `MiyabiCompanions`, `CommonProxy` ; build vert, 274 tests relevés le 2026-12-03 à 19:32, non rejoués depuis) ; correctif inclus dans le jar courant, non revu par un tiers |
+| 2026-12-03 après 19:57 | P4A-05-04 / -05 (« Suivre ») | À l'ordre « Suivre », le compagnon se déplace très vite, « comme s'il se téléportait presque » ; l'acquittement est reçu (`OK`) à chaque clic | Cause : `SharedMonsterAttributes.movementSpeed` laissé au défaut 0,7 alors qu'aucune classe de la hiérarchie ne le fixe ; vitesse ≈ 44 × attr² → ~21 blocs/s. Capture utilisateur (deux compagnons, pied de page) ; jar alors installé (relevé à 19:32, ce fichier n'est plus sur disque) : 189 948 o, SHA `e4718a24…` | corrigé dans le jar installé le 2026-12-03 à 20:32 (0,35 + réapplication au chargement NBT ; 276 tests verts, bytecode 52) — **confirmé par le testeur** (observation visuelle le 2026-12-03, après 20:40 : « le correctif de vitesse marche ») ; aucune vitesse en blocs/s mesurée |
 
 ### 9.4 Clôture de la session
 

@@ -5,7 +5,6 @@ import net.minecraft.entity.player.EntityPlayer;
 import com.miyabi.companions.sim.intent.IntentArbiter;
 
 import cpw.mods.fml.common.FMLCommonHandler;
-import cpw.mods.fml.common.event.FMLServerStoppedEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
 
@@ -22,6 +21,13 @@ import cpw.mods.fml.common.gameevent.PlayerEvent;
  * <p>
  * La classe ne touche ni au monde ni à une entité : elle lit seulement l'UUID du joueur, sur le
  * thread serveur. Le garde {@code isRemote} écarte l'événement émis côté client.
+ * </p>
+ *
+ * <p>
+ * L'arrêt du serveur n'est <b>pas</b> traité ici : {@code FMLServerStoppedEvent} est un événement
+ * d'<i>état</i> FML, livré à la classe du mod par {@code @Mod.EventHandler} et refusé par
+ * {@code EventBus.register} (« takes a argument that is not an Event class »). Il est relayé par
+ * {@code MiyabiCompanions.serverStopped} vers {@link #onServerStopped()}.
  * </p>
  */
 public final class CommandQuotaHandler {
@@ -50,9 +56,15 @@ public final class CommandQuotaHandler {
             .remove(player.getUniqueID());
     }
 
-    /** Arrêt du serveur : aucune donnée de session ne doit survivre. */
-    @SubscribeEvent
-    public void onServerStopped(FMLServerStoppedEvent event) {
+    /**
+     * Arrêt du serveur : aucune donnée de session ne doit survivre.
+     *
+     * <p>
+     * Appelée depuis {@code MiyabiCompanions.serverStopped(FMLServerStoppedEvent)} : un événement
+     * d'état FML ne peut pas être abonné sur le bus, donc pas de {@code @SubscribeEvent} ici.
+     * </p>
+     */
+    public static void onServerStopped() {
         CompanionNetwork.rateLimiter()
             .clear();
         CompanionNetwork.cooldowns()

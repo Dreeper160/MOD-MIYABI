@@ -17,6 +17,7 @@ import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
+import cpw.mods.fml.common.event.FMLServerStoppedEvent;
 import cpw.mods.fml.common.registry.EntityRegistry;
 import cpw.mods.fml.common.registry.GameRegistry;
 
@@ -100,5 +101,11 @@ public class CommonProxy {
         // Ce gestionnaire est appelé par MiyabiCompanions (délégué au proxy), sur le serveur
         // intégré comme sur un serveur dédié.
         event.registerServerCommand(new CommandMiyabi());
+    }
+
+    // Arrêt du serveur : relais vers le gestionnaire de quotas, qui ne peut pas s'abonner lui-même
+    // à FMLServerStoppedEvent (événement d'état, pas un Event du bus).
+    public void serverStopped(FMLServerStoppedEvent event) {
+        CommandQuotaHandler.onServerStopped();
     }
 }
