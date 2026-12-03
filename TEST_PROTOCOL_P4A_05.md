@@ -322,7 +322,7 @@ compagnon de A. **N/A** si le second compte est indisponible.
 | P4A-05-01 | 2026-12-03 21:36–21:39 | client, solo | touche `M`, puis `Échap` | déclaration globale du 2026-12-03 : « tous les cas sont validés, tout marche comme prévu » — aucun détail par cas | **OK sur rapport utilisateur** |
 | P4A-05-02 | 2026-12-03 21:36–21:39 | client, solo | reculer de 10 blocs ; clic ligne ; clic marge ; clic hors liste | déclaration globale du 2026-12-03 — aucun détail par cas | **OK sur rapport utilisateur** |
 | P4A-05-03 | 2026-12-03 21:36–21:39 | client, solo | molette haut/bas ; butée | déclaration globale du 2026-12-03 ; `visibleRows` non noté | **OK sur rapport utilisateur** |
-| P4A-05-04 | 2026-12-03 20:40 puis 21:36–21:39 | client, solo | clic « Suivre » depuis la GUI, sur plusieurs compagnons | journaux : `ORDER_FOLLOW` + `Ack recu : OK` à 20:40:28 (profil `45417a55…`), 20:40:37 (profil `3a748f34…`), puis **22 `ORDER_FOLLOW` et 22 `Ack recu : OK` entre 21:36 et 21:39** ; texte exact du pied de page : **non relevé** | **OK sur rapport utilisateur** (acquittement prouvé ; texte non transcrit) |
+| P4A-05-04 | 2026-12-03 20:40 puis 21:36–21:39 | client, solo | clic « Suivre » depuis la GUI, sur plusieurs compagnons | journaux : `ORDER_FOLLOW` + `Ack recu : OK` à 20:40:28 (profil `45417a55…`), 20:40:37 (profil `3a748f34…`), puis **24 `ORDER_FOLLOW`, 10 `ORDER_GO_HOME` et 2 `ORDER_COME` jusqu'à 21:48**, avec `Ack recu : OK` pour chacun ; texte exact du pied de page : **non relevé** | **OK sur rapport utilisateur** (acquittement prouvé ; texte non transcrit) |
 | P4A-05-05 | 2026-12-03 21:36–21:39 | client, solo | « Suivre », puis « Se reposer » sur le même compagnon | déclaration globale du 2026-12-03 ; **aucun `ORDER_REST` dans `fml-client-latest.log`** — seuls des `ORDER_FOLLOW` y figurent | **PARTIEL** : comportement déclaré, non tracé |
 | P4A-05-06 | — | — | perte d'acquittement non provoquée | aucune expiration observée ; condition du cas non remplie | **N/A par défaut** |
 | P4A-05-07 | 2026-12-03 21:37:32 et 21:38:40 | client, solo | deux ordres à moins d'1 s (`COOLDOWN`) ; éloignement (`OUT_OF_RANGE`) | journaux : **3 `Ack recu : COOLDOWN`** et 3 `[NET] Ordre refuse (COOLDOWN)` à **21:37:32** et **21:38:40** (×2) ; `OUT_OF_RANGE` non tracé | **OK sur rapport utilisateur** (repli `COOLDOWN` prouvé ; `OUT_OF_RANGE` non tracé) |
@@ -349,9 +349,9 @@ est le reflet, pas la référence.
 |---|---|
 | Cas exécutés / prévus | **9 exécutés + 2 N/A / 11** |
 | Cas OK | **7** : `00` (deux builds), `01`, `02`, `03`, `04`, `07`, `08` — sur rapport utilisateur du 2026-12-03, sauf `00` (build) |
-| Cas en échec ou partiels | **aucun échec ; 2 partiels** : `05` (aucun `ORDER_REST` émis) et `09` (aucun `OUT_OF_RANGE`), comportements déclarés mais non tracés ; cinq ordres sur six absents des journaux ; texte du pied de page non transcrit. Le testeur n'a pas distingué ces deux cas dans sa déclaration : statut maintenu **PARTIEL** faute de trace, à confirmer par lui |
+| Cas en échec ou partiels | **aucun échec ; 2 partiels** : `05` (aucun `ORDER_REST` émis) et `09` (aucun `OUT_OF_RANGE`), comportements déclarés mais non tracés ; trois ordres sur six absents des journaux (`stay`, `rest`, `wander`) ; texte du pied de page non transcrit. Le testeur n'a pas distingué ces deux cas dans sa déclaration : statut maintenu **PARTIEL** faute de trace, à confirmer par lui |
 | Cas non vérifiés (motif) | `06` (perte d'acquittement non provoquée) et `10` (pas de second compte, dérogation §10.1) — marqués **N/A** |
-| Logs conservés (chemin) | `.minecraft\logs\latest.log`, `fml-client-latest.log` (27 `[NET-THREAD]`, 24 `[INTENT]`, 27 `Ack recu` dont 24 OK et 3 COOLDOWN), `crash-reports\crash-2026-12-03_19.27.49-client.txt` |
+| Logs conservés (chemin) | `.minecraft\logs\latest.log`, `fml-client-latest.log` (39 `[NET-THREAD]`, 36 `[INTENT]`, 36 `Ack recu : OK` et 3 `COOLDOWN`), `crash-reports\crash-2026-12-03_19.27.49-client.txt` |
 | Verdict proposé | 4a **testée en solo** le 2026-12-03 ; preuve de thread acquise ; dérogation sur les deux clients ; clôture à prononcer par l'utilisateur |
 | Décision de l'utilisateur (date) | **2026-12-03** : « tous les cas sont validés, tout marche comme prévu » |
 
@@ -381,7 +381,7 @@ est le reflet, pas la référence.
 
 | # | Preuve exigée | Mode d'observation | Statut au 2026-12-03 |
 |---|---|---|---|
-| 1 | Six ordres en solo | §10.2.1 | **OK sur rapport utilisateur** ; journaux : 24 `ORDER_FOLLOW` seulement — les cinq autres ordres ne sont pas tracés |
+| 1 | Six ordres en solo | §10.2.1 | **PARTIEL** : `FOLLOW` (24), `GO_HOME` (10) et `COME` (2) sont tracés dans les journaux ; `STAY`, `REST` et `WANDER` ne le sont pas, seulement déclarés |
 | 2 | Six ordres à deux clients | — | **N/A — dérogation §10.1** |
 | 3 | Thread de `onMessage` | §10.2.2 | **OK** côté serveur : 27 lignes `[NET-THREAD] … "Server thread"` ; volet client non observable |
 | 4 | Aucun chunk chargé par un ordre ou une tâche | §10.2.3 | **N/A faute d'instrumentation** : `F3` ne compte que les renderers du client, aucun compteur de `ChunkEvent.Load` n'est exposé |

@@ -193,6 +193,15 @@
 - **[PROPOSITION]** Clore la 4a « avec dérogation deux clients » une fois les preuves 4 et 6 faites ou explicitement dérogées ; committer alors §9.2, §9.4 et cet addendum.
 - **[FAIT]** Non commité à ce stade : `RAPPORT.md` et `TEST_PROTOCOL_P4A_05.md` sont modifiés dans l'arbre.
 
+## Addendum A9 — 2026-12-03 — Journaux rafraîchis : trois ordres tracés sur six
+
+- **[FAIT] Péremption d'A8** : la session a continué après 21:39. `fml-client-latest.log` porte désormais **39** `[NET-THREAD]`, **36** `[INTENT]`, **36** `Ack recu : OK` et **3** `COOLDOWN`, la dernière activité datant de **21:48:50**.
+- **[FAIT] Ordres réellement tracés** : `FOLLOW` **24**, `GO_HOME` **10** (21:47:41 → 21:48:47) et `COME` **2** (21:48:48 et 21:48:50). `STAY`, `REST` et `WANDER` restent absents des journaux.
+- **[FAIT] Conséquences** : la preuve 1 de §10.2 passe de « OK sur rapport utilisateur » à **PARTIEL** (trois ordres prouvés, trois seulement déclarés) ; les compteurs de §9.2 et §9.4 sont rafraîchis ; les cas `05` (aucun `ORDER_REST`) et `09` (aucun `OUT_OF_RANGE`) restent **PARTIEL**.
+- **[FAIT]** Les chiffres d'A8 (27/24/24, fenêtre 21:36–21:39) sont périmés : A8 n'est pas réécrit, cet addendum fait foi.
+- **[INCONNU]** Le déroulé des essais de `GO_HOME` et `COME` (ce qui a été vu) n'est connu que par la déclaration du testeur.
+- **[PROPOSITION]** Si `STAY`, `REST` et `WANDER` ont aussi été essayés, le dire suffira à passer la preuve 1 en OK sur rapport.
+
 
 ---
 
