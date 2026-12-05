@@ -20,7 +20,7 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
-| `INT-20261203-07` | 2026-12-03 | P4a-05 : build propre `90204cc`, cas P4A-05-00 **OK**, fiche §9 armée, procédure §2.4 ; addenda A17–A18 : jar `7fdba1b` installé des deux côtés et session LAN conduite (identité, GUI peuplée sur rapport utilisateur, deux `FOLLOW`) | en attente |
+| `INT-20261203-07` | 2026-12-03 | P4a-05 : build propre `90204cc`, cas P4A-05-00 **OK**, fiche §9 armée, procédure §2.4 ; addenda A17–A19 : jar `7fdba1b` installé des deux côtés, session LAN conduite (identité, GUI peuplée sur rapport utilisateur, deux `FOLLOW`), correctif commité en `65cdf6d` puis consigné, non poussé | en attente |
 | `INT-20261203-06` | 2026-12-03 | P4a-05 : push, relecture à froid de `NearestCompanion` (aucune régression), protocole de test en jeu ; addendum A1 (commit `dbc19d6`), A2 (protocole corrigé après audit) ; aucun code modifié | en attente |
 | `INT-20261203-05` | 2026-12-03 | P4a-05 : plus proche compagnon extrait et testé (8 tests) ; pied de page sans troncature morte ; 274 tests | en attente |
 | `INT-20261203-04` | 2026-12-03 | P4a-04 : GUI en liste, keybind, `/miyabi order`, textes ; 266 tests | en attente |
@@ -458,6 +458,63 @@
 - **[PROPOSITION]** Consigner la session comme **preuve partielle** dans `TEST_PROTOCOL_P4A_05.md` (identité, deux `FOLLOW`, GUI sur rapport), **sans changer le statut LAN** — le critère des six ordres n'est pas joué — puis committer l'ensemble après relecture : **non fait**, faute d'autorisation de modifier le protocole et de commit dans ce tour.
 - **[PROPOSITION]** Réduire la fenêtre où la GUI peut être vide avant réception de l'identité (24 s observés) : non fait, à arbitrer en 4b.
 - **[INCONNU]** La suite : les six ordres en LAN restent non joués ; `P4A-05-06` et `-10` restent **N/A** (perte d'acquittement non provoquée ; second compte indisponible).
+
+## Addendum A19 — 2026-12-05 — Commit du correctif, de ses tests, du rapport et du protocole (non poussé)
+
+> **Périmètre de revue** : le commit contient-il exactement le correctif A16, ses trois nouveaux tests, `RAPPORT.md` et `TEST_PROTOCOL_P4A_05.md`, sans fichier hors périmètre ni push ? Les vérifications consignées portent-elles sur l'arbre réellement commité ?
+
+### A. Informations générales
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-05 : « Commite le correctif des acquittements et de l'identité avec ses tests, RAPPORT.md et TEST_PROTOCOL_P4A_05.md, sans pousser, puis indique l'état Git. »
+- **[FAIT]** Date : 2026-12-05, commit à **01:09:51 +0100**. Branche `master`, HEAD avant `7fdba1b`, HEAD après `65cdf6dc7376c852d6510c815a551a92f182bd00`.
+
+### B. Résumé des travaux
+
+- **[FAIT] Commit `65cdf6d`** : 14 fichiers, **+976 / −26** — 7 suivis modifiés (`RAPPORT.md`, `TEST_PROTOCOL_P4A_05.md`, `ClientProxy`, `GuiCompanionOrders`, `CompanionLifecycleHandler`, `CompanionNetwork`, `CompanionNetworkCodecTest`) et 7 ajoutés (`ClientNetworkHandler`, `ClientIdentity`, `MessageOwnerIdentity`, `OwnerIdentitySink`, `ClientIdentityTest`, `CompanionNetworkRegistrationTest`, `MessageOwnerIdentityHandlerTest`). Message : « P4a-05 : acquittements et identité du propriétaire corrigés (A16) ».
+- **[FAIT]** Aucun fichier hors périmètre stagé ; `git status --porcelain -uall` après staging ne listait que ces 14 entrées. `git diff --check` propre avant le commit.
+- **[FAIT]** Aucun `push`, `fetch`, `pull`, `merge`, `rebase` ni `tag`. L'état du dépôt distant reste **[INCONNU]** ; `origin/master` local pointe encore sur `7fdba1b`.
+
+### C. Modifications du code
+
+- **[FAIT] Aucun code modifié dans cette intervention** : le commit fige le correctif A16 déjà construit et testé (`7fdba1b`, jar 197 950 o, SHA `2957fc39…`).
+- **[FAIT] `RAPPORT.md`** : cet addendum A19 et ligne d'index `INT-20261203-07` mise à jour (A17–A19, commit `65cdf6d`). A17 §H et A18 §G/H décrivent l'état d'**avant** le commit et restent inchangés (entrées immuables, §9).
+- **[FAIT] `TEST_PROTOCOL_P4A_05.md`** : titre §9.1.1 précisé en « nuit du 4 au 5 décembre 2026 » — la connexion, les identités et les acquittements datent du 2026-12-05 à 00:19–00:21, même si le jar a été construit et installé le 4 au soir. Aucun changement de statut des cas.
+
+### D. Architecture et sécurité
+
+- **[FAIT]** Le commit ne change aucune règle : il fige le code A16 déjà en jeu (enregistrement inconditionnel des paquets, identité serveur S→C, filtre de la GUI) et ses tests. Aucune dépendance, version ou configuration modifiée.
+- **[FAIT]** Aucun fichier de l'instance Prism, du serveur ou des journaux n'a été touché par l'opération Git.
+
+### E. Tests et vérifications
+
+| Commande | Résultat | Prouve | Ne prouve pas |
+|---|---|---|---|
+| `./gradlew cleanTest test --offline` | `BUILD SUCCESSFUL` (23 s) ; **288 tests, 35 suites, 0 suite en échec** (comptés dans `build/test-results/test/*.xml`) | les tests passent sur l'arbre commité, sans cache Gradle (`test` réexécuté) | le comportement en jeu ni la GUI |
+| `git show --stat HEAD` | 14 fichiers, +976 / −26 | le contenu du commit | la justesse du code |
+| `git status -sb` après commit | `## master...origin/master [ahead 1]`, aucune autre ligne | arbre propre, un commit d'avance sur la référence locale | la position réelle du dépôt distant, non récupérée |
+| `git diff --check` (avant commit) | aucune sortie | pas d'erreur d'espacement | — |
+
+- **[FAIT]** Ce que ces vérifications ne prouvent pas : la GUI peuplée et le suivi visuel restent des observations de l'utilisateur (A18) ; la fenêtre de 24 s avant réception de l'identité subsiste (A18 §B/F).
+
+### F. Problèmes et limites
+
+- **[FAIT]** `A17 §H` et `A18 §G/H` disent « aucun commit » : c'est l'état constaté lors de leur rédaction. A19 fait foi pour la suite ; les entrées antérieures ne sont pas réécrites.
+- **[FAIT]** Le corps du message de commit résume le rapport en « A16 à A18 », alors que le diff de `RAPPORT.md` inclut aussi A12–A15, restés non commités jusqu'ici. Le contenu du commit est exact ; seul le résumé est incomplet. Pas d'amendement (§7).
+- **[HYPOTHÈSE]** `ClientCommandFeedback.reset()` est appelé depuis le thread netty par `ClientDisconnectionFromServerEvent`, alors que ses champs ne sont pas `volatile` ; `ClientIdentity.ownerUuid`, lui, l'est. Aucun impact observé ; correctif à arbitrer en 4b (rendre les champs volatiles ou replanifier la remise à zéro sur le thread client).
+- **[FAIT]** Deux câblages n'ont pas de test : l'appel `CompanionNetwork.sendOwnerIdentity(...)` dans `onPlayerLoggedIn` et la remise à zéro de `ClientNetworkHandler.onDisconnect`. De même, `CompanionNetworkRegistrationTest` exerce `registerAll`, pas le point d'appel de `register()` : une garde de côté réintroduite dans `register()` échapperait aux 288 tests. Constat d'auto-revue, non corrigé dans ce périmètre.
+- **[FAIT]** `NETWORK_DESIGN.md` §3 ne catalogue pas encore `0x18` ; A16 §F le signale déjà en **[PROPOSITION]**. Aucune modification documentaire hors périmètre.
+- **[FAIT]** A18 §E cite `cat latest.log` pour la session ; ce fichier a depuis été réécrit. Les preuves citées restent lisibles dans `logs/fml-client-latest.log` (2 identités, 2 acquittements, 0 refus, 0 pile `com.miyabi`).
+
+### G. Git
+
+- **[FAIT]** `master` : `65cdf6dc7376c852d6510c815a551a92f182bd00`, 14 fichiers, +976 / −26. Arbre propre après commit. `origin/master` local = `7fdba1b`, **aucun push** ; sans `fetch`, la synchronisation avec le distant est **[INCONNU]**.
+- **[FAIT]** Ce second commit documentaire (A19 + titre §9.1.1) suit le premier ; aucun amendement, aucune réécriture d'historique.
+
+### H. Décision de l'utilisateur et suite
+
+- **[DÉCISION]** L'utilisateur a autorisé le commit du correctif, de ses tests, de `RAPPORT.md` et de `TEST_PROTOCOL_P4A_05.md`, **sans push**. C'est la seule opération Git autorisée dans ce tour.
+- **[PROPOSITION]** Pousser `master` quand l'utilisateur le décidera ; vérifier d'abord `origin/master` par un `fetch` autorisé.
+- **[PROPOSITION]** Traiter en 4b les points ci-dessus : fenêtre d'identité de 24 s, test du point d'appel `register()`, visibilité de `ClientCommandFeedback.reset()`, catalogue `0x18` dans `NETWORK_DESIGN.md`.
 
 ---
 

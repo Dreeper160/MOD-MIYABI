@@ -320,7 +320,7 @@ compagnon de A. **N/A** si le second compte est indisponible.
 | Nombre de compagnons du joueur | 2 (les deux lignes de la liste, capture du 2026-12-03) |
 | Second compte disponible ? (oui/non) | **non** — dérogation du 2026-12-03 (pas de second poste ni de second compte, §10.1) |
 
-### 9.1.1 Jar du correctif A16 (session LAN du 2026-12-04)
+### 9.1.1 Jar du correctif A16 (session LAN de la nuit du 4 au 5 décembre 2026)
 
 > Le tableau §9.1 décrit la session **solo** du 2026-12-03 et reste un relevé daté. Le correctif A16
 > (`RAPPORT.md`) produit un jar différent : c'est **cette** empreinte qui vaut pour la session de
