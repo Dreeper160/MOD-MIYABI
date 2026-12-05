@@ -1,8 +1,10 @@
 package com.miyabi.companions;
 
+import com.miyabi.companions.client.ClientNetworkHandler;
 import com.miyabi.companions.client.input.CompanionKeyHandler;
 import com.miyabi.companions.client.render.RenderCompanion;
 import com.miyabi.companions.client.state.ClientCommandFeedback;
+import com.miyabi.companions.client.state.ClientIdentity;
 import com.miyabi.companions.network.CompanionNetwork;
 
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -22,6 +24,13 @@ public class ClientProxy extends CommonProxy {
         // Acquittements : le client conserve le dernier résultat pour l'interface (P4a-04).
         // Un serveur dédié garde l'implémentation par défaut, qui se contente de journaliser.
         CompanionNetwork.setAckSink(ClientCommandFeedback.INSTANCE);
+
+        // Identité serveur du joueur : indispensable en mode hors-ligne, où l'UUID du serveur
+        // diffère de celui de la session (A16). Le serveur l'annonce à la connexion.
+        CompanionNetwork.setIdentitySink(ClientIdentity.INSTANCE);
+
+        // Déconnexion : aucune identité ni acquittement d'une session ne doit survivre.
+        ClientNetworkHandler.register();
 
         RenderCompanion.register();
 

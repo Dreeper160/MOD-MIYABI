@@ -3,6 +3,7 @@ package com.miyabi.companions.lifecycle;
 import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.MinecraftForge;
@@ -11,6 +12,7 @@ import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.event.world.WorldEvent;
 
 import com.miyabi.companions.entity.EntityCompanion;
+import com.miyabi.companions.network.CompanionNetwork;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -109,6 +111,11 @@ public final class CompanionLifecycleHandler {
         // getUniqueID() est l'identité utilisée par CompanionSpawn pour le propriétaire ; il
         // couvre aussi le mode hors-ligne, où le GameProfile peut ne pas porter d'UUID.
         lifecycle.onOwnerLoggedIn(player.getUniqueID());
+        // Le client ne peut pas deviner cet UUID (aucun paquet de 1.7.10 ne le transporte) : le
+        // serveur le lui annonce une fois, maintenant que le canal FML et la connexion sont ouverts.
+        if (player instanceof EntityPlayerMP) {
+            CompanionNetwork.sendOwnerIdentity((EntityPlayerMP) player);
+        }
     }
 
     /** Déconnexion d'un propriétaire : la politique hors-ligne est appliquée à ses compagnons. */

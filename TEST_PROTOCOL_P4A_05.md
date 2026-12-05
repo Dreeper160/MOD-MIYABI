@@ -11,8 +11,9 @@
 > n'étaient pas commités : c'est bien ce code-là qui est empaqueté, et il est désormais dans
 > l'historique. Seul le code effectivement empaqueté fait foi.
 >
-> **Jar de référence : voir §9.1** — nom, taille et SHA-256 y sont consignés une seule fois. Toute
-> reconstruction produit une nouvelle empreinte : la vérifier avant installation.
+> **Jar de référence : voir §9.1**, et **§9.1.1** pour le jar du correctif A16 (2026-12-04) — nom,
+> taille et SHA-256 y sont consignés par session ; un jar reconstruit a sa propre empreinte, à
+> vérifier avant installation contre la ligne de la session concernée.
 >
 > **Autorisation requise** : lancer le monde, le serveur, accepter une EULA ou installer le jar dans
 > Prism n'est **pas** autorisé par ce document. Chaque étape qui touche l'instance demande un accord
@@ -43,11 +44,13 @@ git log -1 --oneline
 git status --short
 ./gradlew build --offline
 ls -l build/libs/
-# Nom, taille et SHA-256 : voir §9.1, source unique. Ne pas figer un nom ici : plusieurs builds
+# Nom, taille et SHA-256 : voir §9.1 (et §9.1.1 pour le jar A16), source unique par session.
+# Ne pas figer un nom ici : plusieurs builds
 # cohabitent dans build/libs/, et le `-dev.jar` (noms MCP, pour `runClient`) ne s'installe pas.
-# S'il y a plusieurs builds, retenir celui dont le SHA-256 correspond au §9.1.
+# S'il y a plusieurs builds, retenir celui dont le SHA-256 correspond à la ligne §9.1 de la session
+# (§9.1.1 pour le jar du correctif A16).
 JAR=$(ls -t build/libs/miyabicompanions-*.jar | grep -v -e '-dev\.jar$' -e '-sources\.jar$' | head -1)
-echo "$JAR"; sha256sum "$JAR"   # doit rendre le SHA-256 du §9.1
+echo "$JAR"; sha256sum "$JAR"   # doit rendre le SHA-256 de la ligne §9.1 de la session
 ```
 
 Consigner branche, HEAD, état de l'arbre, nom, taille et SHA-256 du jar, puis vérifier le bytecode :
@@ -76,13 +79,15 @@ L'exécution du protocole suppose un joueur aux commandes : elle n'est pas autom
 ne pilote ni la souris ni le clavier de la machine.
 
 1. **Empreinte** : le `sha256sum` du jar doit rendre exactement le nom, la taille et le SHA-256
-   consignés au §9.1 — cette section est la source unique, aucun nom n'est figé ici.
+   consignés au §9.1 **pour la session** — §9.1.1 pour le jar du correctif A16 (2026-12-04). Cette
+   section est la source unique, aucun nom n'est figé ici.
 2. **Copie d'instance** : dans Prism, clic droit sur `GT New Horizons 2.9.2` → *Copy Instance*.
    Ne **jamais** ajouter le jar à l'instance de jeu principale.
 3. **Retirer l'ancien jar, puis ajouter le nouveau** : l'instance d'origine contient déjà
    `miyabicompanions-p3-10.jar` (constaté le 2026-12-03 : **un seul** fichier `miyabicompanions*`).
    Dans la **copie**, supprimer ou renommer ce fichier, puis *Edit* → *Mods* → *Add* →
-   le jar identifié au §9.1. Vérifier qu'il ne reste **qu'un seul** fichier
+   le jar identifié au §9.1 de la session (§9.1.1 pour le correctif A16). Vérifier qu'il ne reste
+   **qu'un seul** fichier
    `miyabicompanions*` : deux jars de même `modid` dans Forge 1.7.10 rendent tous les cas non
    concluants. Équivalent manuel :
    `%APPDATA%\PrismLauncher\instances\<copie>\.minecraft\mods\`.
@@ -102,12 +107,14 @@ Cinq vérifications, dans cet ordre. Sans elles, la session s'arrête au cas 01 
 invalides sur un build sain.
 
 1. **Ne pas installer le mauvais jar.** `build/libs/` contient plusieurs builds côte à côte : le jar
-   réobfusqué (**le bon**, celui du §9.1), son `-dev.jar` (noms MCP, prévu pour `runClient`) et des
+   réobfusqué (**le bon**, celui du §9.1 de la session, §9.1.1 pour le jar A16), son `-dev.jar`
+   (noms MCP, prévu pour `runClient`) et des
    builds antérieurs. Seul le premier s'installe ; le `-dev.jar` n'a pas été testé dans une
    instance, mais rien ne justifie de l'y mettre.
 2. **Vérifier le chargement** : écran *Mods* → « Miyabi Companions ». **Le nom du fichier et la
    chaîne de version sont identiques d'un build à l'autre** : eux seuls ne prouvent pas que le bon
-   jar est chargé — comparer la taille (ou le SHA-256) du fichier de `mods/` avec le §9.1. Sinon,
+   jar est chargé — comparer la taille (ou le SHA-256) du fichier de `mods/` avec le §9.1 de la
+   session (§9.1.1 pour le jar du correctif A16). Sinon,
    chercher `miyabi` dans `logs/fml-client-latest.log`. Un mod absent rend tous les cas
    impossibles — ce n'est pas un défaut du code.
 3. **Touche** : *Options → Controls*, chercher « Ouvrir les ordres du compagnon ». La touche par
@@ -154,7 +161,7 @@ reflet, pas la référence.
 ### P4A-05-00 — Build et empreinte (P0)
 
 Exécuter §2.1, consigner les valeurs. **Attendu** : `BUILD SUCCESSFUL`, bytecode `52`, SHA-256
-identique au SHA-256 du §9.1 si le jar est celui livré.
+identique au SHA-256 de la ligne §9.1 de la session (§9.1.1 pour le jar du correctif A16).
 
 ### P4A-05-01 — Ouverture par la touche (P0)
 
@@ -312,6 +319,22 @@ compagnon de A. **N/A** si le second compte est indisponible.
 | GTNH / Forge / JVM | GTNH 2.9.2 / Forge **10.13.4.1614** (`mmc-pack.json`) / **Temurin 8.0.512.9** (`instance.cfg`, `JavaPath`) / LWJGL 2.9.4 ; mémoire 2 048–6 144 Mo — lu sur disque, pas encore par `F3` en jeu |
 | Nombre de compagnons du joueur | 2 (les deux lignes de la liste, capture du 2026-12-03) |
 | Second compte disponible ? (oui/non) | **non** — dérogation du 2026-12-03 (pas de second poste ni de second compte, §10.1) |
+
+### 9.1.1 Jar du correctif A16 (session LAN du 2026-12-04)
+
+> Le tableau §9.1 décrit la session **solo** du 2026-12-03 et reste un relevé daté. Le correctif A16
+> (`RAPPORT.md`) produit un jar différent : c'est **cette** empreinte qui vaut pour la session de
+> test qui suit, et non celle du §9.1.
+
+| Champ | Valeur |
+|---|---|
+| Jar | `miyabicompanions-7fdba1b-master+7fdba1ba40-dirty.jar` — **197 950 octets** |
+| SHA-256 | `2957fc3907d0be9044ba69fa6c45951db3ebb7d1df309c31dfe3c544c25587e5` |
+| Bytecode | `52` (`javap -verbose` sur `MessageOwnerIdentity` extrait du jar) |
+| Construit le | 2026-12-04, `./gradlew build --offline`, **288 tests, 35 suites, 0 échec** |
+| Contenu | trois paquets (`CompanionCommand` `0x01`, `Ack` `0x14`, `OwnerIdentity` `0x18`), enregistrés des deux côtés ; identité serveur envoyée à la connexion |
+| À installer | **le même jar** dans `GTNH P4A-05/.minecraft/mods/` **et** dans `server-t4-t6/server/mods/`, après retrait du jar `4d83388…` (190 188 o, `4ae23e8d…`) ; **un seul** `miyabi*` par dossier |
+| Preuve attendue | `[NET] Identite envoyee a Dreeper160 : <uuid>` (journal serveur, INFO) et `[NET] Identite du proprietaire recue du serveur : <uuid>` (journal client, INFO), même UUID ; puis `M` liste les compagnons et un ordre acquitte |
 
 ### 9.2 Résultats par cas
 

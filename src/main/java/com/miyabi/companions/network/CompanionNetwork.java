@@ -1,11 +1,14 @@
 package com.miyabi.companions.network;
 
+import java.util.UUID;
+
 import net.minecraft.entity.player.EntityPlayerMP;
 
 import com.miyabi.companions.MiyabiCompanions;
 
-import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.network.NetworkRegistry;
+import cpw.mods.fml.common.network.simpleimpl.IMessage;
+import cpw.mods.fml.common.network.simpleimpl.IMessageHandler;
 import cpw.mods.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import cpw.mods.fml.relauncher.Side;
 
@@ -14,13 +17,21 @@ import cpw.mods.fml.relauncher.Side;
  *
  * <p>
  * Un seul canal, nommé {@value #CHANNEL_NAME}, tel que spécifié dans {@code NETWORK_DESIGN.md} §2.
- * Deux paquets seulement en Phase 4a : {@link MessageCompanionCommand} (client → serveur) et
- * {@link MessageAck} (serveur → client).
+ * Trois paquets : {@link MessageCompanionCommand} (client vers serveur), {@link MessageAck} et
+ * {@link MessageOwnerIdentity} (serveur vers client).
  * </p>
  *
  * <p>
  * Les discriminateurs sont <b>stables</b> et font partie du protocole : ne jamais les réutiliser
  * pour un autre message. Le canal est créé au {@code preInit} des deux côtés, avant toute connexion.
+ * </p>
+ *
+ * <p>
+ * <b>Tous</b> les paquets sont enregistrés des deux côtés, quelle que soit la présence physique d'un
+ * client : {@code registerMessage} alimente un codec unique qui sert aussi bien à décoder les
+ * paquets entrants qu'à <b>encoder</b> les sortants. Un paquet serveur vers client omis côté serveur
+ * part donc avec le discriminant {@code 0} au lieu du sien, et le client le rejette (addendum A16).
+ * Seul le <i>handler</i> est côté client ; la classe du message, elle, reste commune.
  * </p>
  */
 public final class CompanionNetwork {
@@ -30,6 +41,29 @@ public final class CompanionNetwork {
 
     private static final CommandRateLimiter RATE_LIMITER = new CommandRateLimiter();
     private static final CommandCooldowns COOLDOWNS = new CommandCooldowns();
+
+    /**
+     * Table des paquets du canal : source <b>unique</b> de l'enregistrement.
+     *
+     * <p>
+     * Un test unitaire la parcourt via {@link #registerAll(Registrar)} (unicité des discriminants,
+     * complétude, côté de traitement) : c'est la garde contre le défaut d'origine, où
+     * {@code MessageAck} n'était déclaré que sous {@code if (isClient())}. Aucune entrée ne doit
+     * être ajoutée sans son test.
+     * </p>
+     */
+    private static final Packet[] PACKETS = {
+        new Packet(
+            MessageCompanionCommand.class,
+            MessageCompanionCommand.DISCRIMINATOR,
+            Side.SERVER,
+            new MessageCompanionCommand.Handler()),
+        new Packet(MessageAck.class, MessageAck.DISCRIMINATOR, Side.CLIENT, new MessageAck.Handler()),
+        new Packet(
+            MessageOwnerIdentity.class,
+            MessageOwnerIdentity.DISCRIMINATOR,
+            Side.CLIENT,
+            new MessageOwnerIdentity.Handler()) };
 
     private static SimpleNetworkWrapper channel;
 
@@ -49,6 +83,22 @@ public final class CompanionNetwork {
         }
     };
 
+    /**
+     * Destination par défaut de l'identité serveur : journalisation seulement.
+     *
+     * <p>
+     * Le client la remplace au démarrage par {@code ClientIdentity}. Sur un serveur dédié, cette
+     * implémentation reste en place : le serveur n'envoie ce paquet que vers un client.
+     * </p>
+     */
+    private static volatile OwnerIdentitySink identitySink = new OwnerIdentitySink() {
+
+        @Override
+        public void onOwnerIdentity(UUID ownerUuid) {
+            MiyabiCompanions.LOG.debug("[NET] Identite du proprietaire recue sans destination : " + ownerUuid);
+        }
+    };
+
     private CompanionNetwork() {
         // Classe utilitaire.
     }
@@ -57,8 +107,10 @@ public final class CompanionNetwork {
      * Crée le canal et enregistre les paquets. Appelé une seule fois par côté, au {@code preInit}.
      *
      * <p>
-     * Le handler d'{@code Ack} n'est enregistré que côté client : un serveur dédié n'a rien à faire
-     * d'un message qui lui est destiné, et cela évite de charger inutilement la chaîne d'affichage.
+     * L'enregistrement est <b>inconditionnel</b> : chaque paquet est déclaré des deux côtés, y
+     * compris ceux dont le handler ne s'exécute que sur le client. La raison est dans le codec :
+     * {@code SimpleIndexedCodec.encode} cherche le discriminant de la classe dans la table de
+     * {@code registerMessage}. Sans entrée sur un serveur dédié, il écrit {@code 0}.
      * </p>
      */
     public static void register() {
@@ -66,15 +118,72 @@ public final class CompanionNetwork {
             return;
         }
         channel = NetworkRegistry.INSTANCE.newSimpleChannel(CHANNEL_NAME);
-        channel.registerMessage(
-            new MessageCompanionCommand.Handler(),
-            MessageCompanionCommand.class,
-            MessageCompanionCommand.DISCRIMINATOR,
-            Side.SERVER);
-        if (FMLCommonHandler.instance()
-            .getSide()
-            .isClient()) {
-            channel.registerMessage(new MessageAck.Handler(), MessageAck.class, MessageAck.DISCRIMINATOR, Side.CLIENT);
+        final SimpleNetworkWrapper wrapper = channel;
+        registerAll(
+            (handler, messageType, discriminator,
+                side) -> registerOne(wrapper, handler, messageType, discriminator, side));
+    }
+
+    /**
+     * Enregistre toutes les entrées de {@link #PACKETS}, dans l'ordre de la table.
+     *
+     * <p>
+     * Séparé de {@link #register()} pour être exerçable sans FML : un test fournit un
+     * {@link Registrar} qui recueille les enregistrements. Toute condition de côté glissée ici —
+     * exactement la forme du défaut d'A16 — ferait donc échouer ce test.
+     * </p>
+     */
+    static void registerAll(Registrar registrar) {
+        for (Packet packet : PACKETS) {
+            registrar.register(packet.handler, packet.messageType, packet.discriminator, packet.side);
+        }
+    }
+
+    /**
+     * Enregistre un paquet dans le canal FML.
+     *
+     * <p>
+     * La signature de {@code SimpleNetworkWrapper} est générique par paquet, alors que la table est
+     * homogène : le transtypage est donc inévitable. Il reste sûr tant que chaque entrée associe
+     * son propre handler à son message ; le test d'enregistrement vérifie le type, le discriminant
+     * et le côté, pas l'appariement générique handler/message.
+     * </p>
+     */
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    private static void registerOne(SimpleNetworkWrapper wrapper,
+        IMessageHandler<? extends IMessage, ? extends IMessage> handler, Class<? extends IMessage> messageType,
+        int discriminator, Side side) {
+        wrapper.registerMessage((IMessageHandler) handler, (Class) messageType, discriminator, side);
+    }
+
+    /** Destination d'un enregistrement, isolée de FML pour être testable. */
+    interface Registrar {
+
+        void register(IMessageHandler<? extends IMessage, ? extends IMessage> handler,
+            Class<? extends IMessage> messageType, int discriminator, Side side);
+    }
+
+    /**
+     * Description d'un paquet du canal.
+     *
+     * <p>
+     * Champs immuables, visibilité de paquet : cet objet décrit un enregistrement, il ne le décide
+     * pas.
+     * </p>
+     */
+    static final class Packet {
+
+        final Class<? extends IMessage> messageType;
+        final int discriminator;
+        final Side side;
+        final IMessageHandler<? extends IMessage, ? extends IMessage> handler;
+
+        Packet(Class<? extends IMessage> messageType, int discriminator, Side side,
+            IMessageHandler<? extends IMessage, ? extends IMessage> handler) {
+            this.messageType = messageType;
+            this.discriminator = discriminator;
+            this.side = side;
+            this.handler = handler;
         }
     }
 
@@ -88,6 +197,18 @@ public final class CompanionNetwork {
     /** Destination courante des acquittements. */
     public static AckSink ackSink() {
         return ackSink;
+    }
+
+    /** Remplace la destination de l'identité serveur (appelé par le proxy client). */
+    public static void setIdentitySink(OwnerIdentitySink sink) {
+        if (sink != null) {
+            identitySink = sink;
+        }
+    }
+
+    /** Destination courante de l'identité serveur. */
+    public static OwnerIdentitySink identitySink() {
+        return identitySink;
     }
 
     /** Quota d'ordres par joueur (serveur). */
@@ -116,6 +237,24 @@ public final class CompanionNetwork {
         // Une déconnexion entre la planification et l'envoi laisse playerNetServerHandler à null.
         if (player != null && player.playerNetServerHandler != null) {
             channel.sendTo(message, player);
+        }
+    }
+
+    /**
+     * Annonce au client l'UUID du joueur tel que le serveur le voit.
+     *
+     * <p>
+     * À appeler sur le thread serveur, une fois la connexion établie (à la connexion du joueur) :
+     * à ce moment, le canal FML est ouvert et le client peut retenir l'identité pour la session.
+     * </p>
+     */
+    public static void sendOwnerIdentity(EntityPlayerMP player) {
+        requireChannel();
+        if (player != null && player.playerNetServerHandler != null) {
+            UUID ownerUuid = player.getUniqueID();
+            channel.sendTo(new MessageOwnerIdentity(ownerUuid), player);
+            // INFO : une ligne par connexion, pour que la preuve ne dépende pas du niveau de log.
+            MiyabiCompanions.LOG.info("[NET] Identite envoyee a " + player.getCommandSenderName() + " : " + ownerUuid);
         }
     }
 

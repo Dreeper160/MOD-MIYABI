@@ -13,6 +13,7 @@ import net.minecraft.util.StatCollector;
 import org.lwjgl.input.Mouse;
 
 import com.miyabi.companions.client.state.ClientCommandFeedback;
+import com.miyabi.companions.client.state.ClientIdentity;
 import com.miyabi.companions.entity.EntityCompanion;
 import com.miyabi.companions.network.AckCode;
 import com.miyabi.companions.network.CompanionCommandType;
@@ -264,7 +265,9 @@ public class GuiCompanionOrders extends GuiScreen {
         this.companions.clear();
         EntityPlayer player = this.mc == null ? null : this.mc.thePlayer;
         if (player != null && this.mc.theWorld != null) {
-            UUID ownerUuid = player.getUniqueID();
+            // L'UUID de la session cliente n'est pas celui des profils sur un serveur en mode
+            // hors-ligne : on filtre sur celui que le serveur a annoncé, avec repli local (A16).
+            UUID ownerUuid = ClientIdentity.INSTANCE.effectiveOwnerUuid(player.getUniqueID());
             for (Object element : this.mc.theWorld.loadedEntityList) {
                 if (!(element instanceof EntityCompanion)) {
                     continue;

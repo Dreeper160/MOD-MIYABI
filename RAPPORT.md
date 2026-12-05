@@ -20,7 +20,7 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
-| `INT-20261203-07` | 2026-12-03 | P4a-05 : build propre `90204cc`, cas P4A-05-00 **OK**, fiche §9 armée, procédure de lancement §2.4 ; session de jeu non conduite | en attente |
+| `INT-20261203-07` | 2026-12-03 | P4a-05 : build propre `90204cc`, cas P4A-05-00 **OK**, fiche §9 armée, procédure §2.4 ; addenda A17–A18 : jar `7fdba1b` installé des deux côtés et session LAN conduite (identité, GUI peuplée sur rapport utilisateur, deux `FOLLOW`) | en attente |
 | `INT-20261203-06` | 2026-12-03 | P4a-05 : push, relecture à froid de `NearestCompanion` (aucune régression), protocole de test en jeu ; addendum A1 (commit `dbc19d6`), A2 (protocole corrigé après audit) ; aucun code modifié | en attente |
 | `INT-20261203-05` | 2026-12-03 | P4a-05 : plus proche compagnon extrait et testé (8 tests) ; pied de page sans troncature morte ; 274 tests | en attente |
 | `INT-20261203-04` | 2026-12-03 | P4a-04 : GUI en liste, keybind, `/miyabi order`, textes ; 266 tests | en attente |
@@ -222,6 +222,242 @@
 - **[FAIT]** Les compteurs d'A9 (`FOLLOW` 24, 39 `[NET-THREAD]`) décrivaient l'arrêt de 21:48 ; l'instantané de référence est celui de §9.4, arrêté à **22:24:47**.
 - **[INCONNU]** : la voie employée pour les deux `OUT_OF_RANGE` ; le déroulé visuel de `GO_HOME` et `COME` au-delà de l'acquittement.
 - **[PROPOSITION]** 4b : compteur `ChunkEvent.Load` dans `CompanionLifecycleHandler.onChunkLoad` pour la preuve 4, et test sur serveur dédié (volet LAN).
+
+## Addendum A12 — 2026-12-03 — Test LAN : serveur relancé, mod chargé, aucun ordre encore tracé
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-03 : « Lance le serveur de test et guide-moi pour le test LAN : je me connecte en localhost:25565, je te décris ce que je vois et je rejoue les six ordres, et tu consignes les preuves depuis `fml-server-latest.log`. »
+- **[FAIT] Dépendance manquante** : le serveur GTNH 2.9.2 n'embarque pas GeckoLib ; le premier lancement a été refusé par `MissingModsException: geckolib3 : any` (**sortie console du premier lancement, non conservée** : aucun journal ne la porte plus), conséquence de `dependencies = "required-after:geckolib3"` (`MiyabiCompanions.java:21`). `geckolib-unofficial-1.7.10-1.0.4.jar` (4 238 778 o) et `spikegecko.jar` (8 470 o, présent côté client) ont été copiés dans `server-t4-t6/server/mods/` ; l'ancien jar `miyabicompanions-p3-10.jar` (128 555 o) a été déplacé dans `server-t4-t6/jars/`, et `world-p3-10/data/miyabi_companions.dat` sauvegardé sous `.bak-20261204` (3 525 o) avant le lancement.
+- **[FAIT] Serveur prêt** : `Done (7.550s)!` à **23:20:40** (`logs/latest.log`), port **25565** en écoute (PID 16356, racine PTY 13280), **298** mods identifiés, `I am MiyabiCompanions at version 4d83388-master+4d8338833f-dirty` à **23:19:25** ; jar du serveur **190 188 o**, SHA-256 `4ae23e8db53e99d0c493bf500d96e9ba0e61181a097fccae5f2ad372594c6d66`, identique au §9.1.
+- **[FAIT] Configuration** : `online-mode=false`, `level-name=world-p3-10`, `view-distance=8`, `spawn-protection=0`, `white-list=false` ; `ops.json` porte `Dreeper160` (UUID hors-ligne `b7944779-8098-3f12-b544-82a1b32a256c`) au niveau **2**. Aucun joueur connecté : `joined the game` = 0, `[NET-THREAD]` = 0.
+- **[FAIT] Console** : une commande n'est exécutée qu'à la réception d'un **CR** ; un envoi terminé par LF s'accumule. Preuve : `[23:24:26] [Server thread/INFO]: [Server] MIYABI_LAN_READYhelpsave-allsave-all` (`logs/latest.log`). L'arrêt propre reste possible par `stop` + CR.
+- **[FAIT] Faux positif écarté** : les deux lignes `Attempting connection with missing mods […] at CLIENT` / `at SERVER` apparaissent à **23:17:39**, soit **avant** l'ouverture du port (`Starting Minecraft server on *:25565`, 23:19:28) et **sans aucun joueur** ; elles ne peuvent donc pas être un refus de connexion. **[HYPOTHÈSE]** auto-contrôle de FML au démarrage ; le mécanisme exact n'est pas établi.
+- **[FAIT] Où lire quoi** : `logs/latest.log` porte le `Done`, l'ouverture du port et les connexions (`joined the game`) ; `logs/fml-server-latest.log` porte les lignes du mod (`[NET-THREAD]` et `[INTENT]` en INFO, refus en DEBUG) et **aucun** `joined the game` (0). La **trace** `Ack recu` n'existe que côté client, en DEBUG (`ClientCommandFeedback.java:45`) ; le serveur envoie bien l'acquittement mais ne le journalise pas : il ne sera pas dans le journal serveur.
+- **[HYPOTHÈSE]** La ligne DEBUG `The world 101aef50 (world-p3-10) may have leaked: seen N times` (environ toutes les 50 s) est un diagnostic interne de FML ; le thread serveur continue (sauvegardes à 23:21:44 et 23:23:59) et aucun effet n'a été constaté.
+- **[FAIT] Guide préparé** : instance `GTNH P4A-05`, compte `Dreeper160`, Multijoueur → `localhost:25565`, `/miyabi spawn` (le foyer est enregistré à la position du joueur, `CompanionSpawn.java:96-101`), touche `M`, six ordres espacés d'au moins 2 s, puis `/miyabi order stay` (voie exigée par `TEST_PROTOCOL_P4A_05.md` §10.2.1). Aucun ordre n'a encore été reçu, aucune preuve LAN n'est donc consignée.
+- **[INCONNU]** Handshake, apparition des compagnons et les six ordres restent non vérifiés tant que le testeur ne s'est pas connecté.
+- **[FAIT]** Aucun commit, staging ou push ; `server-t4-t6/` reste ignoré par Git.
+
+## Addendum A13 — 2026-12-03 — Premier essai LAN refusé : instance principale, ancien jar
+
+- **[FAIT] Essai refusé à 23:32:14** : `logs/latest.log` — `Dreeper160 lost connection: … Mod rejections [FMLMod:miyabicompanions{4d83388-master+4d8338833f-dirty}]` ; `logs/fml-server-latest.log:37268-37271` — `$ModList:326 mods`, `Attempting connection with missing mods [JourneyMapServer] at CLIENT`, `Rejecting connection CLIENT: [FMLMod:miyabicompanions{4d83388…}]`. Aucun `joined the game` : la connexion n'a jamais abouti.
+- **[FAIT] Cause** : l'essai venait de l'instance **principale** `GT New Horizons 2.9.2`, qui porte `miyabicompanions-p3-10.jar` et a chargé `1b07957-master+1b079575e0-dirty` (relevé par l'audit dans le `fml-client-latest.log` de cette instance à 23:08:16 ; son journal à 23:32:00 porte `Rejecting connection SERVER: [FMLMod:miyabicompanions{1b07957…}]`). FML rejette une **version différente** du même mod, pas une absence.
+- **[FAIT] Instance correcte** : `GTNH P4A-05` lancée à 23:32:36 ; `I am MiyabiCompanions at version 4d83388…` à 23:38:06 (journal client, relevé par l'audit). Au dernier contrôle (23:39:57), le serveur n'a toujours aucun `joined the game`.
+- **[FAIT]** A12 reste exact sur `joined the game` = 0 ; il ne pouvait pas prévoir cet essai. Cet addendum fait foi sur la connexion refusée.
+- **[HYPOTHÈSE]** `JourneyMapServer` manquant côté client n'est pas la cause du refus : le seul rejet listé est le mod Miyabi.
+- **[FAIT] Correction sur A12** : « l'arrêt propre reste possible par `stop` + CR » est une **inférence** ; seul `say` a prouvé qu'un CR termine une commande, aucun `stop` n'a été envoyé.
+- **[FAIT]** Aucun commit.
+
+## Addendum A14 — 2026-12-03 — Crash du client à l'initialisation d'OpenAL, test LAN bloqué
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-03 : « mon jeu a crash ». Diagnostic demandé ; aucune correction appliquée.
+- **[FAIT] Crash à 23:38** : `GTNH P4A-05/.minecraft/hs_err_pid16092.log` — `EXCEPTION_ACCESS_VIOLATION (0xc0000005)`, `Problematic frame: C [OpenAL64.dll+0x11066]`, thread `Thread-23`. Pile (l. 79-93) : `paulscode…LibraryLWJGLOpenAL.init()` → `org.lwjgl.openal.AL.create()` → `ALC10.alcCreateContext`. Dernier journal client : `Initializing LWJGL OpenAL` à 23:38:17. **Aucune frame ni chaîne `miyabi` dans le fichier** (`grep -c -i miyabi` = 0) : le crash est dans le moteur audio natif. Le `latest.log` courant n'a pas de `Sound engine started` (cette ligne vit dans les rotations de `latest.log`, pas dans le journal FML) ; **[HYPOTHÈSE]** le client n'avait pas atteint l'écran de titre, le dernier repère étant `Bar Finished: PreInitialization` à 23:38:16.
+- **[FAIT] Crash préexistant** : les mêmes frames `OpenAL64.dll+0x11066` / `+0x1248f` figurent dans `hs_err_pid8696.log`, daté du **2026-11-28 02:20**, dans l'instance source `GT New Horizons 2.9.2`. Le défaut n'est donc pas propre au jar `4d83388` ni à l'instance de test ; **[HYPOTHÈSE]** il est lié à la bibliothèque OpenAL et/ou au pilote audio de la machine.
+- **[FAIT] Crash intermittent** : 17 rotations de `latest.log` contiennent `Sound engine started` (toutes dates confondues, journaux copiés de l'instance source inclus) ; pour la même instance, `2026-12-03-5.log.gz` (session 20:32–22:42, dernier ordre à 22:24) en contient une, et `fml-client-3.log` court de 20:32:18 à 22:42:43 sans crash OpenAL. Une relance peut donc réussir sans aucun changement.
+- **[FAIT] Environnement** : Temurin 8.0.512.9, LWJGL 2.9.4, `-Xms2048m -Xmx6144m` ; Hodgepodge 2.7.227 enregistre `LibraryHodgepodgeOpenAL` (sous-classe de `LibraryLWJGLOpenAL` ; **aucune DLL dans le jar**), donc OpenAL reste la bibliothèque native fournie par LWJGL. `hodgepodge.cfg` : `outputDevice=` vide ; `outputdevicemanagement` exige lwjgl3ify, absent de l'instance.
+- **[HYPOTHÈSE] Déclencheur** : l'état du périphérique audio. `Win32_SoundDevice` relève `FxSound Audio Enhancer` en `Error` alors que l'endpoint PnP correspondant est `Unknown` ; aucun processus FxSound n'était lancé. Deux endpoints sont `OK` (`2 - Odyssey G50SF (AMD)` et `Haut-parleur (Realtek)`), les autres `Unknown`. Le crash a lieu dans `alcCreateContext`, à l'ouverture du périphérique par OpenAL ; le périphérique par défaut au moment du crash n'est pas établi.
+- **[FAIT] Conséquence** : aucun ordre LAN joué ; le test est interrompu après le refus de 23:32 (A13) puis le crash de 23:38. Serveur intact (port 25565, 0 `joined the game`, 0 `[NET-THREAD]`).
+- **[PROPOSITION] Correctifs par ordre de risque** : (0) relancer le client tel quel — aucun changement, le crash est intermittent ; (1) si le crash revient, choisir l'autre périphérique de sortie par défaut (Realtek ou Odyssey) dans Windows → Son ; (2) désactiver/désinstaller FxSound (périphérique signalé en erreur, processus non observé) et redémarrer le service audio ; (3) en dernier recours, remplacer la DLL OpenAL : le `hs_err` (l. 453) montre que la DLL chargée est `GTNH P4A-05/natives/OpenAL64.dll` ; **[HYPOTHÈSE]** ce dossier est recréé au lancement, et il est absent après le crash — un dépôt manuel n'est donc pas garanti de survivre. Procédure à préparer après accord : sauvegarder le jar `lwjgl-platform-2.9.4-nightly-20150209-natives-windows.jar`, y remplacer `OpenAL64.dll` par un OpenAL Soft officiel (SHA-256 vérifié), avec retour arrière. Modification de l'instance, autorisation requise.
+- **[FAIT] DLL d'origine** : le jar de natives LWJGL contient `OpenAL64.dll` (382 464 o, daté **2013-04-07**), la bibliothèque Creative historique ; c'est la même adresse (`+0x11066`) que le crash OpenAL documenté par Oracle en 2020, sans que cela établisse que cette DLL de 2013 en soit la cause précise.
+- **[INCONNU]** Le périphérique par défaut exact au moment du crash ; l'effet d'un changement de périphérique ; l'effet d'un OpenAL Soft récent sur cette machine ; la reproductibilité (un crash dans cette instance, un autre le 28/11).
+- **[FAIT]** Aucun fichier de l'instance modifié, aucun code, aucun commit.
+
+## Addendum A15 — 2026-12-03 — Test LAN : connexion réussie, compagnons absents de la GUI (filtre d'UUID)
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-03 : « on a un bug les companions n'apparaissent plus dans l'interface ». Diagnostic demandé ; **aucune correction appliquée**.
+- **[FAIT] Connexion LAN réussie** : `Dreeper160[/172.16.3.14:52214] logged in with entity id 1156288 at (737.3, 64.0, 684.6)` puis `joined the game` à 00:10:34 — première connexion depuis le démarrage du serveur (23:17:04, PID 16356) ; la seule tentative entre-temps était le refus de 23:32 (A13). Aucune nouvelle rejection FML. Déconnexion et reconnexion à 00:40:12 / 00:40:17.
+- **[FAIT] Client** : instance `GTNH P4A-05`, jar `4ae23e8d…` (§9.1) ; le serveur a reçu `miyabicompanions@4d83388-master+4d8338833f-dirty`. `Dreeper160` OP niveau 2.
+- **[FAIT] Companions présents côté serveur** : 63 profils dans `world-p3-10` ; trois réclamés à 00:46:02 — `ad8b120d…` (entité 1514472, profil à 734/64/684), `e1f6f19b…` (entité 1514620, 737/64/689), `0d626e40…` (entité 1514471, 251/114/−344). Les deux premiers sont à 2–4 blocs du joueur.
+- **[FAIT] Cause du symptôme** : la GUI ne garde que les entités dont `getOwnerUuid()` égale `mc.thePlayer.getUniqueID()` (`GuiCompanionOrders.java:267` et `:276`), seul filtre de la liste. En solo, le compagnon portait `propriétaire=d91d3518-bedc-4733-9a6e-96ea45969ec0` (`fml-client-2.log`, 22:24:01), l'UUID de session du client. Sur le serveur `online-mode=false`, les profils portent `b7944779-8098-3f12-b544-82a1b32a256c`, l'UUID hors-ligne de `Dreeper160` (`usercache.json`, `ops.json`, MD5 de `OfflinePlayer:Dreeper160`). Le client ne remplace pas son UUID de session : les deux valeurs diffèrent, toutes les lignes sont rejetées. En solo, serveur intégré et client partagent le même profil, d'où la liste remplie le 2026-12-03.
+- **[FAIT]** Aucun rejet de données de spawn côté client, aucune entité inconnue ; aucun ordre envoyé (0 `[NET-THREAD]`, 0 `[INTENT]`). Le test LAN reste **bloqué** sur son critère GUI (§10.2.1).
+- **[FAIT] Voie client-only écartée** : en 1.7.10, la liste des joueurs ne transporte aucun UUID — `S38PacketPlayerListItem` ne porte que nom/online/ping et `GuiPlayerInfo` n'a que `name` et `responseTime` (vérifié au `javap` sur `build/rfg/recompiled_minecraft-1.7.10.jar`) ; le client ne peut donc pas déduire son UUID serveur sans un paquet dédié.
+- **[FAIT] Défaut latent découvert au bytecode** : `SimpleNetworkWrapper.registerMessage` appelle `addDiscriminator` **inconditionnellement** (vérifié au `javap` sur `forge-1.7.10-10.13.4.1614-1.7.10-universal.jar`), mais `CompanionNetwork.register()` n'enregistre `MessageAck` que sous `if (isClient())` (`CompanionNetwork.java:75-79`). Sur un serveur dédié, la map du codec ne connaît pas la classe : `TObjectByteHashMap.get` rend 0 (valeur « absent » de Trove) et l'acquittement part avec le discriminant 0, que le client ne décode pas. Conséquence : une fois la liste réparée, chaque ordre LAN afficherait `No reply for order` après 5 s. Non exercé jusqu'ici (0 ordre sur le dédié) ; à corriger dans la même passe.
+- **[PROPOSITION] Correctif, non appliqué** : (a) enregistrer les discriminateurs des deux messages serveur→client **des deux côtés**, les handlers restant côté client ; (b) paquet `MessageOwnerIdentity` (UUID) envoyé dans `CompanionLifecycleHandler.onPlayerLoggedIn` (l. 104) avec `player.getUniqueID()`, stocké via un sink (motif `AckSink`, aucune classe client dans le code commun) dans un `ClientIdentity` unique (champ `volatile`, remise à zéro à la déconnexion), utilisé par `GuiCompanionOrders:267` avec repli sur `player.getUniqueID()`. Tests : codec dans `CompanionNetworkCodecTest`, repli, invariant d'enregistrement des discriminateurs. Rebuild et **jar identique des deux côtés** (instance et `server-t4-t6/server/mods/`), remplacement atomique et redémarrage du serveur : un client ancien face à un serveur neuf échouerait sur le discriminant inconnu. En attente de l'accord de l'utilisateur.
+- **[FAIT] Correction de la citation du §9.4** : les **66** `[NET-THREAD]` de la session S2 sont dans `fml-client-2.log` (20:32:18–22:42:43) ; `fml-client-latest.log` a été réécrit au lancement du client de 00:10 et n'en contient plus aucun.
+- **[FAIT]** Aucun code, aucun jar, aucun fichier de l'instance modifié ; serveur laissé en marche (PID 16356) ; aucun commit.
+
+## Addendum A16 — 2026-12-04 — Correctif appliqué : acquittements des deux côtés et identité du propriétaire
+
+> **Périmètre de revue** : le correctif ferme-t-il les deux défauts d'A15 sans introduire de classe cliente dans le code commun ; les tests couvrent-ils l'invariant d'enregistrement et la logique de repli ; les limites sont-elles annoncées sans prétendre à une preuve en jeu ?
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-04 : « Vas-y, applique le correctif complet (acquittements + identité du propriétaire) avec les tests, reconstruis le jar et dis-moi quoi remplacer des deux côtés. » Périmètre : code, tests, build, mode opératoire. **Aucune** installation dans l'instance ou sur le serveur, aucun redémarrage : ils restent à faire par l'utilisateur.
+- **[FAIT] Cause de l'acquittement, établie dans la source Forge** (`.../forge/1.7.10-10.13.4.1614-1.7.10/unpacked/src/main/java/cpw/mods/fml/common/network/`) : `SimpleNetworkWrapper.registerMessage` appelle `packetCodec.addDiscriminator(discriminator, requestMessageType)` **sans condition de côté** ; `FMLIndexedMessageToMessageCodec.encode` lit ensuite `types.get(clazz)` dans un `TObjectByteHashMap`, qui rend `0` pour une clé absente. Un message non déclaré côté serveur partait donc avec le discriminant `0` ; au décodage, `discriminators.get(0)` rend `null` et le codec lève `NullPointerException("Undefined message for discriminator 0 in channel …")`. L'acquittement n'était pas seulement perdu : il produisait une exception dans la chaîne du client. Aucune reproduction en jeu : le serveur dédié n'a jamais reçu d'ordre (0 `[NET-THREAD]`, A15).
+- **[FAIT] Enregistrement des deux côtés sûr** : `NetworkRegistry.newChannel` crée un `FMLEmbeddedChannel` pour **chaque** valeur de `Side` sur les deux côtés physiques (boucle `for (Side side : Side.values())`), et `SimpleChannelHandlerWrapper` ne fait que conserver le côté dans `MessageContext`. Enregistrer un paquet `Side.CLIENT` sur un serveur dédié est donc valide : le handler est ajouté au canal client, qui n'y reçoit rien.
+- **[FAIT] Point d'envoi** : dans `ServerConfigurationManager.initializeConnectionToPlayer`, `player.playerNetServerHandler` est affecté (l. 147) bien avant `FMLCommonHandler.instance().firePlayerLoggedIn(player)` (l. 189) : le paquet d'identité peut partir de `PlayerLoggedInEvent`, canal FML déjà ouvert.
+
+### B. Résumé des travaux
+
+- **[FAIT] Défaut 1 — acquittements** : `CompanionNetwork.register()` (l. 116) n'a plus de condition `isClient()`. Les trois paquets sont décrits dans une table unique `PACKETS` (l. 55) que `registerAll(Registrar)` (l. 136) parcourt ; `MessageAck` et `MessageOwnerIdentity` sont donc enregistrés sur un serveur dédié, et le codec d'encodage connaît leur discriminant. Le `javap -c` du `CompanionNetwork.class` **extrait du jar** ne contient plus aucun appel à `getSide`/`FMLCommonHandler` (0 occurrence).
+- **[FAIT] Défaut 2 — identité** : nouveau paquet `MessageOwnerIdentity` (discriminant `0x18`, 16 octets), envoyé au joueur à sa connexion (`CompanionLifecycleHandler.onPlayerLoggedIn`, l. 117 → `CompanionNetwork.sendOwnerIdentity`, l. 251), reçu côté client dans un store `ClientIdentity`, et utilisé par la GUI à la place de l'UUID de session (`GuiCompanionOrders.java:270`), avec repli sur ce dernier.
+- **[FAIT] Effet second corrigé** : `ClientCommandFeedback.reset()` existait mais n'était **jamais** appelé avant ce correctif (aucun appel dans `src/`) ; il l'est désormais à la déconnexion (`ClientNetworkHandler.java:45`), ce que le commentaire de `GuiCompanionOrders.syncAck` supposait déjà.
+
+### C. Modifications du code
+
+- **[FAIT] Créés** : `network/OwnerIdentitySink.java` (interface, motif de `AckSink` : le handler commun ne référence aucune classe cliente) ; `network/MessageOwnerIdentity.java` (119 l. : codec défensif, UUID nul rejeté, handler qui journalise puis transmet au sink) ; `client/state/ClientIdentity.java` (70 l. : `volatile UUID`, `effectiveOwnerUuid(repli)`, `reset()`) ; `client/ClientNetworkHandler.java` (47 l. : `ClientDisconnectionFromServerEvent` → remise à zéro de l'identité et des acquittements).
+- **[FAIT] Modifiés** : `network/CompanionNetwork.java` (table `PACKETS` l. 55, `register()` l. 116, `registerAll` l. 136, sink d'identité l. 94 et `setIdentitySink` l. 203, `sendOwnerIdentity` l. 251) ; `ClientProxy.java` (l. 30 `setIdentitySink`, l. 33 `ClientNetworkHandler.register`) ; `client/gui/GuiCompanionOrders.java` (l. 270) ; `lifecycle/CompanionLifecycleHandler.java` (l. 117, avec `instanceof EntityPlayerMP`) ; `ClientCommandFeedback` inchangé.
+- **[FAIT] Testabilité de l'enregistrement** : `register()` ne fait plus que créer le canal et déléguer à `registerAll(Registrar)`, où vit la décision (quels paquets, quel côté). Un test rejoue cette boucle avec un collecteur, sans FML ; c'est ce découpage qui rend le défaut d'origine détectable par un test.
+- **[FAIT] Discriminant `0x18`** : libre dans le catalogue de `NETWORK_DESIGN.md` §3, qui réserve `0x01-0x05` au client vers serveur et `0x10-0x17` au serveur vers client. Aucun discriminant existant n'est modifié.
+- **[FAIT] Java 8 / bytecode 52** : aucun type ni API postérieur à Java 8 ; `volatile`, interface fonctionnelle implicite et `instanceof` seulement. `javap -verbose` sur `MessageOwnerIdentity.class` extrait du jar : `major version: 52`.
+
+### D. Architecture et sécurité
+
+- **[FAIT]** Le serveur reste seul juge : le paquet d'identité est purement informatif (S→C), le client ne renvoie rien et ne peut pas le provoquer. Aucune donnée client n'est crue davantage qu'avant.
+- **[FAIT]** Aucune classe `client.*` n'est référencée par le code commun : `MessageOwnerIdentity.Handler` ne touche qu'à `CompanionNetwork.identitySink()` et à un `UUID`. `CompanionNetwork` reste chargeable sur un serveur dédié (vérifié par la compilation et par la table, pas par un lancement de serveur).
+- **[FAIT]** Le décodage est défensif : tampon court ou UUID nul → message marqué `damaged`, ignoré, aucune exception (testé).
+- **[HYPOTHÈSE]** Un client qui ouvrirait la GUI avant l'arrivée du paquet afficherait une liste vide pendant moins d'une seconde (rafraîchissement à 20 ticks) ; le repli local s'applique entre-temps. Non observé.
+
+### E. Tests et vérifications
+
+- **[FAIT]** `./gradlew test --offline --tests 'com.miyabi.companions.network.*' --tests 'com.miyabi.companions.client.state.*'` → `BUILD SUCCESSFUL` (13 tests de codec, 3 d'enregistrement, 4 d'identité) ; le test de câblage, ajouté ensuite, est passé avec le build complet (2 tests).
+- **[FAIT]** `./gradlew build --offline` → un premier essai avait **échoué** sur `spotlessJavaCheck` (une ligne de log coupée en deux) ; après `spotlessApply`, `BUILD SUCCESSFUL in 13s`, **288 tests, 35 suites, 0 échec, 0 erreur, 0 ignoré** (276 avant l'intervention, +12).
+- **[FAIT] Nouveaux tests** : codec de `MessageOwnerIdentity` (aller-retour 16 octets, troncature, UUID nul) ; enregistrement rejoué via `registerAll` (chaque paquet une fois, discriminants uniques et figés à `0x01`/`0x14`/`0x18`, côté de traitement, handler non nul) ; câblage `Handler.onMessage` → sink (l'UUID arrive au sink ; un message tronqué n'y arrive pas) ; `ClientIdentity` (repli avant tout paquet, priorité au serveur, `null` ignoré, remise à zéro).
+- **[FAIT] Test de mutation** : avec une condition `if (!getSide().isClient()) return;` réintroduite dans `registerAll`, les **3** tests d'enregistrement échouent (`3 tests completed, 3 failed`) ; fichier restauré, SHA-256 source identique avant/après. Le test garde donc bien la décision, pas seulement la table.
+- **[FAIT] Empreinte du jar** : `build/libs/miyabicompanions-7fdba1b-master+7fdba1ba40-dirty.jar`, **197 950 o**, SHA-256 `2957fc3907d0be9044ba69fa6c45951db3ebb7d1df309c31dfe3c544c25587e5`, bytecode 52 ; les classes du correctif sont dans l'archive (`unzip -l`) : `CompanionNetwork`, `CompanionNetwork$Packet`, `CompanionNetwork$Registrar`, `CompanionNetwork$1`/`$2` (sinks anonymes), `MessageOwnerIdentity`, `MessageOwnerIdentity$Handler`, `OwnerIdentitySink`, `ClientIdentity`, `ClientNetworkHandler`.
+- **[FAIT] Traces de vérification** : les deux lignes d'identité sont en **INFO** (une par session), donc visibles quel que soit le niveau de journalisation configuré — `[NET] Identite envoyee a <joueur> : <uuid>` côté serveur, `[NET] Identite du proprietaire recue du serveur : <uuid>` côté client.
+- **[FAIT] Ce que ces tests ne prouvent pas** : que le serveur dédié encode réellement `0x14`, que le client reçoit `0x18`, ni que la liste se remplit. Aucun serveur, monde ni client n'a été lancé (AGENTS §11) ; **la correction n'est pas vérifiée en jeu**.
+
+### F. Problèmes et limites
+
+- **[FAIT]** Les deux jars installés (`GTNH P4A-05` et `server-t4-t6/server/mods/`, même nom, 190 188 o, SHA `4ae23e8d…`) sont l'ancienne version : tant qu'ils ne sont pas remplacés, le bug persiste.
+- **[FAIT]** Les deux côtés doivent être mis à jour **ensemble** : FML refuse déjà une version différente du mod (`Mod rejections [FMLMod:miyabicompanions{…}]`, A13), et un client ancien ne connaîtrait pas le discriminant `0x18`. Un serveur neuf avec un client ancien n'est pas un cas supporté.
+- **[FAIT]** `NETWORK_DESIGN.md` §3 (« la Phase 4a n'implémente que `CompanionCommand` (0x01) et `Ack` (0x14) ») n'est plus exact ; le paquet `0x18` n'y figure pas. Document technique : **[PROPOSITION]** l'ajouter au catalogue dans une intervention dédiée, sans réécrire la décision A37.
+- **[HYPOTHÈSE]** L'identité n'est envoyée qu'à la connexion ; un changement de dimension ou un respawn ne la renvoie pas. La connexion et l'UUID ne changent pas dans ces cas, donc rien ne devrait manquer — non vérifié.
+- **[INCONNU]** Le comportement d'un client qui se connecterait à un serveur en mode en ligne après avoir reçu une identité hors-ligne : la remise à zéro à la déconnexion doit l'éviter, non observé.
+
+### G. Git
+
+- **[FAIT]** Branche `master` ; aucun commit, aucun staging, aucun push, aucun fetch. `git status --short` : 7 fichiers suivis modifiés (`RAPPORT.md` dont A12–A16, `ClientProxy`, `GuiCompanionOrders`, `CompanionLifecycleHandler`, `CompanionNetwork`, `CompanionNetworkCodecTest`, `TEST_PROTOCOL_P4A_05.md`) et 7 fichiers non suivis (`OwnerIdentitySink`, `MessageOwnerIdentity`, `ClientIdentity`, `ClientNetworkHandler`, `CompanionNetworkRegistrationTest`, `MessageOwnerIdentityHandlerTest`, `ClientIdentityTest`).
+- **[FAIT] `TEST_PROTOCOL_P4A_05.md`** : §9.1.1 ajouté (empreinte du jar de la session LAN, contenu, double installation, preuve attendue) et §2.1/§2.4/§2.5 ajustées pour renvoyer à « la ligne §9.1 de la session ». Sans cela, le `sha256sum` de contrôle aurait déclaré « mauvais jar » sur une installation correcte, puisque le §9.1 fige le jar du 2026-12-03.
+- **[FAIT]** `server-t4-t6/` et `build/` restent ignorés ; aucun fichier de l'instance Prism n'a été touché.
+
+### H. Décision de l'utilisateur et suite
+
+- **[PROPOSITION] Remplacements** (non faits par l'agent : AGENTS §11) — source : `build/libs/miyabicompanions-7fdba1b-master+7fdba1ba40-dirty.jar` (197 950 o, SHA `2957fc39…`).
+  1. Client : `%APPDATA%\PrismLauncher\instances\GTNH P4A-05\.minecraft\mods\` — supprimer `miyabicompanions-4d83388-master+4d8338833f-dirty.jar` (190 188 o, SHA `4ae23e8d…`) puis y copier le nouveau jar ; vérifier qu'il ne reste **qu'un** fichier `miyabi*` (`ls mods | grep -ci miyabi` → `1`).
+  2. Serveur : `server-t4-t6/server/mods/` — même suppression (même ancien nom, même taille) et même copie ; un seul `miyabi*` également.
+  3. Redémarrer le serveur (arrêt propre `stop` + CR), puis lancer le client : FML refuse deux versions différentes du mod, donc les deux côtés doivent être remplacés **avant** de reconnecter.
+- **[PROPOSITION] Vérifications attendues** : `M` liste deux lignes ; un ordre acquitte (`Server reply: … — accepted`) ; côté client `[NET] Identite du proprietaire recue du serveur : <uuid>` ; côté serveur `[NET] Identite envoyee a Dreeper160 : <uuid>` ; les deux UUID doivent être identiques et valoir `b7944779-8098-3f12-b544-82a1b32a256c` en mode hors-ligne. Un addendum A17 consignera les preuves, ou l'absence de preuve.
+- **[FAIT]** Tant que ce test n'a pas eu lieu, la clôture LAN d'A15 reste bloquée sur son critère GUI.
+
+## Addendum A17 — 2026-12-04 — Correctif `7fdba1b` installé des deux côtés et relances effectuées
+
+> **Périmètre de revue** : le remplacement est-il borné aux deux dossiers `mods/`, les empreintes sont-elles contrôlées **après** copie, l'ancien jar est-il réellement absent, et les relances n'ont-elles rien cassé ? Le titre de l'entrée (« session de jeu non conduite ») et A16 §F décrivent l'état d'avant le remplacement ; A17–A18 font foi pour la suite.
+
+### A. Informations générales
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-04 : « Copie-les : je t'autorise nommément à remplacer le jar dans l'instance GTNH P4A-05 et dans server-t4-t6/server/mods, vérifie les empreintes après copie et relance le client et le serveur et dis moi quoi faire ». Périmètre : deux copies, contrôles d'empreinte, deux relances ; aucun commit, et aucune modification **persistante** hors de ces dossiers **hormis ce rapport** — le script temporaire d'arrêt du serveur (`codebuff-ctrlc-server.ps1`) a été créé puis supprimé au tour précédent. Les addenda A17–A18 sont rédigés au titre d'AGENTS.md §9 (rapport obligatoire), sans valeur d'autorisation pour la suite.
+- **[FAIT]** Branche `master`, HEAD `7fdba1b` ; arbre non propre (correctif A16 non commité) ; état relevé à la rédaction : 7 fichiers suivis modifiés et 7 non suivis (détail en §G).
+- **[FAIT]** Fichiers installés datés du **2026-12-04 23:39** ; client lancé à **23:44:57** (`javaw` PID 10844), serveur à **2026-12-05 00:02:33** (`java` PID 2128) — PIDs relevés pendant la session. Environnement inchangé : GTNH 2.9.2, Forge 10.13.4.1614, Temurin 8.0.512.9, bytecode 52.
+
+### B. Résumé des travaux
+
+- **[FAIT] Source** : `build/libs/miyabicompanions-7fdba1b-master+7fdba1ba40-dirty.jar`, **197 950 octets**, SHA-256 `2957fc3907d0be9044ba69fa6c45951db3ebb7d1df309c31dfe3c544c25587e5` (A16 §E).
+- **[FAIT] Client** : `%APPDATA%\PrismLauncher\instances\GTNH P4A-05\.minecraft\mods\` — ancien `miyabicompanions-4d83388-master+4d8338833f-dirty.jar` (190 188 o, SHA `4ae23e8d…`) retiré, nouveau copié, puis contrôles : **un seul** `miyabi*`, 197 950 o, SHA `2957fc39…`.
+- **[FAIT] Serveur** : `server-t4-t6/server/mods/` — même retrait, même copie, mêmes contrôles : **un seul** `miyabi*`, 197 950 o, SHA `2957fc39…`.
+- **[FAIT] Ancien jar** : absent des deux dossiers `mods/` ; il ne subsiste que dans `build/libs/` (190 188 o) — source de retour arrière, pas copie installée.
+- **[FAIT] Serveur prêt** : `I am MiyabiCompanions at version 7fdba1b-master+7fdba1ba40-dirty` à **00:04:14**, `Done (6.416s)!` à **00:05:25** (`server-t4-t6/server/logs/latest.log`), port **25565** en écoute sur le PID 2128.
+- **[FAIT] Client chargé** : `I am MiyabiCompanions … 7fdba1b…` à **23:48:38**, `Forge Mod Loader has successfully loaded 326 mods` à **23:51:43** ; `displayInitErrorScreen` et exception fatale : **0** occurrence dans le journal client.
+- **[FAIT] Migration du monde** : une session serveur antérieure a chargé le monde avec `7fdba1b` (FML a signalé la migration à **23:42:45**, `logs/fml-server-3.log`) ; détail et réserve de retour en §F. Dans la session définitive : `Fixed item id mismatch miyabicompanions:debugger: 10566 -> 11440` à 00:05:21, sans conséquence observée.
+- **[FAIT] Aucun nouveau crash depuis l'installation** : le dernier rapport de `GTNH P4A-05/.minecraft/crash-reports/` date du **2026-12-03 19:27** ; le `hs_err_pid16092.log` du **2026-12-03 23:38** (OpenAL, A14) est antérieur et sans lien avec cette installation.
+
+### C. Modifications du code
+
+- **[FAIT]** Aucun fichier de `src/` modifié par cette intervention. Deux `.jar` remplacés dans des dossiers `mods/` ; `RAPPORT.md` reçoit A17–A18.
+
+### D. Architecture et sécurité
+
+- **[FAIT]** Le **même jar** (empreinte identique) est installé des deux côtés : FML refuse deux versions différentes du même mod (A13), ce cas est donc évité.
+- **[FAIT]** Aucun changement de dépendance, de version ou de configuration ; aucune modification volontaire du monde, que le serveur a chargé et sauvegardé normalement. `server-t4-t6/` et `build/` restent ignorés par Git.
+- **[FAIT]** Le correctif A16 ne change pas l'autorité serveur : identité S→C informative, aucun retour client, acquittements enregistrés des deux côtés (A16 §D).
+
+### E. Tests et vérifications
+
+| Commande | Résultat | Prouve | Ne prouve pas |
+|---|---|---|---|
+| `sha256sum` sur les deux copies installées | `2957fc39…` de part et d'autre | les copies sont identiques à la source | que Forge charge cette copie |
+| `ls mods \| grep -ci miyabi` (client, serveur) | `1` / `1` | aucun doublon de `modid` | — |
+| `grep "I am MiyabiCompanions"` (deux journaux) | `7fdba1b…` des deux côtés | le jar chargé est celui du correctif | le comportement en jeu |
+| `grep "Done ("` + `netstat` | `Done (6.416s)!` ; `25565` LISTENING (PID 2128) | serveur prêt et joignable | les ordres |
+| `ls crash-reports` | dernier rapport 2026-12-03 19:27 | aucun **nouveau rapport** de crash pendant les relances | l'absence de tout défaut |
+
+### F. Problèmes et limites
+
+- **[FAIT]** Le monde a été **chargé** par `7fdba1b` à 23:42:45 ; FML a alors signalé la migration (`This world was saved with … 4d83388 … now at version 7fdba1b …`), et le `.dat` a été réécrit ensuite, à plusieurs reprises.
+- **[HYPOTHÈSE]** Un retour au jar `4d83388` n'est pas garanti compatible avec le `.dat` déjà migré ; la sauvegarde `server-t4-t6/server/backups/2026-12-04-00-51-05.zip` (38 314 486 o, 37 Mo) reste le recours.
+- **[FAIT]** Aucune preuve en jeu à la clôture de l'installation ; elle est consignée en **A18**.
+- **[INCONNU]** L'état réel du dépôt distant : aucun `fetch` n'a été fait (AGENTS §7).
+
+### G. Git
+
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge, rebase ou tag. `git status --short` : 7 fichiers suivis modifiés (`RAPPORT.md` avec A17–A18, `TEST_PROTOCOL_P4A_05.md`, `ClientProxy`, `GuiCompanionOrders`, `CompanionLifecycleHandler`, `CompanionNetwork`, `CompanionNetworkCodecTest`) et 7 non suivis (`OwnerIdentitySink`, `MessageOwnerIdentity`, `ClientIdentity`, `ClientNetworkHandler`, `CompanionNetworkRegistrationTest`, `MessageOwnerIdentityHandlerTest`, dossier `src/test/java/com/miyabi/companions/client/`).
+- **[FAIT]** `server-t4-t6/` et `build/` sont ignorés ; aucun fichier de l'instance Prism n'est suivi par Git.
+
+### H. Décision de l'utilisateur et suite
+
+- **[DÉCISION]** L'utilisateur a autorisé nominativement les deux remplacements et les relances ; il a ensuite déclaré la session réussie (A18), qui consigne les preuves annoncées en A16 §H.
+- **[PROPOSITION]** Committer le correctif A16, le protocole et A17–A18 après relecture, puis pousser : **non fait**, aucune autorisation de commit ou de push dans ce tour.
+
+## Addendum A18 — 2026-12-05 — Session LAN : identité concordante, GUI peuplée (rapport utilisateur), deux `FOLLOW` acceptés et acquittés
+
+> **Périmètre de revue** : les journaux établissent-ils les deux volets du correctif A16 (identité serveur reçue par le client, acquittement décodé) sans transformer le rapport visuel de l'utilisateur en observation de l'agent ?
+
+### A. Informations générales
+
+- **[FAIT]** Date : 2026-12-05 ; connexion à **00:19:53**, déconnexion **00:21:01**, reconnexion **00:21:11**. Joueur `Dreeper160`, serveur `172.16.3.14:25565`, mode hors-ligne (`online-mode=false`).
+- **[FAIT]** Jars installés : A17 §B (même empreinte des deux côtés) ; client PID 10844, serveur PID 2128, connexion `ESTABLISHED` sur 25565 au moment du relevé.
+- **[DÉCISION]** L'utilisateur déclare le 2026-12-05 : « c'est bon les mob appraisse dans l'interface et le follow marche aussi ». C'est une **observation visuelle du testeur**, citée telle quelle ; l'agent ne l'a pas observée.
+
+### B. Résumé des travaux
+
+- **[FAIT] Identité** : serveur `[NET] Identite envoyee a Dreeper160 : b7944779-8098-3f12-b544-82a1b32a256c` à **00:19:58** et **00:21:14** ; client `[NET] Identite du proprietaire recue du serveur : b7944779-8098-3f12-b544-82a1b32a256c` à **00:20:22** et **00:21:15**. Même UUID, celui de `Dreeper160` en mode hors-ligne (`ops.json`).
+- **[FAIT] Serveur** : 2 `[NET-THREAD] CompanionCommand de Dreeper160 recu sur le thread "Server thread"` (00:21:48, 00:21:50) et 2 `[INTENT] ORDER_FOLLOW installe a 1112791` (profil `ad8b120d-3d1b-4f66-86d7-8c9b52bf4211`) / `1112867` (profil `e1f6f19b-2b8d-4f34-94da-c1398a960214`). L'ordre est reçu et installé sur le thread serveur.
+- **[FAIT] Client** : 2 `[NET] Ack recu : OK pour … (total 1)` / `(total 2)` à 00:21:48 et 00:21:50 ; **0** `[NET] Ordre refuse` ; **0** frame `at com.miyabi` dans les deux journaux.
+- **[FAIT]** `/miyabi debug stats` (lecture seule) à **00:21:43** : « cycle de vie actif | données écrivables oui | migration legacy activée », « profils 63 | legacy 0 | revendications 3 | file 0 », « propriétaires en ligne 1 | rangements GO_HOME en attente 0 », « états NONE=3 | UNLOAD=5 | OWNER_OFFLINE=0 | DEATH=31 | ADMIN=24 ».
+- **[FAIT] Rapport utilisateur** : l'interface des compagnons (touche `M` par défaut) affiche les compagnons et le suivi fonctionne visuellement ; aucun crash.
+- **[FAIT]** Le délai entre l'envoi serveur et la réception client est de **24 s** à la première connexion (00:19:58 → 00:20:22) et de **1 s** à la seconde (00:21:14 → 00:21:15). **[HYPOTHÈSE]** le premier délai correspond au thread client occupé à l'arrivée : le handler journalise depuis `Client thread`, et le serveur signale `Can't keep up` à 00:20:02 et 00:20:22.
+- **[FAIT]** Pendant ce délai, le repli de la GUI ne couvre pas l'écart : `GuiCompanionOrders` filtre sur `ClientIdentity.effectiveOwnerUuid(...)`, qui retombe sur l'UUID de session du client, différent de l'UUID hors-ligne du serveur (A15). Une GUI ouverte avant réception afficherait une liste vide ; ce cas n'a pas été observé.
+
+### C. Modifications du code
+
+- **[FAIT]** Aucune modification de code dans cette session ; seuls des fichiers existants ont été lus (journaux, fichiers de code, dossiers `mods/` et `build/libs/`, `crash-reports/`, `.dat`), aucun n'a été modifié.
+
+### D. Architecture et sécurité
+
+- **[FAIT]** L'identité vient du serveur (S→C), le client la stocke et ne la renvoie pas ; aucune donnée cliente n'est crue (A16 §D).
+- **[FAIT]** Le volet réseau des deux défauts d'A15 est exercé en conditions réelles : le client décode `0x18` (ligne d'identité) et `0x14` (ligne `Ack recu`), alors qu'avant A16 le serveur n'enregistrait pas `MessageAck` (discriminant 0). La liste peuplée, elle, est rapportée par l'utilisateur (§F).
+- **[FAIT]** Les commandes reçues sont traitées sur le thread serveur (`[NET-THREAD]`), conformément à `NETWORK_DESIGN.md` §5.
+
+### E. Tests et vérifications
+
+| Commande | Résultat | Prouve | Ne prouve pas |
+|---|---|---|---|
+| `grep -a "Identite"` dans les deux journaux | 2 + 2 lignes, UUID `b7944779…` identiques | le paquet `0x18` traverse le réseau et est décodé | que la GUI filtre avec cette valeur |
+| `grep -a "ORDER_FOLLOW"` (serveur) | 2 ordres installés (`ad8b120d…`, `e1f6f19b…`) | l'ordre est reçu et accepté côté serveur | le déplacement visible |
+| `grep -a "Ack recu"` (client) | 2 `OK`, `total 1` puis `total 2` | l'acquittement `0x14` est encodé et décodé | que le serveur le journalise (il ne le fait pas) |
+| `grep -a "at com.miyabi"` + `[NET] Ordre refuse` | 0 / 0 | aucune exception du mod, aucun refus | l'absence de tout défaut visuel |
+| `cat latest.log` (client) | chat à 00:20:26 ; sortie de `/miyabi debug stats` à 00:21:43 | session active, notification et commande de diagnostic | le rendu de la GUI |
+| `Get-Process`, `netstat` | PID 10844 ↔ 2128, `ESTABLISHED` sur 25565 | la session est bien client↔serveur | — |
+
+- **[FAIT]** Ce que ces vérifications ne prouvent pas : le texte exact du pied de page, la vitesse de déplacement, les six ordres en LAN (seuls deux `FOLLOW` sont tracés), ni les cas `P4A-05-06`/`-10`.
+
+### F. Problèmes et limites
+
+- **[FAIT]** La GUI peuplée et le suivi visuel reposent sur le rapport de l'utilisateur ; l'agent n'a ni capture ni observation directe. Aucune ligne de `TEST_PROTOCOL_P4A_05.md` §9.2 n'est reclassée sur cette base ; seul le critère GUI d'A15 est levé, sur rapport utilisateur.
+- **[FAIT]** Seuls deux ordres `FOLLOW` sont tracés ; `STAY`, `REST`, `WANDER`, `COME`, `GO_HOME` ne sont pas rejoués dans cette session LAN. La clôture LAN de `ROADMAP.md` (six ordres) reste **non mesurée** (`TEST_PROTOCOL_P4A_05.md` §9.4).
+- **[FAIT]** Avertissements `Can't keep up!` à répétition, relevés entre 00:20:02 et 00:35:53 (dont 00:24:38 et 00:24:56) : le serveur prend du retard ; rien n'établit qu'ils viennent du mod, et aucune mesure de performance n'est faite.
+- **[HYPOTHÈSE]** Le délai de 24 s de la première identité est un effet de charge du thread client ; non instrumenté.
+- **[INCONNU]** L'état du monde après la session n'est pas interprété ; la persistance n'est pas l'objet de cette preuve.
+
+### G. Git
+
+- **[FAIT]** Aucun commit, staging, push, fetch ; état Git détaillé en A17 §G. `RAPPORT.md` modifié (A17–A18) ; `origin/master` non revérifié.
+- **[FAIT]** Aucun fichier de l'instance Prism modifié par cette lecture ; seuls des fichiers existants ont été lus, aucun n'a été modifié.
+
+### H. Décision de l'utilisateur et suite
+
+- **[DÉCISION]** L'utilisateur a déclaré le test réussi ; le critère GUI du test LAN (A15) est satisfait sur rapport, et le volet réseau des deux défauts d'A15 est prouvé par les journaux.
+- **[PROPOSITION]** Consigner la session comme **preuve partielle** dans `TEST_PROTOCOL_P4A_05.md` (identité, deux `FOLLOW`, GUI sur rapport), **sans changer le statut LAN** — le critère des six ordres n'est pas joué — puis committer l'ensemble après relecture : **non fait**, faute d'autorisation de modifier le protocole et de commit dans ce tour.
+- **[PROPOSITION]** Réduire la fenêtre où la GUI peut être vide avant réception de l'identité (24 s observés) : non fait, à arbitrer en 4b.
+- **[INCONNU]** La suite : les six ordres en LAN restent non joués ; `P4A-05-06` et `-10` restent **N/A** (perte d'acquittement non provoquée ; second compte indisponible).
 
 ---
 

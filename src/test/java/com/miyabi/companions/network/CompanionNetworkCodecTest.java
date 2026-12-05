@@ -143,6 +143,48 @@ public class CompanionNetworkCodecTest {
     }
 
     @Test
+    public void ownerIdentityRoundTrip() {
+        ByteBuf buf = Unpooled.buffer();
+        new MessageOwnerIdentity(PROFILE).toBytes(buf);
+
+        assertEquals(16, buf.writerIndex());
+
+        MessageOwnerIdentity decoded = new MessageOwnerIdentity();
+        decoded.fromBytes(buf);
+
+        assertFalse(decoded.isDamaged());
+        assertTrue(decoded.isStructurallyValid());
+        assertEquals(PROFILE, decoded.getOwnerUuid());
+    }
+
+    @Test
+    public void truncatedOwnerIdentityIsDamagedWithoutException() {
+        ByteBuf buf = Unpooled.buffer();
+        new MessageOwnerIdentity(PROFILE).toBytes(buf);
+        buf.writerIndex(7);
+
+        MessageOwnerIdentity decoded = new MessageOwnerIdentity();
+        decoded.fromBytes(buf);
+
+        assertTrue(decoded.isDamaged());
+        assertFalse(decoded.isStructurallyValid());
+        assertNull(decoded.getOwnerUuid());
+    }
+
+    @Test
+    public void nilOwnerIdentityIsRejected() {
+        ByteBuf buf = Unpooled.buffer();
+        new MessageOwnerIdentity(new UUID(0L, 0L)).toBytes(buf);
+
+        MessageOwnerIdentity decoded = new MessageOwnerIdentity();
+        decoded.fromBytes(buf);
+
+        assertTrue(decoded.isDamaged());
+        assertFalse(decoded.isStructurallyValid());
+        assertNull(decoded.getOwnerUuid());
+    }
+
+    @Test
     public void unknownAckCodeBecomesInvalid() {
         ByteBuf buf = Unpooled.buffer();
         buf.writeLong(PROFILE.getMostSignificantBits());
