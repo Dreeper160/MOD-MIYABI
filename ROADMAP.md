@@ -105,6 +105,7 @@
 
 **But** : un compagnon qui « vit » de façon lisible, sans être une corvée.
 **Dépendances** : Phase 2 (close avec dérogations le 30 nov. 2026, A21).
+**État** : **close le 2 décembre 2026** (P3-11, A20) ; `P3-DEC-01` **GO** le 3 décembre 2026 (A26).
 **Préparation** : `PHASE3_PREPARATION.md` (30 nov. 2026, A22) — plan sans code, dépendances, ordre, critères, risques, tickets et point de décision GeckoLib/Blockbench.
 **Livrables**
 - `NeedsSystem`, `EmotionSystem`, `Personality` (9 traits), `CompanionEventBus`.
@@ -133,7 +134,9 @@
 ## Phase 4 — IA, intentions, ordres, réseau de base
 
 **But** : le compagnon agit seul et obéit, en multi, sans tricher.
-**Dépendances** : Phase 3.
+**Dépendances** : Phase 3 (close le 2 décembre 2026, A20) ; GeckoLib GO (3 décembre 2026, A26).
+
+> **[DÉCISION] 6 décembre 2026 — la phase 4a est CLOSE avec les limites L1–L9 acceptées (A18, `P4A_CLOTURE.md` §3).** Le volet LAN est couvert par un **serveur dédié mono-joueur** (`P4A-LAN-01`, verdict OK) : six ordres, garde de cible non chargée et redémarrage prouvés. Limites acceptées : `NOT_FOUND` non observé ; deux clients, `NOT_OWNER` et campagne 4b N/A ; GUI à ≤16 blocs ; preuve chunk par sonde temporaire ; un seul cycle de redémarrage ; aucune mesure de performance ; M8 prouvé au contrôle ; latence/pertes non mesurées. **La 4b n'est pas ouverte** et reste à planifier ; D3–D5 (retrait de la sonde, jar J1, configuration) ne sont pas exécutés. Aucun code, serveur ni test lancé pour cette décision.
 
 > **[DÉCISION] 3 décembre 2026 — plan de Phase 4 validé et phase scindée en 4a / 4b (A37, `PHASE4_PREPARATION.md`).** Les douze décisions D-P4-1 à D-P4-12 sont adoptées telles que recommandées. **4a « jouable » ≈ 7,5 j-h** : six ordres, arbitre et exécuteur, GUI en liste, `CompanionCommand` + `Ack`, `PathNavigate` vanilla, validation serveur complète, tests solo. **4b « durcie » ≈ 11 j-h** : `StatePublic`/`StateOwner`, HUD, scheduler budgété, LOD `NEAR`, service de pathfinding, `manger`/`fuir`, `Rules`/`Roster`, `delete` + purge R3-07, campagne 2 clients. 4b s'ouvre sur mesure ou sur besoin multi, et peut rétrécir. Convention : **`j-h`** = jour-homme de travail (≈ 6 h effectives) ; « jour Minecraft » = 24 000 ticks = 20 minutes réelles.
 

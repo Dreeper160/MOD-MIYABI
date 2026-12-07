@@ -20,6 +20,7 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
+| `INT-20261205-08` | 2026-12-05 | P4A-LAN-01 : sonde `ChunkEvent.Load`, build, jars et monde neuf ; puis M0/M1 (**118** chargements), GUI 2, six ordres M2–M7 avec `[INTENT]` + `Ack recu : OK` client + comportements ; refus `OUT_OF_RANGE`/`COOLDOWN` observés, M9 validé, `NOT_FOUND` **non vérifié** (course perdue) ; addenda A12–A18 : captures GUI des six pieds de page, M8 exécuté (**clôture OK** sous limites de couverture), arrêt du serveur, checklist de reprise, dossier de décision puis **clôture 4a signée** (limites L1–L9 acceptées) | en attente |
 | `INT-20261203-07` | 2026-12-03 | P4a-05 : build propre `90204cc`, cas P4A-05-00 **OK**, fiche §9 armée, procédure §2.4 ; addenda A17–A19 : jar `7fdba1b` installé des deux côtés, session LAN conduite (identité, GUI peuplée sur rapport utilisateur, deux `FOLLOW`), correctif commité en `65cdf6d` puis consigné, non poussé | en attente |
 | `INT-20261203-06` | 2026-12-03 | P4a-05 : push, relecture à froid de `NearestCompanion` (aucune régression), protocole de test en jeu ; addendum A1 (commit `dbc19d6`), A2 (protocole corrigé après audit) ; aucun code modifié | en attente |
 | `INT-20261203-05` | 2026-12-03 | P4a-05 : plus proche compagnon extrait et testé (8 tests) ; pied de page sans troncature morte ; 274 tests | en attente |
@@ -33,6 +34,604 @@
 | `INT-20261201-03` | 2026-12-01 | Revue à froid du Lot 2 : 146 tests rejoués, 8 points de vigilance, aucun défaut bloquant ; avis favorable au démarrage du Lot 3 sous conditions | en attente |
 | `INT-20261201-02` | 2026-12-01 | Lot 2 : `NeedsSystem`, `CompanionEventBus` et `EmotionSystem` purs, tests d'abord ; 24 nouveaux tests, 146 au total | en attente |
 | `INT-20261201-01` | 2026-12-01 | Revue du Lot 1 et migration réelle du `.dat` de `world-t4` ; 11 profils conservés, deux trous de strictness identifiés | en attente |
+
+---
+
+---
+
+# INT-20261205-08 — P4A-LAN-01 : sonde, jars et monde neuf prêts ; preuve en jeu non commencée
+
+> **Titre historique** : « preuve en jeu non commencée » décrit l'état à la rédaction. Les addenda
+> **A2–A11** font foi pour la session du 2026-12-06 (connexion, GUI, M0–M7, Ack client,
+> refus mono-client, redémarrage M9 et point de clôture).
+
+## Périmètre de revue
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-05 : « oui va pour ta proposition ». Interprétation
+  bornée : appliquer le ticket `TICKET_P4A_LAN_01.md` avec P1–P6, sans commit ni push, et s'arrêter
+  avant toute action non couverte.
+- **[FAIT]** Livré : sonde `ChunkEvent.Load` appliquée et compilée, jar installé des deux côtés,
+  `ownerOfflinePolicy=STAY`, monde neuf `world-p4a-lan`, serveur démarré, client chargé, sauvegardes
+  et journaux copiés, ticket et présent rapport mis à jour.
+- **[FAIT]** Non livré : la connexion du joueur, les six ordres, les refus atteignables, le
+  redémarrage et M1. Ils exigent un joueur aux commandes ; aucun résultat n'est inventé.
+- **[FAIT]** Hors périmètre : aucun commit, push, fetch, pull, merge ou rebase ; aucune dépendance ;
+  aucune EULA modifiée. Dans le pack GTNH, seuls `mods/miyabi*`, `server.properties` et
+  `config/miyabicompanions.cfg` ont changé. Hors pack, l'intervention a créé `world-p4a-lan` et des
+  copies dans `server-t4-t6/backups/p4a-lan-01/`.
+- **[FAIT]** Revue demandée : le code de sonde est-il correct et temporaire, les affirmations sont-elles
+  prouvées par les logs, et la passation distingue-t-elle clairement fait, partiel et à faire ?
+
+## A. Informations générales
+
+- **[FAIT]** Date : 2026-12-05 (rédaction) et 2026-12-06 après minuit (logs). Agent : Freebuff (Buffy).
+- **[FAIT]** Branche `master`, HEAD `34e5d3c`, arbre **sale** après l'intervention : deux fichiers
+  suivis modifiés et deux fichiers non suivis (le ticket et `ChunkLoadProbe.java`).
+- **[FAIT]** Environnement : Minecraft 1.7.10, Forge 10.13.4.1614, GTNH 2.9.2, Temurin 8.0.512,
+  bytecode 52. Aucune version ni dépendance modifiée.
+- **[FAIT]** Instance client : `%APPDATA%\PrismLauncher\instances\GTNH P4A-05` ; serveur :
+  `server-t4-t6/server` ; monde : `world-p4a-lan`.
+
+## B. Résumé des travaux
+
+- **[FAIT] P1 — sonde** : ajout de `ChunkLoadProbe` (compteur global `AtomicLong`, journalisation
+  plafonnée à 50 lignes, activation par `reset`), appel avant `lifecycle.onChunkLoad`, commande
+  `/miyabi debug chunks [status|reset|off]`, usage et complétion. `./gradlew spotlessApply build
+  --offline` : `BUILD SUCCESSFUL` en 1 min 11 s, tests et checkstyle compris.
+- **[FAIT] P2 — jars** : jar `miyabicompanions-34e5d3c-master+34e5d3c56d-dirty.jar`, 200 041 o,
+  SHA-256 `d80ddc4368e32ed329ca513d113fb7ff277864e09447e40513f47572010172f9`, bytecode 52 ;
+  un seul `miyabi*` par dossier et SHA identique des deux côtés. Ancien jar A16 sauvegardé.
+- **[FAIT] P3 — politique** : `S:ownerOfflinePolicy=STAY` appliqué avant le démarrage ; sauvegarde
+  `.orig` dans `server-t4-t6/backups/p4a-lan-01/`.
+- **[FAIT] P4 — monde** : `level-name=world-p4a-lan`, monde neuf généré (29 Mo), aucun
+  `miyabi_companions.dat` ; `debug profiles` répond `0 profil(s)`.
+- **[FAIT] P5 — partiel** : serveur `Done (26.165s)!` à 23:51:29, port 25565 en écoute (PID 19520) ;
+  client Prism PID 18768, JVM PID 17972, `Bar Finished: Loading took 420.718s` à 00:01:21 ; aucune
+  connexion (`logged in` = 0), aucune identité, aucun `[NET-THREAD]`, aucun acquittement.
+- **[FAIT] P6 — journaux** : copies dans `server-t4-t6/backups/p4a-lan-01/logs/` ; le `latest.log`
+  serveur a tourné à 00:02:33, donc les preuves de démarrage sont dans la copie et dans
+  `fml-server-latest.log`.
+
+## C. Modifications du code
+
+- **[FAIT] Nouveau** : `src/main/java/com/miyabi/companions/lifecycle/ChunkLoadProbe.java`,
+  78 lignes, classe finale non instanciable, aucun import client.
+- **[FAIT] `CompanionLifecycleHandler.java`** : une ligne ajoutée, `ChunkLoadProbe.record(...)`,
+  avant le traitement du cycle de vie ; mêmes gardes `event`/`world`/`isRemote`.
+- **[FAIT] `CommandMiyabi.java`** : +45/−2 lignes — constante `SUB_CHUNKS`, branche dans `debug`,
+  méthode `debugChunks`, import, usage et complétion. `spotlessApply` a reformaté la ligne de log ;
+  aucun changement de logique.
+- **[FAIT] Documentation** : `TICKET_P4A_LAN_01.md` (état d'exécution, §2.2 et §2.3) et cette
+  entrée. Aucun test unitaire ajouté : la sonde est temporaire et sa validation reste M1 en jeu.
+
+## D. Architecture et sécurité
+
+- **[FAIT]** La sonde est **serveur uniquement** : elle est appelée depuis un `ChunkEvent.Load`
+  serveur, ignore `world.isRemote`, et n'est référencée par aucune classe client.
+- **[FAIT]** Aucune règle server-authoritative touchée : la sonde lit un compteur, ne décide rien et
+  n'écrit ni monde ni profil. La commande est réservée au niveau OP 2 comme le reste de `/miyabi`.
+- **[FAIT]** Le code est temporaire : il ne doit pas être commité ni laissé dans un jar de jeu après
+  la campagne ; la procédure de retrait est dans le ticket §2.3.
+- **[FAIT]** Aucune donnée de connexion, aucun secret, aucun token n'a été lu ou écrit.
+
+## E. Tests et vérifications
+
+| Commande | Résultat | Prouve | Ne prouve pas |
+|---|---|---|---|
+| `./gradlew spotlessApply build --offline` | `BUILD SUCCESSFUL` (1 min 11 s), exit 0 | compilation, checkstyle, tests, assemblage | le comportement en jeu |
+| `sha256sum` du jar | `d80ddc43…`, 200 041 o | identité du fichier installé | que Forge le charge (vérifié côté client/serveur par la version) |
+| `javap -verbose` sur `ChunkLoadProbe.class` | `major version: 52` | bytecode Java 8 | exécution sous Java 8 réel |
+| `grep -ci miyabi` sur chaque dossier `mods` + SHA | 1 par côté, SHA identique | pas de doublon de `modid` | handshake FML (pas encore connecté) |
+| serveur : `Done (26.165s)!`, port 25565 | écoute PID 19520 | serveur prêt | monde jouable, GUI, paquets |
+| console : `debug chunks status` | `ChunkEvent.Load = 0`, `actif non` | commande enregistrée | que le hook compte (M1 non fait) |
+| console : `reset` puis `status` | `actif oui`, total 0, fenêtre 3 s | activation et lecture | qu'un chunk chargeur incrémente |
+| client : `Bar Finished: Loading took 420.718s` | à 00:01:21 | chargement terminé | menu réellement interactif, connexion |
+| `fml-client-latest.log` : `miyabicompanions … 34e5d3c…` | version identique | même jar chargé côté client | handshake avec le serveur |
+| `grep 'logged in'` serveur | 0 | aucune connexion | tout le reste de P5 |
+
+- **[FAIT]** Une `JsonSyntaxException` non fatale apparaît dans le journal client au chargement audio
+  (`Expected BEGIN_OBJECT but was STRING`) ; elle ne vient pas de `com.miyabi` et n'a pas arrêté le
+  client. Elle est consignée, pas corrigée dans ce ticket.
+- **[FAIT]** Aucun fichier de test n'a été ajouté ou lancé spécifiquement pour la sonde ; les tests
+  existants ont été exécutés par `build`.
+
+## F. Problèmes et limites
+
+- **[FAIT] M1 n'est pas exécuté** : le compteur n'a jamais été observé en train d'augmenter. Sans
+  M1 (marcher 32 blocs, total > 0), les zéros de M2–M9 ne sont pas concluants. C'est la limite
+  bloquante de cette intervention.
+- **[FAIT] Aucune connexion client-serveur** : pas d'identité `0x18`, pas de GUI peuplée, pas de
+  `[NET-THREAD]`, pas d'`Ack`. Le volet LAN de 4a n'est pas prouvé.
+- **[FAIT] Aucun ordre, refus ou redémarrage** exécuté ; `NOT_FOUND` reste une course non vérifiée.
+- **[FAIT] État temporaire à défaire** : source modifiée non commitée, jar de sonde installé des
+  deux côtés, `STAY`, `world-p4a-lan`, serveur et client laissés en fonctionnement pour la session.
+- **[FAIT] Petite dette non corrigée** : `debug chunks <action inconnue>` retombe sur `status` au
+  lieu de lever `WrongUsageException`. La correction est différée : elle imposerait de reconstruire
+  le jar et de relancer le client (420 s de chargement) pour un défaut qui ne touche pas M0–M9 ;
+  elle sera faite au retrait de la sonde, avec le nettoyage final.
+- **[FAIT] Sauvegardes durables** : `server-t4-t6/backups/p4a-lan-01/` contient les deux anciens
+  jars `2957fc39…`, les configurations d'origine et courantes, et les journaux de démarrage.
+- **[INCONNU]** Le menu principal est-il réellement affiché et interactive ? Le log prouve la fin du
+  chargement, pas le rendu ; aucune capture n'a été demandée ni prise.
+- **[INCONNU]** L'état du dépôt distant : aucun `fetch`.
+
+## G. Git
+
+- **[FAIT]** Avant : `master`, HEAD `34e5d3c`, arbre propre (seul `TICKET_P4A_LAN_01.md` non suivi
+  après sa rédaction).
+- **[FAIT]** Après : `M CommandMiyabi.java`, `M CompanionLifecycleHandler.java`,
+  `?? ChunkLoadProbe.java`, `?? TICKET_P4A_LAN_01.md` ; `RAPPORT.md` modifié par cette entrée.
+  Aucun commit, staging, push, fetch, pull, merge, rebase ou tag.
+- **[INCONNU]** `origin/master` n'est pas revérifié : aucun `fetch`.
+
+## H. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** L'utilisateur a répondu « oui va pour ta proposition » ; l'agent a interprété cela
+  comme l'accord P1–P6 du ticket, avec arrêt avant toute action non couverte.
+- **[FAIT]** Aucune revue externe nommée n'a été sollicitée. Un audit interne a signalé M1 non
+  exécuté, la rotation de `latest.log`, l'absence d'entrée `RAPPORT` et la contradiction du §2.2 ;
+  les corrections documentaires et les sauvegardes ont été faites, M1 reste à faire par le testeur.
+- **[PROPOSITION]** Une fois la session jouée : remplir M0–M9, les six ordres et les refus dans le
+  ticket, puis retirer la sonde, restaurer `GO_HOME`/`world-p3-10` et le jar A16, et committer
+  uniquement ce qui est demandé.
+
+## Addendum A1 — 2026-12-06 — Première exécution : P5 partiel, M1 en attente
+
+- **[FAIT]** Le présent rapport est rédigé **avant** la connexion du joueur ; il ne doit pas être lu
+  comme une preuve LAN. Les sections E et F disent explicitement ce qui manque.
+- **[FAIT]** La copie `logs/server-latest-start.log` contient `Done (26.165s)!` ; le `latest.log`
+  courant ne contient plus que les commandes de diagnostic, d'où l'importance de la copie.
+
+## Addendum A2 — 2026-12-06 — Connexion LAN acquise, deux spawns morts au point de spawn
+
+- **[FAIT]** `Dreeper160` s'est connecté à **00:14:21** (`172.16.3.14:25565`) ; le serveur a logué
+  `logged in` à **00:14:27** et l'envoi d'identité à **00:14:30** ; le client a reçu l'identité à
+  **00:15:01**, soit **31 s**. Le handshake FML et l'identité `0x18` sont donc acquis.
+- **[FAIT]** Deux `/miyabi spawn Dreeper160` **en console** (pas `/summon`) ont créé les profils
+  `dfa3e068-6f4c-4744-b4b5-85853b7d5d94` à 00:16:26 et `93b664f9-30c9-4a9b-85c6-fd52e7aba15b` à
+  00:16:41, tous deux à `(286, 90, -157)`. Les deux sont passés **DEATH** : le premier à 00:16:36,
+  le second avant 00:16:59 ; aucune entité vivante ne reste. Le journal ne donne pas la cause.
+- **[HYPOTHÈSE]** Le point de spawn est unsafe (bloc solide, plafond d'un bloc ou à-pic) ; aucune
+  lecture de bloc n'a été faite pour le prouver. Le joueur doit se déplacer vers une zone plate et
+  dégagée avant de recréer deux profils neufs.
+- **[FAIT]** Aucune GUI peuplée, aucun M0/M1, aucun ordre, aucun `[NET-THREAD]`, aucun `Ack` et
+  aucun `[CHUNK]` n'a été observé depuis la connexion. La sonde est restée `off`.
+- **[FAIT]** Les sections E/F ci-dessus et l'addendum A1 disaient « aucune connexion » : c'était
+  exact avant 00:14:27, périmé depuis. Cet addendum fait foi.
+- **[FAIT]** Aucun `/summon` n'a été utilisé ; les profils `DEATH` ne doivent pas être réutilisés.
+
+## Addendum A3 — 2026-12-06 — M0/M1 : la sonde `ChunkEvent.Load` est prouvée
+
+- **[FAIT]** Deux profils neufs ont été créés **en console** après déplacement du joueur vers une
+  zone dégagée : `a87f8c68-f3c3-4fa5-8a10-8540801e2046` à 00:24:15 et
+  `b2fc4883-a5c3-4e5a-95bd-ff06f6cdfef1` à 00:24:27, tous deux à `(109–110, 63, -7/-8)`, état
+  `NONE`, chacun avec une entité revendiquée. Aucune nouvelle mort depuis.
+- **[FAIT]** **M0 #1** : reset 00:25:14, status 00:26:20 → **14/65 s** ; **M0 #2** : reset 00:29:20,
+  status 00:30:25 → **3/65 s**. Baseline non nulle mais du même ordre (3–14), non attribuable aux
+  compagnons ; les deux fenêtres sont stables au sens du ticket.
+- **[FAIT]** **M1 valide** : reset 00:27:39, le joueur a marché 32 blocs, status 00:28:47 →
+  **118/67 s**. Le journal contient **50 lignes `[CHUNK]`** dans cette fenêtre (plafond de 50),
+  toutes `dim 0`, thread `Server thread`, chunks variés. `status` donne le total 118.
+- **[FAIT]** **M1 invalide** : premier essai reset 00:26:31, status 00:27:02 → 4/30 s ; le joueur a
+  confirmé **ne pas avoir bougé**. Ce total est le bruit de fond, il ne valide rien ; il est conservé
+  comme preuve de la nécessité du contrôle de mouvement.
+- **[FAIT]** Les lignes `[CHUNK]` sont dans `fml-server-latest.log`, pas dans `latest.log` (le log
+  Forge y ajoute les messages du mod). Copies figées : `logs/server-latest-m0m1.log`,
+  `logs/server-fml-m0m1.log`, `logs/client-latest-m0m1.log`.
+- **[FAIT]** Aucune GUI peuplée constatée, aucun ordre, aucun `Ack`, aucun `[NET-THREAD]`. La sonde
+  reste active pour M2–M9. Les six ordres, les refus et le redémarrage restent à faire.
+- **[HYPOTHÈSE]** Les 14 chargements de M0 #1 viennent du chargement de chunks autour du joueur
+  et/ou du trafic client ; la seconde fenêtre à 3 montre que ce bruit varie. Aucune attribution à
+  un compagnon n'est possible sans `[CHUNK]` proche de leurs coordonnées ; les chunks relevés sont
+  génériques et tous sur le thread serveur.
+
+## Addendum A4 — 2026-12-06 — P0.3 GUI et M2 Follow
+
+- **[FAIT]** **GUI** : ouverte après M1, à ~32 blocs des compagnons, elle était **vide**. Revenu à
+  ≤16 blocs, elle liste **exactement 2** compagnons. Le vide à 32 blocs est cohérent avec le
+  chargement des entités, pas un défaut de roster ; **P0.3 est validé à portée**, et ce point de
+  méthode est consigné.
+- **[FAIT]** **M2 / LAN-01 Follow** : `[NET-THREAD] CompanionCommand de Dreeper160` à **00:37:30**,
+  puis `[INTENT] ORDER_FOLLOW installe a 53095` pour `a87f8c68-f3c3-4fa5-8a10-8540801e2046`.
+  Le compagnon est passé de `(111, 63, -7)` à `(106, 63, -8)` : Follow agit.
+- **[FAIT]** Fenêtre M2 : reset 00:38:04, status 00:39:08 → **8/64 s**. Les 8 lignes `[CHUNK]` sont
+  en `(0,8)`, `(8,-10)`, `(1,8)`, `(7,-10)`, `(0,8)`, `(7,-10)`, `(8,-10)`, `(0,8)` ; **aucune**
+  dans le chunk du compagnon `(6,-1)`. Verdict : **0 attribuable**, Follow accepté et actif.
+- **[HYPOTHÈSE / LIMITE]** Le reset de M2 a été fait **après** le clic : la fenêtre couvre le Follow
+  déjà installé, pas la transition clic→IA. Le premier reset (00:35:33) précédait le clic mais
+  incluait la préparation du joueur ; il n'est pas utilisé. Le critère « 0 attribuable » reste
+  respecté, mais la transition n'est pas mesurée.
+- **[FAIT]** Aucun `Ack` explicite dans le journal serveur ; l'acceptation est prouvée par
+  `[INTENT]`. Le pied de GUI n'a pas été relevé. Aucun code modifié ; aucun commit.
+- **[FAIT]** Restent : Stay, Come, Go home, Rest, Wander, les trois refus et le redémarrage M9.
+
+## Addendum A5 — 2026-12-06 — M3 Stay validé, M4 Come partiel
+
+- **[FAIT]** **M3 / Stay** : `[NET-THREAD] CompanionCommand` et `[INTENT] ORDER_STAY installe a
+  57047` à **00:40:47** pour `a87f8c68…`. Reset 00:40:19, status 00:41:59 → **7/100 s**. Position
+  `(106, 63, -8)` inchangée ; chunks `(0,8)`, `(7,-10)`, `(8,-10)`, `(1,8)` (et répétitions),
+  aucun `(6,-1)` → **0 attribuable**. Stay est validé.
+- **[FAIT]** **M4 / Come** : trois `[INTENT] ORDER_COME` acceptés à **00:43:12**, **00:44:15** et
+  **00:44:31** (trois clics), reset 00:43:25, status 00:45:53 → **31/148 s**. La colonne de chunks
+  `x=-2`, `z=-9..7` à 00:44:05 correspond à un déplacement du joueur ; le compagnon n'est passé que
+  de `(106,63,-8)` à `(105,63,-8)`, soit 1 bloc. Aucun chunk `(6,-1)` : 0 attribuable au compagnon,
+  mais **Come n'est pas démontré**. M4 est **PARTIEL**, à refaire avec un seul clic et une distance
+  mesurée.
+- **[FAIT]** Les clics répétés sont acceptés par le serveur (aucun `COOLDOWN` observé entre 00:44:15
+  et 00:44:31, soit 16 s). Ce n'est pas encore le test de refus ; à rejouer proprement.
+- **[FAIT]** Aucun crash, aucune exception `com.miyabi`, aucun `Ack` journalisé côté serveur. Aucun
+  code modifié, aucun commit.
+- **[FAIT]** Restent : Come à refaire, Go home, Rest, Wander, les trois refus et M9.
+
+## Addendum A6 — 2026-12-06 — M4 rejoué, M5/M6/M7 validés : les six ordres sont couverts
+
+- **[FAIT]** **M4 / Come, rejoué proprement** : le joueur se téléporte à `(118.848, 63, -7.399)` à
+  **00:49:42**, **avant** le reset de **00:49:54**. Un seul `[NET-THREAD] CompanionCommand` et un
+  seul `[INTENT] ORDER_COME installe a 68466` à **00:50:18** ; status 00:51:35 → **4/101 s**.
+  `a87f8c68…` est passé de `(105,63,-8)` à `(116,63,-8)`, soit **11 blocs** vers le joueur, à ≈ 3
+  blocs de lui. Chunks `(8,-10)`, `(1,8)`, `(7,-10)`, `(7,-10)` ; aucun `(6,-1)` ni `(7,-1)` →
+  **0 attribuable**. M4 est **FAIT**. L'essai partiel de A5 reste historique et n'est plus la mesure.
+- **[FAIT]** **M5 / Go home** : reset 00:51:53, `ORDER_GO_HOME` à 00:52:19, status 00:53:36 →
+  **7/102 s**. `a87f8c68…` est passé de `(116,63,-8)` à `(108,63,-8)`, à ≈ 1 bloc du foyer `(109)` ;
+  chunks `(1,8)`, `(7,-10)`, `(8,-10)`, `(-2,4)`, `(8,-10)`, `(-2,5)`, `(7,-10)`, aucun `(6,-1)`
+  ni `(7,-1)` → **0 attribuable**.
+- **[FAIT]** **M6 / Rest** : reset 00:53:44, `ORDER_REST` à 00:54:45, status 00:55:59 →
+  **6/135 s**. Position `(108,63,-8)` inchangée ; chunks `(7,-10)`, `(8,-10)`, `(8,-10)`,
+  `(7,-10)`, `(1,8)`, aucun `(6,-1)` → **0 attribuable**. En 4a, `ORDER_REST` est mappé sur `STAY` :
+  aucune animation assise/couchée attendue, et aucune n'a été exigée.
+- **[FAIT]** **M7 / Wander** : reset 00:56:18, `ORDER_WANDER` à 00:57:08, status 00:58:22 →
+  **3/124 s**. `a87f8c68…` est passé de `(108,63,-8)` à `(105,62,5)` ; distance à l'ancre
+  `(109,63,-8)` ≈ **13,6 blocs** (13,3 depuis `(108,-8)`), dans le rayon 16. Chunks `(16,-1)`,
+  `(7,-10)`, `(7,-10)` ; aucun `(6,-1)` ni `(6,0)` → **0 attribuable**. Le compagnon est descendu
+  d'un bloc (63→62), compatible avec le terrain.
+- **[HYPOTHÈSE / LIMITE]** M7 ne prouve pas l'absence de dérive au-delà de 124 s ; la fenêtre
+  respecte le rayon 16 à son terme, mais une observation plus longue serait nécessaire.
+- **[FAIT] Fenêtres réelles** : M4 101 s (24 s avant le clic, 77 s après), M5 102 s (26/77),
+  M6 135 s (61/74), M7 124 s (50/74). Le reset précède le clic et la préparation du joueur est
+  incluse dans le total ; chaque fenêtre couvre **au moins 60 s après le clic**. Les chunks
+  attribuables restent 0 sur les quatre.
+- **[FAIT]** Les six ordres sont acceptés côté serveur (`[INTENT]` pour chacun) et leurs
+  comportements sont observés : Follow approche, Stay/Rest fixent, Come approche, Go home rejoint
+  le foyer, Wander bouge dans le rayon. Aucun `Ack` n'est journalisé côté serveur et le pied de
+  GUI n'a pas été capturé ; l'acceptation repose sur `[INTENT]` + comportement, pas sur l'`Ack`
+  visuel. Aucun crash, aucune exception `com.miyabi`, aucun code modifié, aucun commit.
+- **[FAIT]** Restent : les trois refus (`OUT_OF_RANGE`, `COOLDOWN`, `NOT_FOUND`), M9 et le nettoyage.
+
+## Addendum A7 — 2026-12-06 — Corrections après audit 1 : `Ack` client, foyer lu, §8.1–8.3 remplis
+
+> A6 reste l'addendum historique du premier passage ; **A7 fait foi** pour le foyer et les `Ack`.
+
+- **[FAIT]** Les six `Ack recu : OK` existent, dans `fml-client-latest.log` (copie
+  `client-fml-m1m7.log`) et non dans `latest.log` : Follow 00:37:30 total **1**, Stay 00:40:47 total
+  **2**, Come 00:50:18 total **7**, Go home 00:52:19 total **8**, Rest 00:54:45 total **9**, Wander
+  00:57:08 total **10**. Les totaux 3–6 sont les `ORDER_COME` du premier passage (trois clics) ; ils
+  n'invalident pas les six ordres retenus.
+- **[FAIT]** Conséquence : P0.4 n'est plus « sans Ack ». Il est **prouvé côté acceptation/Ack**
+  (`[INTENT]` + `Ack recu : OK` + comportement) ; seule la **capture littérale du pied de page
+  `Server reply`** manque, ce qui laisse une réserve de forme, pas de fonction.
+- **[FAIT]** Foyer lu par `debug profile` : `a87f8c68…` et `b2fc4883…` ont tous deux leur foyer à
+  **`(107, 63, -8)`** (01:02:58 et 01:03:19). A6 disait « foyer 109 » par inférence : c'est une
+  erreur de coordonnée, sans effet sur M5 (116→108, soit 1 bloc du foyer réel 107).
+- **[FAIT]** §8.1, §8.2 et §8.3 du ticket sont remplis : identité serveur 00:14:30 et client
+  00:15:01, six `[NET-THREAD]`, six `Ack` client, six lignes d'ordres avec `[INTENT]`, comportement
+  et chunk. La langue et le GUI scale du client restent **[INCONNU]**.
+- **[FAIT]** Fenêtres réelles après clic : M2 64 s, M3 72 s, M4 77 s, M5 77 s, M6 74 s, M7 74 s ;
+  toutes ≥ 60 s. Les totaux M3–M7 incluent la préparation avant clic (respectivement 28, 24, 26,
+  61 et 50 s), notée dans §8.4.
+- **[FAIT]** Aucun code modifié, aucun commit ; le foyer et les `Ack` sont des lectures de logs et
+  de commande, pas des reprises de test.
+
+## Addendum A8 — 2026-12-06 — Corrections après audit 3 : quatre Come, M2 après reset, ancre M7
+
+- **[FAIT]** Le premier passage M4 contient **quatre** `ORDER_COME` avant le propre : 00:42:46,
+  00:43:12, 00:44:15 et 00:44:31 ; les `Ack` client correspondants sont les totaux 3, 4, 5 et 6.
+  A5 et A7 disaient « trois clics » : correction factuelle. Le Come propre reste l'unique
+  `ORDER_COME` de 00:50:18 (total 7).
+- **[FAIT]** M2 : le reset de 00:38:04 suit le clic de 00:37:30. Les **64 s** sont donc la durée
+  **après reset**, soit **98 s après le clic** ; la transition clic→Follow n'est pas couverte.
+  A7 parlait de « 64 s après clic » : correction.
+- **[FAIT]** M7 : l'ancre de Wander est la position de départ `(108,63,-8)`, capturée au démarrage
+  de la tâche ; la position finale `(105,62,5)` est à **13,4 blocs** de cette ancre, dans le rayon
+  16. A6 citait `(109,63,-8)` et 13,6 blocs : c'était une inférence (foyer 107, distinct de
+  l'ancre). La conclusion « dans le rayon 16 » reste vraie, mais la coordonnée est corrigée.
+- **[FAIT]** Les notes M2/M3 du tableau d'état du ticket portent désormais les `Ack` client totaux
+  1 et 2 ; §8.2/§8.3 restent la table canonique. P0.4 reste **PARTIEL** pour la seule capture
+  littérale du pied de page, pas pour l'acceptation. Aucun code modifié, aucun commit.
+
+## Addendum A9 — 2026-12-06 — Refus mono-client : OUT_OF_RANGE et COOLDOWN observés, NOT_FOUND perdu
+
+- **[FAIT] `OUT_OF_RANGE`** : téléport joueur à `(160.5, 63.5, -6.5)` à **01:20:40**, alors
+  qu'`a87f8c68…` était en Stay ; son dernier point connu (fin de Wander), avant les trois ordres préparatoires, `(105,62,5)`, donne ≈56,7 blocs. À **01:21:16**, le serveur reçoit
+  la commande puis écrit `[NET] Ordre refuse (OUT_OF_RANGE) pour Dreeper160` ; aucun `[INTENT]`
+  n'est installé à 01:21:16 (les trois `[INTENT]` préparatoires sont antérieurs). Le client écrit `[NET] Ack recu : OUT_OF_RANGE pour a87f8c68… (total 14)`. Le
+  pied de page fourni par le testeur est **`Server reply: Follow — too far away`**. Trois ordres
+  préparatoires précèdent le refus : Follow 01:19:33 (Ack **11**), Go home 01:20:07 (Ack **12**),
+  Stay 01:20:14 (Ack **13**) ; ils expliquent le total 14, ne font pas partie de la mesure et ont pu
+  déplacer `a87` avant le téléport. Le point `(105,62,5)` est le dernier point connu (fin de Wander), avant les trois ordres
+  préparatoires ; il n'est pas relu à 01:21:16, et la distance ≈56,7 blocs est une estimation, pas
+  une mesure au moment du refus.
+- **[FAIT] `COOLDOWN`** : téléport à `(118.85, 63.5, -7.4)` à **01:27:26**, puis Follow et Stay
+  en moins d'une seconde. Follow est accepté à **01:27:33** : `[INTENT] ORDER_FOLLOW installe a
+  113126`, Ack client `OK` total **15**. Stay est refusé à **01:27:34** : `[NET] Ordre refuse
+  (COOLDOWN) pour Dreeper160`, aucun second `[INTENT]`, Ack client `COOLDOWN` total **16**. Pied
+  de page **fourni par le testeur** : **`Server reply: Stay — wait a moment`** ; les journaux
+  prouvent le code, pas le texte GUI. La fenêtre `MIN_INTERVAL_TICKS=20`
+  explique le refus du second clic.
+- **[NON VÉRIFIÉ] `NOT_FOUND`** : la course a été tentée **après M9**, comme le demande le ticket
+  §5.2.3/§7. Elle a été tentée sur `a87` (compagnon **A**) alors que §7 étape 9 prévoyait le
+  compagnon **B** (`b2fc4883…`) ; cette déviation est documentée et `b2fc` reste intact. `a87` est
+  sélectionné dans la GUI ; la console exécute à **01:52:07**
+  `miyabi debug despawn a87f8c68-f3c3-4fa5-8a10-8540801e2046` et écrit `Miyabi Companions : entité
+  65 retirée ; profil a87f8c68… en état ADMIN`. Le testeur rapporte : « au moment où le compagnon a
+  disparu, la ligne a immédiatement disparu » ; aucun clic n'a pu être envoyé. Journaux : aucun
+  `CompanionCommand` à 01:52, aucun `[NET] Ordre refuse (NOT_FOUND)`, aucun `Ack recu : NOT_FOUND`.
+  Ce n'est **pas un ÉCHEC** : la course est perdue et le code n'est pas jugé. `b2fc4883…` est
+  conservé ; `a87` est `ADMIN` sans claim. Après le despawn, `stats` donne 4 profils, **1
+  revendication**, `NONE=1`, `DEATH=2`, `ADMIN=1`.
+- **[FAIT] Copies** : `server-fml-refus-old.log` (copie de `fml-server-3.log`) porte les lignes
+  36403–36410 (préparation), 36463–36464 (`OUT_OF_RANGE`) et 36503–36506 (`COOLDOWN`) ;
+  `client-fml-refus-m9.log` porte les Acks 11–16 (lignes 42921 à 42992). Le manifeste
+  `server-t4-t6/backups/p4a-lan-01/logs/PREUVES-REFUS-M9.md` donne la correspondance complète.
+- **[FAIT]** Ces observations ne modifient aucun code ; aucun commit, staging, push ou fetch.
+
+## Addendum A10 — 2026-12-06 — M9 : arrêt pendant Follow, redémarrage sans doublon ni reprise
+
+- **[FAIT] Arrêt propre** : `stop` envoyé à **01:31:30** pendant le Follow actif ; le serveur écrit
+  `Stopping the server` puis `Stopping server`, sauvegarde les chunks, et le PID 19520 disparaît.
+  Aucun crash. Port 25565 fermé.
+- **[FAIT] Redémarrage** : même ligne de commande (Java 8, `-Xms6G -Xmx6G`, `nogui`) ; `Done
+  (7.139s)!` à **01:36:10**, PID Java 10480, port 25565 en écoute. Reconnexion `Dreeper160` à
+  **01:36:52**, identité reçue à **01:36:54** (2 s).
+- **[FAIT] Profils et entités** : avant, 4 profils, 2 revendications, `a87` `NONE` entité
+  **1328577** à `(116,63,-8)`, `b2fc` `NONE` entité **1332453** à `(109,63,-6)`, `NONE=2`,
+  `DEATH=2`, `ADMIN=0`. Après, 4 profils, 2 revendications, `a87` `NONE` entité **65** à
+  `(122,63,-4)`, `b2fc` `NONE` entité **59** à `(109,63,-6)`, `NONE=2`, `DEATH=2`, `ADMIN=0`.
+  L'`entityId` change au rechargement du monde ; chaque profil garde une seule revendication, sans
+  doublon. `debug lifecycle` de `a87` : propriétaire en ligne, entité vivante 65, chunk chargé,
+  `GO_HOME` aucun, coordinateur actif, données écrivables.
+- **[FAIT] Pas de reprise de Follow** : `grep -c '[INTENT]' latest.log` = **0** après le
+  redémarrage ; `a87` reste à `(122,63,-4)` à 01:44:39 et 01:49:29, et ne suit pas le testeur qui
+  marche 12–15 blocs (rapport utilisateur) ; `/miyabi debug nearby 32` répond **2** (rapport
+  utilisateur).
+- **[FAIT] Chunk et anomalies** : reset à **01:43:18**, status à **01:44:28** : `ChunkEvent.Load =
+  0 | fenetre 70 s | actif oui`, aucune ligne `[CHUNK]`. Aucune exception `com.miyabi` ; dernier
+  crash-report daté du **2026-12-03**, aucun nouveau. M9 est **FAIT**. Le despawn `NOT_FOUND`
+  postérieur a passé `a87` `ADMIN` ; les chiffres M9 ci-dessus sont ceux d'avant ce despawn.
+- **[FAIT] Copies** : `server-latest-stop-m9.log.gz` (rotation de `latest.log`) porte
+  `Stopping the server`/`Stopping server` aux lignes 218–219 et la sauvegarde des chunks à partir
+  de la ligne 222 ; `server-latest-m9-notfound.log` porte `Done (7.139s)!` (ligne 13), les profils
+  (22–23), le cycle de vie (60–62), le chunk (68) et le despawn (101) ; `client-fml-refus-m9.log`
+  porte l'identité de 01:36:54 (ligne 46737).
+- **[FAIT]** Aucun code modifié ; aucun commit, staging, push ou fetch.
+
+## Addendum A11 — 2026-12-06 — Point de clôture : PARTIEL (renvoi §9.4)
+
+- **[FAIT] Verdict proposé : PARTIEL** ; détail, preuves, blockers et limites dans
+  `TICKET_P4A_LAN_01.md` §9.4. Aucun **ÉCHEC** constaté.
+- **[FAIT] État courant** : `a87` est `ADMIN` sans entité ; `b2fc` est `NONE` (entité 59), seul
+  compagnon disponible pour les contrôles restants.
+- **[FAIT]** Aucun code modifié, aucun test unitaire relancé, aucun commit, staging, push ou fetch.
+
+## Addendum A12 — 2026-12-06 — Captures GUI des six ordres : preuve visuelle levée ; M8 préparé
+
+- **[FAIT] Six captures** : PNG 854×480 pris le 2026-12-06 entre 02:43:48 et 02:44:45, dans
+  l'ordre Follow, Stay, Come, Go home, Rest, Wander. Copies `p4a-01-*.png` dans
+  `server-t4-t6/backups/p4a-lan-01/gui/`, SHA-256 identiques aux sources ; manifeste
+  `gui/PREUVES-GUI.md`.
+- **[FAIT] Pieds de page littéraux** (lus sur les captures) :
+  - `Server reply: Follow — accepted`
+  - `Server reply: Stay — accepted`
+  - `Server reply: Come — accepted`
+  - `Server reply: Go home — accepted`
+  - `Server reply: Rest — accepted`
+  - `Server reply: Wander — accepted`
+
+  Chaque capture suit de 1–2 s l'acquittement `Ack recu : OK` côté client (totaux 1 à 6) et
+  l'`[INTENT]` serveur correspondant ; détail dans `TICKET_P4A_LAN_01.md` §8.3, deuxième passe.
+- **[FAIT] P0.5/P0.10** : la réserve de preuve visuelle est levée. Le verdict reste **PARTIEL**
+  pour M8 seul ; `NOT_FOUND` et deux clients restent des limites de couverture.
+- **[FAIT] Libellé** : le pied de page relève de P0.5 (six ordres acceptés) et P0.10 (preuves),
+  pas de P0.4 (thread, déjà satisfait par les `[NET-THREAD]`). Les mentions « P0.4 » des addenda
+  A7/A8 sont historiques et ne sont pas réécrites ; la lecture correcte est « preuve
+  d'acceptation/visuelle ».
+- **[FAIT] Préflight M8** : `level.dat` donne le spawn `(288,64,-156)` ; le foyer `(107,63,-8)`
+  est à ≈234 blocs, donc hors de la zone ±128 blocs maintenue chargée par
+  `ChunkProviderServer.unloadChunksIfNotNearSpawn` en 1.7.10. À 02:51:37, `b2fc` est vivant,
+  chunk `(7,-1)` chargé, dernière position `(125,63,-6)`, foyer à ≈18 blocs : M8 n'est pas
+  encore en place ; il faut reculer à ≈x=280.
+- **[PROPOSITION] Contrôle du déchargement** : après la fenêtre M8, `debug chunks reset`, puis
+  téléporter le joueur au foyer et lire `[CHUNK]`. Un `load (6,-1)` **après** la fenêtre prouve
+  que le chunk était déchargé pendant M8 ; son absence signifie que le `0` de M8 est un faux
+  positif. Le chargement de contrôle reste hors fenêtre.
+- **[FAIT]** Aucun code modifié ; aucun commit, staging, push ou fetch ; serveur et client laissés
+  en marche ; arbre non propre inchangé.
+
+## Addendum A13 — 2026-12-06 — Corrections après audit du tour
+
+- **[FAIT] Renvoi** : la procédure M8 est en `TICKET_P4A_LAN_01.md` **§2.4**, pas §6 (qui traite du
+  redémarrage M9).
+- **[FAIT] Direction** : depuis x≈125, **s'éloigner vers l'est** jusqu'à x≈280 ; le mot « reculer »
+  employé dans A12 était ambigu et faux (le foyer est à x=107). Critère : **foyer-compagnon
+  ≥140** (compagnon x≥247), **joueur-compagnon ≤48** (viser ≤16), `Miyabi Companion #59` visible
+  et sélectionné dans `M`.
+- **[FAIT] Contrôle** : le `load (6,-1)` après la fenêtre prouve l'état **au moment du contrôle**,
+  pas pendant toute la fenêtre. La procédure exige désormais 60 s de stabilisation avant le reset,
+  le `status` M8 relevé avant le reset, la vérification que le compagnon n'a pas bougé vers le
+  foyer, et la lecture des 50 premières lignes. Une absence de `(6,-1)` peut aussi venir d'un
+  contrôle raté (téléport refusé, plafond atteint) : dans ce cas, M8 est **NON VÉRIFIÉ**.
+- **[FAIT] Délais** : A12 dit « 1–2 s après l'`[INTENT]` » ; c'est faux pour Come (02:44:13 →
+  02:44:16, 3 s). Lire **1–2 s après l'`Ack`** et **1–3 s après l'`[INTENT]`**.
+- **[FAIT] Plafond** : `MAX_LOG_LINES=50` ; le journal contient exactement 50 lignes, la dernière à
+  02:29:55. Le silence `[CHUNK]` après cette heure n'est pas interprétable et ne constitue pas une
+  fenêtre M8.
+- **[FAIT] Tickets** : `world-p4a-lan/forcedchunks.dat` (22 octets) contient une `TicketList` vide ;
+  aucun ticket Forge **persisté** ne retient `(6,-1)`. Un éventuel ticket en mémoire n'est pas
+  couvert par ce fichier ; le contrôle tranche.
+- **[FAIT] Référence M2** : les lignes `[CHUNK]` de M2 sont dans `fml-server-3.log` ligne 36033 et
+  la copie `server-fml-m2.log`, pas dans le `fml-server-latest.log` courant.
+- **[FAIT] Notes §8.3** : `a87` est `ADMIN` sans entité, d'où la seule ligne `#59` ; les `Ack` 1–6
+  sont post-reconnexion (01:36:52) ; journaux client 46875–46881 et serveur 36385–36402.
+- **[FAIT]** Aucun code modifié ; aucun commit, staging, push ou fetch ; `.tmp` supprimé avant la
+  clôture.
+
+## Addendum A14 — 2026-12-06 — M8 exécuté : 0 chargement, contrôle `(6,-1)`, verdict OK
+
+- **[FAIT] Mise en place** : compagnon `b2fc…` à `(279, 87, 11)`, chunk `(17, 0)`, foyer
+  `(107, 63, -8)` : **174,7 blocs** en 3D (173,0 horizontal) ≥ 140. L'ordre a été accepté ; la
+  distance joueur-compagnon exacte n'a pas été relevée, mais l'acceptation prouve **≤ 48**
+  (`MAX_COMMAND_DISTANCE`).
+- **[FAIT] Préflight** : à 03:33:58, `debug profile` donne `NONE`, entité 59, chunk chargé ;
+  `debug lifecycle` à 03:34:04 confirme propriétaire en ligne, entité 59 vivante, chunk
+  `lastKnown` chargé, `GO_HOME` aucun. Position stable de 03:33:58 à 03:35:16 (78 s).
+- **[FAIT] Mesure** : reset à 03:35:21 ; un seul clic **Go home** à 03:35:43 (`[NET-THREAD]` +
+  `[INTENT] ORDER_GO_HOME installe a 260723`, `Ack recu : OK` total 9). `status` à 03:36:55 :
+  **0 / 94 s**, soit **72 s après l'ordre** ; position toujours `(279, 87, 11)` à 03:37:02
+  (79 s). Un premier `status` à 03:35:51 (8 s après le clic) a été écarté comme trop précoce ;
+  la réponse « 60 s immobile » du testeur, arrivée elle aussi avant 60 s réelles, **n'est pas la
+  preuve**. La preuve retenue est le `status` de **03:36:55 (72 s)** et **0 ligne `[CHUNK]` de
+  03:35:21 à 03:37:20** (97 s après l'ordre en fin de fenêtre). La sauvegarde ServerUtilities de
+  03:36:37–47 (`chunk flush`) n'a ajouté aucun `[CHUNK]`.
+  Contrôle direct : **0** ligne `[CHUNK]` entre 03:35:21 et 03:37:20 dans
+  `fml-server-latest.log` ; la première postérieure est `#1 (6,-1)` à 03:37:26.
+- **[FAIT] Contrôle** : reset à 03:37:20, `tp Dreeper160 107 63 -8` à 03:37:26 :
+  **`[CHUNK] load #1 dim 0 chunk (6,-1)`** est la première ligne après le reset ; dans la console,
+  elle précède le `Teleported`, et dans les deux copies les deux événements sont horodatés
+  03:37:26. Puis 188 chargements / 16 s. Le chunk du foyer était donc déchargé au moment du
+  contrôle ; son chargement est hors fenêtre M8.
+- **[FAIT] Après le départ** : `debug lifecycle` à 03:37:42 : `UNLOAD`, aucune revendication,
+  aucune entité, chunk `lastKnown` non chargé, dernière position `(279, 87, 11)`, propriétaire
+  en ligne : le compagnon n'a pas rejoint le foyer.
+- **[FAIT] Preuves** : copies `server-latest-m8.log`, `server-fml-m8.log`, `client-fml-m8.log`
+  dans `server-t4-t6/backups/p4a-lan-01/logs/`, SHA-256 et limites dans `PREUVES-M8.md`.
+- **[FAIT] Verdict** : `TICKET_P4A_LAN_01.md` §8.4 et §9.4 passent de **NON VÉRIFIÉ/PARTIEL**
+  à **FAIT/OK**. Réserves : le contrôle prouve l'état au moment du contrôle, pas pendant toute
+  la fenêtre ; la distance joueur-compagnon exacte et le pied de page M8 n'ont pas été
+  transcrits ; le garde ne journalise pas, l'exécution de la tâche est inférée de l'absence de
+  déplacement et de chargement. `NOT_FOUND` et deux clients restent des limites de couverture,
+  pas des blockers.
+- **[FAIT]** Aucun code modifié ; aucun commit, staging, push ou fetch ; serveur et client
+  laissés en marche ; `.tmp` absent.
+
+## Addendum A15 — 2026-12-06 — Arrêt du serveur après clôture
+
+- **[DÉCISION]** Demande utilisateur : « coupe le serveur on reprendra plus tard ».
+- **[FAIT] Arrêt** : commande console `stop` à **03:57:51** ; `Stopping the server` et
+  `Stopping server` (`latest.log` 275–276) ; sauvegarde des joueurs et des mondes ;
+  `FMLServerStoppedEvent` jusqu'à 03:57:58 ; session PTY terminée avec **exitCode 0**
+  (transcript console ; preuve durable : PID absent, port libre, copie ci-dessous).
+- **[FAIT] Vérifications** : PID **10480 absent** (wrapper 17336 absent) ; aucun socket
+  **LISTENING** sur **25565** ; au moment du contrôle, seules des connexions `TIME_WAIT` côté
+  client, depuis expirées (aucune connexion 25565). Aucune **exception** `com.miyabi` après
+  `Stopping the server` ; les événements Forge normaux `FMLServerStoppingEvent`,
+  `FMLModIdMappingEvent` et `FMLServerStoppedEvent` sont reçus par `miyabicompanions`
+  (03:57:51–58), sans erreur. Aucune exception horodatée pendant l'arrêt ; seule une ligne
+  **DEBUG** EndlessIDs à 03:57:58 dit « not explicitly an error ». Les `ClassNotFoundException` /
+  `LoaderException` GalaxySpace/MoreFunQuicksand/Galacticraft du journal FML datent du
+  **démarrage** (01:33–01:35), pas de l'arrêt.
+- **[FAIT] Sauvegardes** : `latest.log` 277 (`Saving players`), 278 (`Saving worlds`),
+  **279–332 : 54** lignes `Saving chunks for level`. Copie figée
+  `server-t4-t6/backups/p4a-lan-01/logs/server-latest-stop-0357.log` (58 lignes), SHA-256
+  `3909b6033bd6592c05bf9f43eb7909b4263ef9115524c4e874c4a5b91514cb72`.
+  `data/miyabi_companions.dat` : gzip valide, **583 o** (1677 o décompressés), **4 profils**
+  (dont `a87f8c68…` et `b2fc4883…`), dernière écriture **03:37:32** — aucun changement après.
+- **[FAIT] Conséquence** : session `Dreeper160` terminée ; le client GTNH s'est fermé après
+  l'arrêt (journal client jusqu'à 03:58:03), sans que l'agent le ferme ; aucune ligne
+  `lost connection` côté serveur (l'arrêt ferme la session avant). `PrismLauncher` reste ouvert
+  (PID 18768). La reprise n'est pas exécutée ici (redémarrage ultérieur à autoriser).
+- **[FAIT] Réserve** : `session.lock` (8 o) n'a pas été réécrit (mtime 01:36:05) ; aucun
+  processus serveur ne le détient. À vérifier au prochain démarrage si le monde se prétend déjà
+  utilisé ; ce n'est pas une corruption observée.
+- **[FAIT]** Aucun code modifié ; aucun commit, staging, push ou fetch ; la sonde temporaire et
+  l'arbre non propre restent inchangés.
+
+## Addendum A16 — 2026-12-06 — Checklist de reprise préparée, sans rien lancer
+
+- **[DÉCISION]** Demande utilisateur : « Prépare une courte checklist de reprise pour
+  P4A-LAN-01 (session.lock, 4 profils, état des compagnons) et propose les suites les plus
+  utiles pour la prochaine session, sans rien lancer. »
+- **[FAIT] Livrable** : `CHECKLIST_REPRISE_P4A_LAN_01.md` — état figé, contrôles avant
+  démarrage (`session.lock`, `.dat`, configuration/jars), contrôles après démarrage
+  (`debug stats` / `debug profiles`), état attendu des compagnons (`a87` **ADMIN**,
+  `b2fc` **UNLOAD**, 2 **DEATH**) et suites classées. La checklist est la source de référence
+  pour les valeurs ; cet addendum en résume les preuves.
+- **[FAIT] Contrôles en lecture seule** : aucun `java.exe` ; aucune écoute sur 25565 ;
+  `session.lock` **8 o**, mtime **01:36:05** ; `.dat` **583 o**, SHA-256
+  `d4789015c8d906aee0cfb4b5adbf99f96d228aeea8ff4fbd2aa362d1e6e39d80`, mtime **03:37:32**,
+  gzip valide ; `server.properties` (`world-p4a-lan`, 25565, `online-mode=false`) ;
+  `S:ownerOfflinePolicy=STAY` ; un seul jar serveur `d80ddc43…`. **Aucun serveur, client,
+  monde ni build lancé.**
+- **[FAIT] Interprétation** : les 4 profils viennent de A15 ; `a87` **ADMIN** du despawn de
+  01:52:07 (A9) ; les deux **DEATH** du `debug profiles` de 01:53:06 ; `b2fc` **UNLOAD** du relevé
+  de 03:37:42. Le SHA du `.dat` est nouveau. `b2fc` reste `UNLOAD` tant que le chunk `(17,0)`
+  n'est pas chargé ; `a87` est terminal `ADMIN`. Aucun test de reprise n'a été exécuté ; le
+  chemin de recréation de `b2fc` après redémarrage reste une **[HYPOTHÈSE]**. Détail des
+  contrôles dans `CHECKLIST_REPRISE_P4A_LAN_01.md`.
+- **[PROPOSITION] Suites proposées** : reprise de contrôle ; décision sur la sonde temporaire ;
+  fermeture de `NOT_FOUND` par harnais ; campagne deux clients/4b ; finitions M8 optionnelles ;
+  décision configuration/monde. Aucune n'est engagée.
+- **[FAIT] Git** : branche `master`, HEAD `34e5d3c` ; arbre non propre avant et après :
+  `RAPPORT.md` modifié ; `TICKET_P4A_LAN_01.md`, `CHECKLIST_REPRISE_P4A_LAN_01.md` et
+  `src/main/java/com/miyabi/companions/lifecycle/ChunkLoadProbe.java` non suivis ;
+  `CommandMiyabi.java` et `CompanionLifecycleHandler.java` modifiés par la sonde antérieure.
+  Aucun commit, staging, push ou fetch ; état distant **[INCONNU]**.
+- **[FAIT]** Aucun code modifié **par cette préparation** ; l'arbre reste non propre
+  (sonde temporaire). Le verdict P4A-LAN-01 reste **OK** avec les mêmes limites.
+
+## Addendum A17 — 2026-12-06 — Dossier de décision de clôture 4a préparé
+
+- **[DÉCISION]** Demande utilisateur : « Prépare la décision de clôture de la phase 4a : liste
+  les limites à accepter et le plan de retrait de la sonde avec remise en état de la
+  configuration, sans rien exécuter pour l'instant. »
+- **[FAIT] Livrable** : `P4A_CLOTURE.md` — décision proposée (confirmation de A11 + levée de la
+  dérogation LAN mono-client), limites **L1–L9**, plan de retrait de la sonde en huit étapes
+  (P0–P8), choix de jar **J1/J2**, restauration `world-p3-10` / `GO_HOME` et retour arrière.
+- **[FAIT] Constat historique** : **A11** (2026-12-03, commit `69d3250`) a **déjà clos 4a avec
+  dérogations** ; le volet **LAN** y était une dérogation **à prononcer**. `P4A-LAN-01` couvre ce
+  volet pour un **serveur dédié mono-joueur**. La décision proposée est donc une **confirmation**
+  avec acceptation des limites, pas une réouverture.
+- **[FAIT] Limites listées** : `NOT_FOUND` non vérifié ; deux clients/`NOT_OWNER`/4b N/A par
+  dérogation ; interprétation LAN mono-client (§0.3) ; GUI validée à ≤16 blocs ; preuve chunk
+  datée par une sonde temporaire ; un seul cycle de redémarrage ; aucune mesure de performance ;
+  M8 prouvé au contrôle ; latence/pertes d'un vrai réseau non mesurées. `b2fc` reste `UNLOAD`
+  sans perte, recréation après redémarrage non observée.
+- **[FAIT] Vérifications en lecture seule** : `git diff 65cdf6d 34e5d3c` ne change que
+  `RAPPORT.md` et `TEST_PROTOCOL_P4A_05.md` (code identique) ; `build/libs/miyabicompanions-65cdf6d.jar`
+  = **197 888 o**, SHA `8b9d740c45278667375e6a475f2d73f50ccc3a97c0264f753e9da51205ae0e20`,
+  **0** `ChunkLoadProbe` ; configuration actuelle `world-p4a-lan` / `STAY`, sauvegardes `.orig`
+  `world-p3-10` / `GO_HOME`.
+- **[PROPOSITION] Décisions attendues** : D1 clôture + L1–L9 ; D2 LAN mono-client ; D3 jar J1
+  (recommandé) ou J2 ; D4 périmètre serveur ; D5 instance client ; D6 Git (non suivis par défaut).
+- **[FAIT] Aucune exécution** : aucun serveur, client, monde ni build lancé ; aucun code,
+  configuration ou monde modifié. Git : `master`, HEAD `34e5d3c` ; `RAPPORT.md` modifié ;
+  `P4A_CLOTURE.md`, `TICKET_P4A_LAN_01.md`, `CHECKLIST_REPRISE_P4A_LAN_01.md` et
+  `ChunkLoadProbe.java` non suivis ; `CommandMiyabi.java` et `CompanionLifecycleHandler.java`
+  modifiés par la sonde antérieure ; jar serveur `d80ddc43…`. Aucun commit, staging, push ou
+  fetch ; état distant **[INCONNU]**.
+
+## Addendum A18 — 2026-12-06 — Clôture de la phase 4a signée : L1–L9 acceptées
+
+- **[DÉCISION]** Utilisateur, 2026-12-06 : « Cloturons cxette paertie en acceptant les limites
+  eventuelles. » Interprétation retenue : **option A** de `P4A_CLOTURE.md` §3.1 ; D1 et D2 sont
+  décidées, **D3–D5 ne sont pas autorisées** par ce message.
+- **[FAIT] Décision** : la clôture **A11** du 2026-12-03 est confirmée ; le **volet LAN** est
+  couvert pour un **serveur dédié mono-joueur** (`P4A-LAN-01`, verdict OK) ; les limites
+  **L1–L9** sont acceptées comme limites de couverture ; la **4b n'est pas ouverte**.
+- **[FAIT] Détail des limites acceptées** : `NOT_FOUND` non vérifié ; deux clients/`NOT_OWNER`/4b
+  N/A ; LAN mono-client ; GUI à ≤16 blocs ; sonde temporaire ; un seul cycle de redémarrage ;
+  aucune mesure de performance ; M8 prouvé au contrôle ; latence/pertes non mesurées.
+- **[FAIT] Documents mis à jour** : `P4A_CLOTURE.md` (statut, §0, §3, §4, §8, §10),
+  `TICKET_P4A_LAN_01.md` (§9.3 et §9.4) et cet addendum ; index `INT-20261205-08` passé à
+  « addenda A12–A18 ».
+- **[FAIT] Aucune exécution** : aucun serveur, client, monde ni build lancé ; aucun code,
+  configuration ou monde modifié. La sonde est **toujours** dans `src/` et dans le jar
+  `d80ddc43…` ; `level-name=world-p4a-lan` et `S:ownerOfflinePolicy=STAY` restent en place.
+- **[FAIT] Git** : `master`, HEAD `34e5d3c` ; `RAPPORT.md` modifié ; `P4A_CLOTURE.md`,
+  `TICKET_P4A_LAN_01.md`, `CHECKLIST_REPRISE_P4A_LAN_01.md` et `ChunkLoadProbe.java` non suivis ;
+  `CommandMiyabi.java` et `CompanionLifecycleHandler.java` modifiés par la sonde antérieure.
+  Aucun commit, staging, push ou fetch ; état distant **[INCONNU]**.
+- **[PROPOSITION] Reste à faire, non autorisé** : D3 (jar **J1** recommandé), D4 (serveur),
+  D5 (client), archivage de la sonde, restauration `world-p3-10` / `GO_HOME`. Aucune n'est
+  engagée par la clôture.
 
 ---
 
