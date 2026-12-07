@@ -1,7 +1,9 @@
 package com.miyabi.companions.lifecycle;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -25,6 +27,12 @@ import com.miyabi.companions.sim.EmotionSystem;
 import com.miyabi.companions.sim.NeedNotificationService;
 import com.miyabi.companions.sim.NeedsSystem;
 import com.miyabi.companions.sim.SimulationPilot;
+import com.miyabi.companions.sim.scheduler.CompanionScheduler;
+import com.miyabi.companions.sim.scheduler.CostEstimator;
+import com.miyabi.companions.sim.scheduler.LodTier;
+import com.miyabi.companions.sim.scheduler.PerfSnapshot;
+import com.miyabi.companions.sim.scheduler.TickBudget;
+import com.miyabi.companions.sim.scheduler.WorkKind;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -53,9 +61,6 @@ public final class SimulationHandler {
     /** Intervalle d'une passe, en ticks serveur. */
     public static final int PASS_INTERVAL_TICKS = 20;
 
-    /** Nombre maximal de profils traités par passe, pour borner le coût. */
-    private static final int MAX_PROFILES_PER_PASS = 64;
-
     /** Rayon, en blocs, dans lequel le propriétaire est considéré comme présent. */
     private static final double OWNER_NEARBY_DISTANCE = 16.0D;
 
@@ -64,7 +69,24 @@ public final class SimulationHandler {
 
     private CompanionWorldData data;
     private int ticks;
-    private int cursor;
+    /** Temps du monde de la passe en cours, lu par le travail ordonnancé. */
+    private long worldTick;
+    /** Serveur de la passe en cours ; le résolveur de LOD en a besoin. */
+    private MinecraftServer currentServer;
+    /** Ordonnanceur de la 4b ; nul tant qu'aucun monde n'est chargé. */
+    private CompanionScheduler scheduler;
+    /** Événements drainés par la passe de besoins, à transmettre à celle des émotions. */
+    private final Map<UUID, List<CompanionEvent>> pendingEmotions = new HashMap<>();
+    /**
+     * Entité revendiquée par profil, résolue une seule fois par tick.
+     *
+     * <p>
+     * Le résolveur de LOD et le travail ordonnancé demandent la même entité au même tick. Sans ce
+     * cache, chaque profil coûtait deux recherches pour rien. Le cache est vidé à chaque passe et
+     * au déchargement du monde.
+     * </p>
+     */
+    private final Map<UUID, EntityCompanion> entityCache = new HashMap<>();
 
     private SimulationHandler() {
         this.pilot = new SimulationPilot(
@@ -116,9 +138,16 @@ public final class SimulationHandler {
         try {
             this.data = CompanionWorldData.get(event.world);
             this.ticks = 0;
-            this.cursor = 0;
+            this.worldTick = 0L;
             this.notifications.clear();
             this.pilot.reset();
+            this.pendingEmotions.clear();
+            // Budget recréé à chaque monde : une valeur de configuration modifiée entre deux
+            // parties doit s'appliquer sans redémarrer la JVM.
+            this.scheduler = new CompanionScheduler(
+                new TickBudget(Math.max(Config.MIN_TICK_BUDGET_MICROS, Config.tickBudgetMicros)),
+                new CostEstimator(),
+                System::nanoTime);
             if (!this.data.isSafeToWrite()) {
                 MiyabiCompanions.LOG.error(
                     "Miyabi Companions : fichier de profils illisible ; simulation désactivée pour ne pas l'écraser.");
@@ -137,8 +166,12 @@ public final class SimulationHandler {
         if (event.world.provider != null && event.world.provider.dimensionId == 0) {
             this.data = null;
             this.ticks = 0;
-            this.cursor = 0;
+            this.worldTick = 0L;
+            this.currentServer = null;
+            this.scheduler = null;
             this.notifications.clear();
+            this.pendingEmotions.clear();
+            this.entityCache.clear();
             this.pilot.reset();
         }
     }
@@ -251,8 +284,18 @@ public final class SimulationHandler {
         return changed;
     }
 
+    /**
+     * Une passe : les profils connus sont déclarés à l'ordonnanceur, qui décide ce qui tourne.
+     *
+     * <p>
+     * Depuis la 4b, la boucle fixe de 20 ticks est remplacée par {@link CompanionScheduler} : les
+     * besoins restent à 20 ticks en {@code FULL} comme en {@code NEAR}, les émotions ralentissent
+     * en {@code NEAR}, et le budget borne le temps passé. Aucun chunk n'est chargé : un profil sans
+     * entité chargée est simplement ignoré par le travail.
+     * </p>
+     */
     private void pass(MinecraftServer server) {
-        if (!isActive()) {
+        if (!isActive() || this.scheduler == null) {
             return;
         }
         WorldServer overworld = server.worldServerForDimension(0);
@@ -261,31 +304,119 @@ public final class SimulationHandler {
         }
         long now = overworld.getTotalWorldTime();
         List<CompanionProfile> snapshot = new ArrayList<>(this.data.all());
-        int size = snapshot.size();
-        if (size == 0) {
+        if (snapshot.isEmpty()) {
             return;
         }
 
-        int count = Math.min(size, MAX_PROFILES_PER_PASS);
-        for (int i = 0; i < count; i++) {
-            CompanionProfile profile = snapshot.get((this.cursor + i) % size);
-            try {
-                EntityCompanion entity = findClaimedEntity(server, profile.getUuid());
-                if (entity == null) {
-                    continue;
-                }
-                boolean ownerNearby = isOwnerNearby(server, profile.getOwnerUuid(), entity);
-                if (this.pilot.tick(profile, now, ownerNearby)) {
+        List<UUID> known = new ArrayList<>(snapshot.size());
+        for (CompanionProfile profile : snapshot) {
+            known.add(profile.getUuid());
+        }
+        this.scheduler.retainOnly(known);
+        for (UUID profileUuid : known) {
+            this.scheduler.register(profileUuid);
+        }
+
+        this.worldTick = now;
+        this.currentServer = server;
+        this.entityCache.clear();
+        try {
+            this.scheduler.tick(now, this::runWork, this::resolveLod);
+        } catch (RuntimeException e) {
+            MiyabiCompanions.LOG.error("Miyabi Companions : ordonnanceur en échec au tick " + now, e);
+        }
+    }
+
+    /** Travail exécuté par l'ordonnanceur : une seule couche à la fois. */
+    private void runWork(UUID profileUuid, WorkKind kind) {
+        CompanionProfile profile = this.data == null ? null : this.data.get(profileUuid);
+        if (profile == null || this.currentServer == null) {
+            return;
+        }
+        EntityCompanion entity = cachedEntity(profileUuid);
+        if (entity == null) {
+            return;
+        }
+        try {
+            if (kind == WorkKind.NEEDS) {
+                SimulationPilot.NeedsPass pass = this.pilot.tickNeeds(
+                    profile,
+                    this.worldTick,
+                    isOwnerNearby(this.currentServer, profile.getOwnerUuid(), entity));
+                this.pendingEmotions.put(profileUuid, pass.events());
+                if (pass.changed()) {
                     this.data.markChanged(profile);
                 }
                 if (profile.getNeed(NeedType.ATTENTION) <= NeedType.CRITICAL_THRESHOLD) {
                     notifyOwner(profile);
                 }
-            } catch (RuntimeException e) {
-                MiyabiCompanions.LOG.error("Miyabi Companions : passe en échec pour " + profile.getUuid(), e);
+            } else if (kind == WorkKind.EMOTIONS) {
+                List<CompanionEvent> events = this.pendingEmotions.remove(profileUuid);
+                if (this.pilot.tickEmotions(profile, this.worldTick, events)) {
+                    this.data.markChanged(profile);
+                }
             }
+        } catch (RuntimeException e) {
+            MiyabiCompanions.LOG
+                .error("Miyabi Companions : travail " + kind.label() + " en échec pour " + profileUuid, e);
         }
-        this.cursor = (this.cursor + count) % size;
+    }
+
+    /**
+     * Niveau de simulation d'un profil, calculé depuis le joueur le plus proche de son entité.
+     *
+     * <p>
+     * <b>La distance ne produit jamais {@code DORMANT}.</b> Un compagnon chargé mais loin d'un
+     * joueur reste {@code NEAR} : ses besoins continuent de s'intégrer en temps de monde, sinon sa
+     * satiété se figerait pendant l'absence puis s'effondrerait au retour. {@code DORMANT} ne
+     * s'applique que si aucune entité n'est chargée — le profil attend alors sans être simulé.
+     * </p>
+     */
+    @SuppressWarnings("unchecked")
+    private LodTier resolveLod(UUID profileUuid) {
+        if (!Config.enableLod || this.currentServer == null) {
+            return LodTier.FULL;
+        }
+        EntityCompanion entity = cachedEntity(profileUuid);
+        if (entity == null) {
+            return LodTier.DORMANT;
+        }
+        List<EntityPlayerMP> players = this.currentServer.getConfigurationManager().playerEntityList;
+        double nearest = Double.MAX_VALUE;
+        for (EntityPlayerMP player : players) {
+            if (player == null || player.dimension != entity.dimension) {
+                continue;
+            }
+            nearest = Math.min(nearest, player.getDistanceSq(entity.posX, entity.posY, entity.posZ));
+        }
+        if (nearest == Double.MAX_VALUE) {
+            // Aucun joueur dans cette dimension : chunk chargé par un autre moyen, on simule
+            // quand même, au niveau le plus léger.
+            return LodTier.NEAR;
+        }
+        return LodTier.forDistanceSq(nearest, Config.lodFullDistance, Config.lodNearDistance);
+    }
+
+    /** Entité d'un profil, cherchée au plus une fois par tick. */
+    private EntityCompanion cachedEntity(UUID profileUuid) {
+        if (this.entityCache.containsKey(profileUuid)) {
+            return this.entityCache.get(profileUuid);
+        }
+        EntityCompanion entity = this.currentServer == null ? null : findClaimedEntity(this.currentServer, profileUuid);
+        this.entityCache.put(profileUuid, entity);
+        return entity;
+    }
+
+    /** Photographie des compteurs de l'ordonnanceur ; vide s'il n'est pas encore actif. */
+    public PerfSnapshot perfSnapshot() {
+        return this.scheduler == null ? PerfSnapshot.empty() : this.scheduler.snapshot();
+    }
+
+    /** Remet les compteurs à zéro pour ouvrir une fenêtre de mesure. */
+    public void resetPerfCounters() {
+        if (this.scheduler != null) {
+            this.scheduler.resetCounters();
+        }
     }
 
     private EntityCompanion findClaimedEntity(MinecraftServer server, UUID profileUuid) {

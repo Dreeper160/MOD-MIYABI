@@ -85,6 +85,24 @@ public final class SimulationPilot {
      * @return vrai si un besoin, une émotion ou un horodatage a changé
      */
     public boolean tick(CompanionProfile profile, long now, boolean ownerNearby) {
+        NeedsPass pass = tickNeeds(profile, now, ownerNearby);
+        boolean changed = pass.changed();
+        changed |= tickEmotions(profile, now, pass.events());
+        return changed;
+    }
+
+    /**
+     * Applique la seule passe de besoins et rend les événements consommés.
+     *
+     * <p>
+     * Séparée de {@link #tickEmotions} pour que l'ordonnanceur puisse les budgéter séparément :
+     * en {@code NEAR}, les besoins restent à 20 ticks et les émotions ralentissent à 40. Les
+     * événements drainés ici doivent être transmis à la passe d'émotions, sinon ils seraient perdus.
+     * </p>
+     *
+     * @throws IllegalArgumentException si le profil est nul ou l'horloge négative
+     */
+    public NeedsPass tickNeeds(CompanionProfile profile, long now, boolean ownerNearby) {
         if (profile == null) {
             throw new IllegalArgumentException("profile must not be null");
         }
@@ -107,7 +125,6 @@ public final class SimulationPilot {
 
         List<CompanionEvent> events = drain(profile.getUuid());
         boolean changed = this.needs.pass(profile, now, ownerNearby, events);
-        changed |= this.emotions.advance(profile, now, events);
 
         if (this.needs.pollIgnoredLongTime(profile)) {
             this.listener.onIgnoredLongTime(profile);
@@ -117,7 +134,44 @@ public final class SimulationPilot {
                     CompanionEventType.IGNORED_LONG_TIME,
                     CompanionEvent.MAX_INTENSITY));
         }
-        return changed;
+        return new NeedsPass(changed, events);
+    }
+
+    /**
+     * Applique la seule passe d'émotions, avec les événements rendus par {@link #tickNeeds}.
+     *
+     * @param events événements consomés par la passe de besoins ; {@code null} vaut liste vide
+     */
+    public boolean tickEmotions(CompanionProfile profile, long now, List<CompanionEvent> events) {
+        if (profile == null) {
+            throw new IllegalArgumentException("profile must not be null");
+        }
+        if (now < 0L) {
+            throw new IllegalArgumentException("now must not be negative");
+        }
+        return this.emotions.advance(profile, now, events == null ? Collections.<CompanionEvent>emptyList() : events);
+    }
+
+    /** Résultat d'une passe de besoins séparée : changement constaté et événements consommés. */
+    public static final class NeedsPass {
+
+        private final boolean changed;
+        private final List<CompanionEvent> events;
+
+        private NeedsPass(boolean changed, List<CompanionEvent> events) {
+            this.changed = changed;
+            this.events = events;
+        }
+
+        /** Vrai si un besoin ou un horodatage a changé. */
+        public boolean changed() {
+            return this.changed;
+        }
+
+        /** Événements consommés, à transmettre à la passe d'émotions. */
+        public List<CompanionEvent> events() {
+            return this.events;
+        }
     }
 
     /**

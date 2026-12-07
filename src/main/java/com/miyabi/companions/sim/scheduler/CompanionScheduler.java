@@ -1,0 +1,340 @@
+package com.miyabi.companions.sim.scheduler;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Ordonnanceur budgété des travaux de simulation.
+ *
+ * <p>
+ * Un seul passage par tick serveur, comme le demande {@code PERFORMANCE.md} §3 : les travaux sont
+ * admis un par un tant que le budget restant le permet, puis le tick s'arrête. Un travail commencé
+ * n'est jamais interrompu ; le dépassement est donc borné à son pire cas, et la dette mesurée est
+ * retirée du tick suivant par {@link TickBudget}.
+ * </p>
+ *
+ * <p>
+ * Équité : le point de départ de la tournée avance d'un cran à chaque tick, et un travail refusé
+ * depuis {@value #STARVATION_LIMIT_TICKS} ticks est exécuté de force (son coût devient de la dette).
+ * Aucun profil ne peut donc attendre indéfiniment derrière un voisin plus lourd.
+ * </p>
+ *
+ * <p>
+ * Aucune référence Minecraft : l'horloge et le travail sont injectés. C'est ce qui permet de
+ * simuler 10 000 ticks dans un test, sans monde ni serveur.
+ * </p>
+ */
+public final class CompanionScheduler {
+
+    /** Nombre de tours sans admission après lequel un travail est exécuté de force. */
+    public static final int STARVATION_LIMIT_TICKS = 100;
+
+    /** Horloge monotone, en nanosecondes. */
+    public interface NanoClock {
+
+        /** Temps courant, en nanosecondes. */
+        long nanoTime();
+    }
+
+    /** Travail à exécuter pour un profil. */
+    public interface Work {
+
+        /** Exécute le travail demandé ; les exceptions sont laissées à l'appelant. */
+        void run(UUID profileUuid, WorkKind kind);
+    }
+
+    /** Résolution du niveau de simulation d'un profil, évaluée au plus une fois par tick. */
+    public interface LodResolver {
+
+        /** Niveau applicable à ce profil. */
+        LodTier resolve(UUID profileUuid);
+    }
+
+    private static final WorkKind[] SCHEDULED = { WorkKind.NEEDS, WorkKind.EMOTIONS };
+
+    private final TickBudget budget;
+    private final CostEstimator estimator;
+    private final NanoClock clock;
+    private final Map<UUID, Entry> entries = new LinkedHashMap<>();
+    private final List<UUID> order = new ArrayList<>();
+
+    private int cursor;
+    private long ticks;
+    private long runs;
+    private long deferred;
+    private long forced;
+    private long quarantinedSkips;
+    private long totalMicros;
+    private long maxWorkMicros;
+    private long maxTickMicros;
+    private long overruns;
+    private long maxOvershootMicros;
+    private long lastTickMicros;
+    private int lastTickItems;
+    private int lodFull;
+    private int lodNear;
+    private int lodDormant;
+
+    /**
+     * @throws IllegalArgumentException si un collaborateur est nul
+     */
+    public CompanionScheduler(TickBudget budget, CostEstimator estimator, NanoClock clock) {
+        if (budget == null) {
+            throw new IllegalArgumentException("budget must not be null");
+        }
+        if (estimator == null) {
+            throw new IllegalArgumentException("estimator must not be null");
+        }
+        if (clock == null) {
+            throw new IllegalArgumentException("clock must not be null");
+        }
+        this.budget = budget;
+        this.estimator = estimator;
+        this.clock = clock;
+    }
+
+    /** Déclare un profil ; un profil déjà connu conserve son échéancier. */
+    public void register(UUID profileUuid) {
+        if (profileUuid == null) {
+            throw new IllegalArgumentException("profileUuid must not be null");
+        }
+        if (!this.entries.containsKey(profileUuid)) {
+            this.entries.put(profileUuid, new Entry(profileUuid));
+            this.order.add(profileUuid);
+        }
+    }
+
+    /** Oublie un profil et son échéancier. */
+    public void unregister(UUID profileUuid) {
+        if (profileUuid != null && this.entries.remove(profileUuid) != null) {
+            this.order.remove(profileUuid);
+            if (this.cursor >= this.order.size()) {
+                this.cursor = 0;
+            }
+        }
+    }
+
+    /** Nombre de profils suivis. */
+    public int size() {
+        return this.entries.size();
+    }
+
+    /**
+     * Oublie les profils absents de la collection, sans toucher aux autres.
+     *
+     * <p>
+     * Appelé à chaque passe avec les profils réellement présents dans les données du monde : un
+     * profil supprimé ne doit pas garder une entrée d'ordonnanceur. L'opération est en O(n) sur les
+     * entrées, une fois par passe.
+     * </p>
+     */
+    public void retainOnly(java.util.Collection<UUID> keep) {
+        if (keep == null) {
+            throw new IllegalArgumentException("keep must not be null");
+        }
+        java.util.Iterator<UUID> iterator = this.order.iterator();
+        while (iterator.hasNext()) {
+            UUID uuid = iterator.next();
+            if (!keep.contains(uuid)) {
+                iterator.remove();
+                this.entries.remove(uuid);
+            }
+        }
+        if (this.cursor >= this.order.size()) {
+            this.cursor = 0;
+        }
+    }
+
+    /** Force un travail à être dû au prochain tick (diagnostic et tests). */
+    public void makeDue(UUID profileUuid) {
+        Entry entry = entry(profileUuid);
+        entry.nextTicks[WorkKind.NEEDS.ordinal()] = 0L;
+        entry.nextTicks[WorkKind.EMOTIONS.ordinal()] = 0L;
+    }
+
+    /** Niveau de simulation retenu au dernier tick pour ce profil. */
+    public LodTier lodOf(UUID profileUuid) {
+        return entry(profileUuid).lod;
+    }
+
+    /**
+     * Exécute un tick d'ordonnancement.
+     *
+     * @param worldTick   temps du monde, en ticks
+     * @param work        travail à exécuter
+     * @param lodResolver résolution du LOD, ou {@code null} pour garder {@code FULL}
+     */
+    public void tick(long worldTick, Work work, LodResolver lodResolver) {
+        if (worldTick < 0L) {
+            throw new IllegalArgumentException("worldTick must not be negative");
+        }
+        if (work == null) {
+            throw new IllegalArgumentException("work must not be null");
+        }
+
+        this.budget.begin();
+        this.ticks++;
+        long tickStart = this.clock.nanoTime();
+        int items = 0;
+        int full = 0;
+        int near = 0;
+        int dormant = 0;
+        boolean stop = false;
+
+        for (int i = 0; i < this.order.size() && !stop; i++) {
+            Entry entry = this.entries.get(this.order.get((this.cursor + i) % this.order.size()));
+            if (entry == null) {
+                continue;
+            }
+            entry.lod = lodResolver == null ? LodTier.FULL : lodResolver.resolve(entry.profileUuid);
+            if (entry.lod == null) {
+                entry.lod = LodTier.FULL;
+            }
+            if (entry.lod == LodTier.FULL) {
+                full++;
+            } else if (entry.lod == LodTier.NEAR) {
+                near++;
+            } else {
+                dormant++;
+            }
+            if (!entry.lod.isActive()) {
+                continue;
+            }
+
+            for (WorkKind kind : SCHEDULED) {
+                int interval = entry.lod.intervalTicks(kind);
+                if (interval <= 0 || entry.nextTicks[kind.ordinal()] > worldTick) {
+                    continue;
+                }
+                if (this.estimator.isQuarantined(kind)) {
+                    this.quarantinedSkips++;
+                    entry.nextTicks[kind.ordinal()] = worldTick + interval;
+                    continue;
+                }
+
+                long estimate = this.estimator.estimateMicros(kind);
+                boolean admitted = this.budget.tryAdmit(estimate);
+                if (!admitted) {
+                    entry.starved[kind.ordinal()]++;
+                    this.deferred++;
+                    if (entry.starved[kind.ordinal()] < STARVATION_LIMIT_TICKS) {
+                        // Rien d'autre n'entrera : on rend le tick au serveur et on reprendra au
+                        // prochain, en commençant par le profil suivant.
+                        stop = true;
+                        break;
+                    }
+                    this.forced++;
+                } else {
+                    entry.starved[kind.ordinal()] = 0;
+                }
+
+                long start = this.clock.nanoTime();
+                try {
+                    work.run(entry.profileUuid, kind);
+                } finally {
+                    // L'horloge est en nanosecondes, les compteurs en microsecondes.
+                    long cost = Math.max(0L, (this.clock.nanoTime() - start) / 1000L);
+                    this.budget.settle(admitted ? estimate : 0L, cost);
+                    this.estimator.record(kind, cost);
+                    this.runs++;
+                    items++;
+                    this.totalMicros += cost;
+                    this.maxWorkMicros = Math.max(this.maxWorkMicros, cost);
+                    entry.nextTicks[kind.ordinal()] = worldTick + interval;
+                }
+            }
+        }
+
+        this.budget.end();
+        long tickMicros = Math.max(0L, (this.clock.nanoTime() - tickStart) / 1000L);
+        this.lastTickMicros = tickMicros;
+        this.lastTickItems = items;
+        this.maxTickMicros = Math.max(this.maxTickMicros, tickMicros);
+        if (tickMicros > this.budget.nominalMicros()) {
+            this.overruns++;
+            this.maxOvershootMicros = Math.max(this.maxOvershootMicros, tickMicros - this.budget.nominalMicros());
+        }
+        this.lodFull = full;
+        this.lodNear = near;
+        this.lodDormant = dormant;
+
+        if (!this.order.isEmpty()) {
+            this.cursor = (this.cursor + 1) % this.order.size();
+        }
+    }
+
+    /** Photographie des compteurs, sans remise à zéro. */
+    public PerfSnapshot snapshot() {
+        StringBuilder quarantined = new StringBuilder();
+        for (WorkKind kind : WorkKind.values()) {
+            if (this.estimator.isQuarantined(kind)) {
+                if (quarantined.length() > 0) {
+                    quarantined.append(", ");
+                }
+                quarantined.append(kind.label());
+            }
+        }
+        return new PerfSnapshot(
+            this.ticks,
+            this.runs,
+            this.totalMicros,
+            this.deferred,
+            this.forced,
+            this.quarantinedSkips,
+            this.overruns,
+            this.maxOvershootMicros,
+            this.budget.debtMicros(),
+            this.maxWorkMicros,
+            this.maxTickMicros,
+            this.lastTickMicros,
+            this.lastTickItems,
+            this.entries.size(),
+            this.lodFull,
+            this.lodNear,
+            this.lodDormant,
+            quarantined.toString());
+    }
+
+    /** Remet tous les compteurs à zéro, sans toucher aux échéanciers ni aux estimations. */
+    public void resetCounters() {
+        this.ticks = 0L;
+        this.runs = 0L;
+        this.deferred = 0L;
+        this.forced = 0L;
+        this.quarantinedSkips = 0L;
+        this.totalMicros = 0L;
+        this.maxWorkMicros = 0L;
+        this.maxTickMicros = 0L;
+        this.overruns = 0L;
+        this.maxOvershootMicros = 0L;
+        this.lastTickMicros = 0L;
+        this.lastTickItems = 0;
+    }
+
+    private Entry entry(UUID profileUuid) {
+        if (profileUuid == null) {
+            throw new IllegalArgumentException("profileUuid must not be null");
+        }
+        Entry entry = this.entries.get(profileUuid);
+        if (entry == null) {
+            throw new IllegalArgumentException("profil inconnu : " + profileUuid);
+        }
+        return entry;
+    }
+
+    /** État ordonnançable d'un profil. */
+    private static final class Entry {
+
+        private final UUID profileUuid;
+        private final long[] nextTicks = new long[WorkKind.values().length];
+        private final int[] starved = new int[WorkKind.values().length];
+        private LodTier lod = LodTier.FULL;
+
+        private Entry(UUID profileUuid) {
+            this.profileUuid = profileUuid;
+        }
+    }
+}

@@ -33,6 +33,7 @@ import com.miyabi.companions.network.CompanionOrderService;
 import com.miyabi.companions.network.MessageCompanionCommand;
 import com.miyabi.companions.persistence.CompanionWorldData;
 import com.miyabi.companions.sim.CompanionEvent;
+import com.miyabi.companions.sim.scheduler.PerfSnapshot;
 import com.miyabi.companions.util.CompanionSpawn;
 
 /**
@@ -103,6 +104,12 @@ public class CommandMiyabi extends CommandBase {
     /** Simulation accélérée d'un profil. */
     private static final String SUB_SIMULATE = "simulate";
 
+    /** Compteurs de l'ordonnanceur budgété (4b). */
+    private static final String SUB_PERF = "perf";
+
+    /** Variante de {@code perf} qui remet les compteurs à zéro. */
+    private static final String PERF_RESET = "reset";
+
     /** Variante de {@code needs} qui applique une restauration. */
     private static final String NEEDS_RESTORE = "restore";
 
@@ -132,7 +139,7 @@ public class CommandMiyabi extends CommandBase {
     @Override
     public String getCommandUsage(ICommandSender sender) {
         return "/miyabi <spawn [joueur] | despawn [rayon] | order <ordre> [uuid] | debug "
-            + "<profile|profiles|owner|nearby|stats|scan|lifecycle|despawn|needs|event|simulate> ...>";
+            + "<profile|profiles|owner|nearby|stats|scan|lifecycle|despawn|needs|event|simulate|perf> ...>";
     }
 
     @Override
@@ -212,6 +219,8 @@ public class CommandMiyabi extends CommandBase {
             debugEvent(sender, args);
         } else if (SUB_SIMULATE.equalsIgnoreCase(args[1])) {
             debugSimulate(sender, args);
+        } else if (SUB_PERF.equalsIgnoreCase(args[1])) {
+            debugPerf(sender, args);
         } else {
             throw new WrongUsageException(getCommandUsage(sender));
         }
@@ -330,6 +339,36 @@ public class CommandMiyabi extends CommandBase {
         }
         boolean changed = SimulationHandler.INSTANCE.simulate(profile, ticks);
         send(sender, "Miyabi Companions : " + CommandMessages.simulated(ticks, changed));
+    }
+
+    /**
+     * {@code /miyabi debug perf [reset]} : compteurs de l'ordonnanceur budgété.
+     *
+     * <p>
+     * Lecture seule, sauf {@code reset} qui remet les compteurs à zéro pour ouvrir une fenêtre de
+     * mesure (V4-04 : 1 200 ticks avec 16 compagnons). Aucun état de jeu n'est modifié.
+     * </p>
+     */
+    private void debugPerf(ICommandSender sender, String[] args) {
+        if (args.length >= 3 && PERF_RESET.equalsIgnoreCase(args[2])) {
+            SimulationHandler.INSTANCE.resetPerfCounters();
+            send(sender, "Miyabi Companions : compteurs de performance remis à zéro.");
+            return;
+        }
+
+        PerfSnapshot snapshot = SimulationHandler.INSTANCE.perfSnapshot();
+        send(
+            sender,
+            "Miyabi Companions : ordonnanceur (budget " + Config.tickBudgetMicros
+                + " µs/tick, LOD "
+                + (Config.enableLod ? "actif" : "inactif")
+                + ")");
+        send(
+            sender,
+            "  moyenne            : " + snapshot.averageTickMicros() + " µs/tick sur " + snapshot.ticks() + " tick(s)");
+        for (String line : snapshot.lines()) {
+            send(sender, line);
+        }
     }
 
     /** {@code /miyabi debug profile <uuid>} */
@@ -852,7 +891,8 @@ public class CommandMiyabi extends CommandBase {
                     SUB_DESPAWN_PROFILE,
                     SUB_NEEDS,
                     SUB_EVENT,
-                    SUB_SIMULATE);
+                    SUB_SIMULATE,
+                    SUB_PERF);
             }
         }
         if (args.length == 3 && SUB_DEBUG.equalsIgnoreCase(args[0])) {

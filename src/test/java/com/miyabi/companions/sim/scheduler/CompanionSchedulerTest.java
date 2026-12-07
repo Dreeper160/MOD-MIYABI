@@ -1,0 +1,252 @@
+package com.miyabi.companions.sim.scheduler;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.Test;
+
+public class CompanionSchedulerTest {
+
+    private static final UUID A = new UUID(0L, 1L);
+    private static final UUID B = new UUID(0L, 2L);
+    private static final UUID C = new UUID(0L, 3L);
+
+    /** Horloge factice : le travail avance le temps, aucun appel système. */
+    private static final class FakeClock implements CompanionScheduler.NanoClock {
+
+        private long nanos;
+
+        @Override
+        public long nanoTime() {
+            return this.nanos;
+        }
+
+        private void advanceMicros(long micros) {
+            this.nanos += micros * 1000L;
+        }
+    }
+
+    @Test
+    public void budgetStopsTheTickAfterOneItem() {
+        FakeClock clock = new FakeClock();
+        TickBudget budget = new TickBudget(100L);
+        CostEstimator estimator = new CostEstimator();
+        estimator.record(WorkKind.NEEDS, 60L);
+        quarantineEmotions(estimator);
+        CompanionScheduler scheduler = new CompanionScheduler(budget, estimator, clock);
+        scheduler.register(A);
+        scheduler.register(B);
+
+        scheduler.tick(1L, costing(clock, 60L), full());
+
+        // 60 µs admis, il reste 40 : le second profil n'entre pas et sera retenté.
+        assertEquals(
+            1L,
+            scheduler.snapshot()
+                .runs());
+        assertEquals(
+            1L,
+            scheduler.snapshot()
+                .deferred());
+    }
+
+    @Test
+    public void overshootIsCarriedAsDebtToTheNextTick() {
+        FakeClock clock = new FakeClock();
+        TickBudget budget = new TickBudget(100L);
+        CostEstimator estimator = new CostEstimator();
+        estimator.record(WorkKind.NEEDS, 60L);
+        quarantineEmotions(estimator);
+        CompanionScheduler scheduler = new CompanionScheduler(budget, estimator, clock);
+        scheduler.register(A);
+
+        scheduler.tick(1L, costing(clock, 160L), full());
+
+        // 100 µs de budget, 160 µs consommées : 60 µs de dette pour le tick suivant.
+        assertEquals(60L, budget.debtMicros());
+        assertEquals(
+            160L,
+            scheduler.snapshot()
+                .maxWorkMicros());
+    }
+
+    @Test
+    public void starvationForcesTheWorkAfterTheLimit() {
+        FakeClock clock = new FakeClock();
+        // Budget trop petit pour l'estimation : chaque tick refuse, jusqu'à la limite de famine.
+        TickBudget budget = new TickBudget(50L);
+        CostEstimator estimator = new CostEstimator();
+        estimator.record(WorkKind.NEEDS, 60L);
+        quarantineEmotions(estimator);
+        CompanionScheduler scheduler = new CompanionScheduler(budget, estimator, clock);
+        scheduler.register(A);
+
+        for (long tick = 1L; tick <= CompanionScheduler.STARVATION_LIMIT_TICKS; tick++) {
+            scheduler.tick(tick, costing(clock, 60L), full());
+        }
+
+        PerfSnapshot snapshot = scheduler.snapshot();
+        assertEquals(1L, snapshot.runs());
+        assertEquals(1L, snapshot.forced());
+        assertTrue(
+            "la famine doit être visible",
+            snapshot.deferred() >= CompanionScheduler.STARVATION_LIMIT_TICKS - 1L);
+    }
+
+    @Test
+    public void nearSlowsEmotionsButKeepsThemRunning() {
+        FakeClock clock = new FakeClock();
+        TickBudget budget = new TickBudget(2000L);
+        CostEstimator estimator = new CostEstimator();
+        quarantineNeeds(estimator);
+        CompanionScheduler scheduler = new CompanionScheduler(budget, estimator, clock);
+        scheduler.register(A);
+
+        for (long tick = 1L; tick <= 41L; tick++) {
+            scheduler.tick(tick, costing(clock, 10L), new CompanionScheduler.LodResolver() {
+
+                @Override
+                public LodTier resolve(UUID profileUuid) {
+                    return LodTier.NEAR;
+                }
+            });
+        }
+
+        // Émotions NEAR : une passe au tick 1, la suivante 40 ticks plus tard.
+        assertEquals(
+            2L,
+            scheduler.snapshot()
+                .runs());
+        assertEquals(
+            1,
+            scheduler.snapshot()
+                .lodNear());
+    }
+
+    @Test
+    public void dormantIsNeverScheduled() {
+        FakeClock clock = new FakeClock();
+        CompanionScheduler scheduler = new CompanionScheduler(new TickBudget(2000L), new CostEstimator(), clock);
+        scheduler.register(A);
+
+        for (long tick = 1L; tick <= 10L; tick++) {
+            scheduler.tick(tick, costing(clock, 10L), new CompanionScheduler.LodResolver() {
+
+                @Override
+                public LodTier resolve(UUID profileUuid) {
+                    return LodTier.DORMANT;
+                }
+            });
+        }
+
+        assertEquals(
+            0L,
+            scheduler.snapshot()
+                .runs());
+        assertEquals(
+            1,
+            scheduler.snapshot()
+                .lodDormant());
+        assertEquals(LodTier.DORMANT, scheduler.lodOf(A));
+    }
+
+    @Test
+    public void lodIsResolvedPerProfile() {
+        FakeClock clock = new FakeClock();
+        TickBudget budget = new TickBudget(2000L);
+        CostEstimator estimator = new CostEstimator();
+        quarantineNeeds(estimator);
+        CompanionScheduler scheduler = new CompanionScheduler(budget, estimator, clock);
+        scheduler.register(A);
+        scheduler.register(B);
+        scheduler.register(C);
+
+        scheduler.tick(1L, costing(clock, 10L), new CompanionScheduler.LodResolver() {
+
+            @Override
+            public LodTier resolve(UUID profileUuid) {
+                if (profileUuid.equals(A)) {
+                    return LodTier.FULL;
+                }
+                return profileUuid.equals(B) ? LodTier.NEAR : LodTier.DORMANT;
+            }
+        });
+
+        PerfSnapshot snapshot = scheduler.snapshot();
+        assertEquals(1, snapshot.lodFull());
+        assertEquals(1, snapshot.lodNear());
+        assertEquals(1, snapshot.lodDormant());
+    }
+
+    @Test
+    public void tenThousandTicksStayWithinTheBudget() {
+        FakeClock clock = new FakeClock();
+        TickBudget budget = new TickBudget(2000L);
+        CostEstimator estimator = new CostEstimator();
+        estimator.record(WorkKind.NEEDS, 40L);
+        estimator.record(WorkKind.EMOTIONS, 20L);
+        CompanionScheduler scheduler = new CompanionScheduler(budget, estimator, clock);
+        Map<UUID, Integer> runs = new HashMap<>();
+        for (int i = 0; i < 16; i++) {
+            UUID uuid = new UUID(0L, 100L + i);
+            scheduler.register(uuid);
+            runs.put(uuid, 0);
+        }
+
+        CompanionScheduler.Work work = new CompanionScheduler.Work() {
+
+            @Override
+            public void run(UUID profileUuid, WorkKind kind) {
+                clock.advanceMicros(kind == WorkKind.NEEDS ? 40L : 20L);
+                if (profileUuid != null) {
+                    runs.put(profileUuid, runs.get(profileUuid) + 1);
+                }
+            }
+        };
+
+        for (long tick = 1L; tick <= 10000L; tick++) {
+            scheduler.tick(tick, work, full());
+        }
+
+        PerfSnapshot snapshot = scheduler.snapshot();
+        assertTrue("tick maximal " + snapshot.maxTickMicros(), snapshot.maxTickMicros() <= 2000L);
+        assertTrue("moyenne " + snapshot.averageTickMicros(), snapshot.averageTickMicros() <= 2000L);
+        // 16 profils x une passe de besoins toutes les 20 ticks = 8000 passes au minimum.
+        assertTrue("travaux " + snapshot.runs(), snapshot.runs() >= 8000L);
+        for (Map.Entry<UUID, Integer> entry : runs.entrySet()) {
+            assertTrue("profil affamé : " + entry.getKey() + " = " + entry.getValue(), entry.getValue() >= 500);
+        }
+    }
+
+    private static void quarantineEmotions(CostEstimator estimator) {
+        estimator.record(WorkKind.EMOTIONS, WorkKind.EMOTIONS.quarantineThresholdMicros() + 1L);
+    }
+
+    private static void quarantineNeeds(CostEstimator estimator) {
+        estimator.record(WorkKind.NEEDS, WorkKind.NEEDS.quarantineThresholdMicros() + 1L);
+    }
+
+    private static CompanionScheduler.Work costing(final FakeClock clock, final long micros) {
+        return new CompanionScheduler.Work() {
+
+            @Override
+            public void run(UUID profileUuid, WorkKind kind) {
+                clock.advanceMicros(micros);
+            }
+        };
+    }
+
+    private static CompanionScheduler.LodResolver full() {
+        return new CompanionScheduler.LodResolver() {
+
+            @Override
+            public LodTier resolve(UUID profileUuid) {
+                return LodTier.FULL;
+            }
+        };
+    }
+}

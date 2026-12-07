@@ -35,6 +35,48 @@ public class Config {
     /** Borne maximale de l'intervalle de notification : 72 000 ticks (1 heure). */
     public static final int MAX_NEED_WARNING_INTERVAL_TICKS = 72000;
 
+    /** Budget de l'ordonnanceur : plafond dur d'un tick, en microsecondes (2 ms). */
+    public static final int DEFAULT_TICK_BUDGET_MICROS = 2000;
+
+    /** Borne minimale du budget : 200 µs. */
+    public static final int MIN_TICK_BUDGET_MICROS = 200;
+
+    /** Borne maximale du budget : 20 ms, au-delà le tick serveur est déjà perdu. */
+    public static final int MAX_TICK_BUDGET_MICROS = 20000;
+
+    /** LOD activé par défaut ; la 4b en fait un réglage serveur. */
+    public static final boolean DEFAULT_ENABLE_LOD = true;
+
+    /** Rayon par défaut du niveau {@code FULL}, en blocs. */
+    public static final int DEFAULT_LOD_FULL_DISTANCE = 96;
+
+    /** Borne minimale du rayon {@code FULL}. */
+    public static final int MIN_LOD_FULL_DISTANCE = 16;
+
+    /** Borne maximale du rayon {@code FULL}. */
+    public static final int MAX_LOD_FULL_DISTANCE = 256;
+
+    /** Rayon par défaut du niveau {@code NEAR}, en blocs. */
+    public static final int DEFAULT_LOD_NEAR_DISTANCE = 256;
+
+    /** Borne minimale du rayon {@code NEAR}. */
+    public static final int MIN_LOD_NEAR_DISTANCE = 32;
+
+    /** Borne maximale du rayon {@code NEAR}. */
+    public static final int MAX_LOD_NEAR_DISTANCE = 512;
+
+    /** Plafond dur d'un tick d'ordonnancement, en microsecondes. */
+    public static int tickBudgetMicros = DEFAULT_TICK_BUDGET_MICROS;
+
+    /** Si vrai, les niveaux {@code FULL}/{@code NEAR}/{@code DORMANT} sont appliqués par distance. */
+    public static boolean enableLod = DEFAULT_ENABLE_LOD;
+
+    /** Distance, en blocs, dans laquelle un compagnon reste {@code FULL}. */
+    public static int lodFullDistance = DEFAULT_LOD_FULL_DISTANCE;
+
+    /** Distance, en blocs, dans laquelle un compagnon reste au moins {@code NEAR}. */
+    public static int lodNearDistance = DEFAULT_LOD_NEAR_DISTANCE;
+
     public static String greeting = "Hello World";
 
     /**
@@ -107,6 +149,38 @@ public class Config {
             MIN_NEED_WARNING_INTERVAL_TICKS,
             MAX_NEED_WARNING_INTERVAL_TICKS,
             "Intervalle minimal, en ticks, entre deux notifications d'un même besoin (20 ticks = 1 s).");
+
+        tickBudgetMicros = configuration.getInt(
+            "tickBudgetMicros",
+            Configuration.CATEGORY_GENERAL,
+            tickBudgetMicros,
+            MIN_TICK_BUDGET_MICROS,
+            MAX_TICK_BUDGET_MICROS,
+            "Plafond dur du temps d'ordonnancement par tick, en microsecondes (1000 = 1 ms).");
+
+        enableLod = configuration.getBoolean(
+            "enableLod",
+            Configuration.CATEGORY_GENERAL,
+            enableLod,
+            "Applique les niveaux de simulation FULL/NEAR/DORMANT selon la distance au joueur.");
+
+        lodFullDistance = configuration.getInt(
+            "lodFullDistance",
+            Configuration.CATEGORY_GENERAL,
+            lodFullDistance,
+            MIN_LOD_FULL_DISTANCE,
+            MAX_LOD_FULL_DISTANCE,
+            "Distance en blocs en dessous de laquelle un compagnon simule en FULL.");
+
+        lodNearDistance = configuration.getInt(
+            "lodNearDistance",
+            Configuration.CATEGORY_GENERAL,
+            lodNearDistance,
+            MIN_LOD_NEAR_DISTANCE,
+            MAX_LOD_NEAR_DISTANCE,
+            "Distance en blocs en dessous de laquelle un compagnon simule en NEAR ; au-delà, DORMANT.");
+        // Un NEAR plus court que FULL n'a pas de sens : on normalise plutôt que d'échouer.
+        lodNearDistance = Math.max(lodNearDistance, lodFullDistance + 1);
 
         if (configuration.hasChanged()) {
             configuration.save();

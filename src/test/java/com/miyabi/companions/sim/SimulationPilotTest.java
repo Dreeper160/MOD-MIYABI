@@ -10,6 +10,7 @@ import org.junit.Test;
 
 import com.miyabi.companions.data.CompanionEventType;
 import com.miyabi.companions.data.CompanionProfile;
+import com.miyabi.companions.data.EmotionType;
 import com.miyabi.companions.data.NeedType;
 
 public class SimulationPilotTest {
@@ -154,6 +155,42 @@ public class SimulationPilotTest {
 
         assertEquals(1, recorder.overflowCount);
         assertEquals("le DANGER le plus récent doit être conservé", 400, profile.getNeed(NeedType.SAFETY));
+    }
+
+    @Test
+    public void eventsDrainedByTheNeedsPassReachTheEmotionsPass() {
+        CompanionProfile forwarded = profile();
+        forwarded.setLastNeedsTick(1000L);
+        forwarded.setLastMoodTick(1000L);
+        forwarded.setEmotion(EmotionType.FEAR, 0);
+
+        pilot.publish(event(forwarded, CompanionEventType.DANGER, 100));
+        SimulationPilot.NeedsPass pass = pilot.tickNeeds(forwarded, 1000L, false);
+        assertEquals(
+            "la passe de besoins doit rendre l'événement consommé",
+            1,
+            pass.events()
+                .size());
+        assertEquals("les besoins seuls ne touchent pas à la peur", 0, forwarded.getEmotion(EmotionType.FEAR));
+
+        pilot.tickEmotions(forwarded, 1000L, pass.events());
+        assertTrue("l'événement rendu doit produire la peur attendue", forwarded.getEmotion(EmotionType.FEAR) > 0);
+
+        // Contrôle : même événement, même passe de besoins, mais liste non transmise. La peur
+        // doit rester nulle — sinon le test ne prouverait pas que c'est bien la transmission qui
+        // porte l'effet. Les deux profils ont la même graine, donc la même personnalité.
+        CompanionProfile lost = profile();
+        lost.setLastNeedsTick(1000L);
+        lost.setLastMoodTick(1000L);
+        lost.setEmotion(EmotionType.FEAR, 0);
+        pilot.publish(event(lost, CompanionEventType.DANGER, 100));
+        assertEquals(
+            1,
+            pilot.tickNeeds(lost, 1000L, false)
+                .events()
+                .size());
+        pilot.tickEmotions(lost, 1000L, null);
+        assertEquals("sans transmission, la peur ne doit pas bouger", 0, lost.getEmotion(EmotionType.FEAR));
     }
 
     @Test
