@@ -125,6 +125,8 @@
   button.active { border-color: #6aa84f; color: #bfe6a4; }
   .buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 
+  select { font-family: var(--font); font-size: 11px; background: #232830; color: #d8dbe0; border: 1px solid #39414d; padding: 5px; margin-top: 4px; width: 100%; }
+
   code { font-family: var(--font); font-size: 10px; color: #9fd08a; }
   .cfg { margin-top: 14px; padding: 10px 12px; background: #1b1f25; border: 1px solid #2c313a; font-size: 10px; color: #9aa3b0; max-width: 1100px; }
   .cfg b { color: #d8dbe0; font-weight: normal; }
@@ -217,6 +219,25 @@ Biome Forest</div>
   </fieldset>
 
   <fieldset>
+    <legend>Anti-clignotement (maintien)</legend>
+    <label>Maintien après la dernière visée
+      <select id="hold">
+        <option value="0">0 tick — masquage immédiat</option>
+        <option value="5">5 ticks — 0,25 s</option>
+        <option value="10" selected>10 ticks — 0,5 s (défaut)</option>
+        <option value="20">20 ticks — 1 s</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="blink"> Réticule clignotant (5 ticks sur / 5 off)</label>
+    <p class="note" style="margin:10px 0 0">
+      Visée : <code id="aimState">sur le compagnon</code> ·
+      perdue depuis <code id="heldTicks">0</code> ticks ·
+      changements d'affichage <code id="flips">0</code>
+    </p>
+    <div class="buttons"><button id="resetFlips">Remettre le compteur à zéro</button></div>
+  </fieldset>
+
+  <fieldset>
     <legend>Valeurs des besoins (0–1000)</legend>
     <div class="buttons">
       <button data-preset="good">Correctes</button>
@@ -252,8 +273,13 @@ Biome Forest</div>
     oy: 0,
     debug: false,
     chat: true,
-    targeted: true,
+    targetedRaw: true,
     ownerState: true,
+    holdTicks: 10,
+    heldTicks: 0,
+    blink: false,
+    visible: null,
+    flips: 0,
     name: "Yuki",
     mood: "calme (52)",
     values: [812, 744, 690, 520, 800]
@@ -293,10 +319,21 @@ Biome Forest</div>
     return { w: w, h: h };
   }
 
-  function render() {
-    const visible = state.position !== "OFF" && !state.debug && state.targeted;
+  // Règle de visibilité, identique au futur code : visée courante OU maintien non épuisé.
+  function applyVisibility() {
+    const visible = state.position !== "OFF" && !state.debug &&
+      (state.targetedRaw || state.heldTicks <= state.holdTicks);
+    if (visible !== state.visible) {
+      state.visible = visible;
+      state.flips++;
+    }
     hud.style.visibility = visible ? "visible" : "hidden";
     hud.dataset.pos = state.position === "OFF" ? "TOP_LEFT" : state.position;
+    return visible;
+  }
+
+  function render() {
+    const visible = applyVisibility();
 
     rows.innerHTML = "";
     if (!state.ownerState) {
@@ -330,6 +367,7 @@ Biome Forest</div>
     document.getElementById("cfgY").textContent = state.oy;
     document.getElementById("cfgVisible").textContent = visible ? "oui" : "non";
     document.getElementById("cfgSize").textContent = size.w + " × " + size.h + " px";
+    updateReadout();
   }
 
   function setZoom(zoom) {
@@ -372,8 +410,24 @@ Biome Forest</div>
     render();
   });
   document.getElementById("targeted").addEventListener("change", function (e) {
-    state.targeted = e.target.checked;
+    state.targetedRaw = e.target.checked;
+    state.heldTicks = 0;
     render();
+  });
+
+  document.getElementById("hold").addEventListener("change", function (e) {
+    state.holdTicks = Number(e.target.value);
+    render();
+  });
+
+  document.getElementById("blink").addEventListener("change", function (e) {
+    state.blink = e.target.checked;
+    document.getElementById("targeted").disabled = state.blink;
+  });
+
+  document.getElementById("resetFlips").addEventListener("click", function () {
+    state.flips = 0;
+    updateReadout();
   });
 
   document.getElementById("ownerState").addEventListener("change", function (e) {
@@ -398,11 +452,38 @@ Biome Forest</div>
     });
   });
 
+  // Boucle à 20 ticks/s, comme le serveur. Elle ne dessine rien : elle ne fait qu'avancer
+  // le compteur de maintien et la visée simulée.
+  let tickCount = 0;
+
+  function updateReadout() {
+    document.getElementById("aimState").textContent = state.targetedRaw ? "sur le compagnon" : "hors du compagnon";
+    document.getElementById("heldTicks").textContent = state.targetedRaw ? "0" : String(state.heldTicks);
+    document.getElementById("flips").textContent = String(state.flips);
+  }
+
+  function tick() {
+    tickCount++;
+    if (state.blink) {
+      // 5 ticks sur le compagnon, 5 ticks hors : plus court qu'un maintien de 10 ticks.
+      state.targetedRaw = (tickCount % 10) < 5;
+      document.getElementById("targeted").checked = state.targetedRaw;
+    }
+    if (state.targetedRaw) state.heldTicks = 0;
+    else state.heldTicks = Math.min(state.heldTicks + 1, 1000);
+    applyVisibility();
+    updateReadout();
+  }
+
+  // Exposé pour la vérification : on peut arrêter la boucle et avancer tick par tick.
+  const tickTimer = setInterval(tick, 50);
+
   // Zoom initial ajusté à la largeur disponible : jamais de barre horizontale,
   // proportions intactes, et les boutons restent disponibles pour agrandir.
   const initialZoom = Math.min(1.6, Math.max(0.45, Math.floor((document.documentElement.clientWidth / 960) * 20) / 20));
   setZoom(initialZoom);
   render();
+  updateReadout();
 </script>
 </body>
 </html>

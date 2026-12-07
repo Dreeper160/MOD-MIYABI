@@ -403,6 +403,32 @@
 - **[FAIT] Git** : arbre `M PHASE4B_PLAN.md`, `M RAPPORT.md`, `?? maquettes/` ; **aucun commit** —
   non demandé. HEAD `156b510`, `master...origin/master [ahead 2]`.
 
+## Addendum A10 — 2026-12-07 — Maquette : maintien de 10 ticks et compteur d'anti-clignotement
+
+- **[DÉCISION]** Utilisateur, 2026-12-07 : « ajoute à la maquette le maintien de 10 ticks pour que
+  je voie l'anti-clignotement », puis « committe `maquettes/hud.html` avec un addendum A10 qui
+  consigne le maintien de 10 ticks et ses vérifications, sans push ».
+- **[FAIT]** `maquettes/hud.html` : boucle à **20 ticks/s** (50 ms) qui ne dessine rien et n'avance
+  que le compteur de maintien ; sélecteur de maintien **0 / 5 / 10 / 20 ticks** (10 par défaut) ;
+  case **« Réticule clignotant (5 ticks sur / 5 off) »** ; compteur **« changements d'affichage »**
+  avec remise à zéro ; lecture « visée / perdue depuis N ticks / changements ».
+- **[FAIT] Règle simulée** : `visible = position != OFF && !F3 && (visée courante || heldTicks <=
+  maintien)`. `heldTicks` repasse à 0 à chaque visée et s'incrémente d'un tick par tick sinon ;
+  masquage au tick `maintien + 1`.
+- **[FAIT] Vérifications** (boucle d'intervalle arrêtée, ticks avancés manuellement pour être
+  déterministe) : visée sur le compagnon → `visible`, 0 tick ; juste après la perte → `visible`,
+  0 tick ; après 10 ticks → `visible`, 10 ticks ; après 11 ticks → `hidden`, 11 ticks ; maintien
+  0 → `visible` à la perte puis `hidden` après 1 tick ; retour de la visée → `visible`, 0 tick.
+  Compteur de changements : 3 transitions sur la séquence de test.
+- **[HYPOTHÈSE]** Le clignotement lui-même n'a pas été observé en vidéo : les captures sont des
+  images fixes et l'onglet masqué met ses minuteries en pause. La preuve porte sur la visibilité
+  calculée et sur le compteur, pas sur une perception visuelle.
+- **[FAIT]** Aucun fichier de `src/` modifié, aucun serveur ni client lancé, aucune configuration
+  changée ; la règle des documents (`PHASE4B_PLAN.md`, A9) est inchangée.
+- **[FAIT] Git avant ce commit** : HEAD `a864328`, arbre `M maquettes/hud.html`,
+  `master...origin/master [ahead 3]`. Le commit est créé avec cette entrée, **sans `push`** ;
+  l'état distant reste **[INCONNU]`.
+
 ---
 
 ---
