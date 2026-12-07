@@ -10,6 +10,12 @@
 > `[NET] Ordre refuse (NOT_FOUND) pour Dreeper160` : critère **OK** du §2 atteint. L'`Ack` client
 > n'a pas été relevé (journal hors dépôt). Le harnais est toujours dans le source ; son retrait (§4)
 > n'a pas été demandé. Détail et limites : `RAPPORT.md` `INT-20261207-01`, **addendum A1**.
+>
+> **Complément (2026-12-07, 20:49:35)** — l'`Ack` client a depuis été relevé dans
+> `.minecraft/logs/fml-client-latest.log:43918` :
+> `[NET] Ack recu : NOT_FOUND pour 4423320e-8600-4b17-8bc2-1539a63ae99c`. L1 est **fermée**
+> (`RAPPORT.md` addendum **A4**, `P4A_CLOTURE.md` §11) ; le harnais a été retiré (commit
+> `dcf2ed9`).
 
 ## 0. Ce qui manque, exactement
 

@@ -465,3 +465,19 @@ Si l'un d'eux reste, que se passe-t-il à la compilation ou à l'exécution ?
   au serveur (`d80ddc43…`).
 - **[INCONNU]** L'état du dépôt distant : aucun `fetch` n'a été fait.
 - La décision finale et toute autorisation restent à l'utilisateur (AGENTS §2, §7, §11).
+
+---
+
+## 11. Addendum — 2026-12-07 — Limite **L1** levée
+
+- **[FAIT]** Le refus `NOT_FOUND` est observé **côté serveur**
+  (`server-t4-t6/server/logs/fml-server-latest.log:37458`, 20:49:34) **et acquitté côté client**
+  (`.minecraft/logs/fml-client-latest.log:43918`, 20:49:35) :
+  `[NET] Ack recu : NOT_FOUND pour 4423320e-8600-4b17-8bc2-1539a63ae99c (total 1)`.
+- **[DÉCISION]** Utilisateur, 2026-12-07 : la limite **L1** est **fermée**. Le tableau du §4
+  reste inchangé (immuabilité) ; cette section datée le complète, conformément à sa colonne
+  « Pour la lever ».
+- **[FAIT]** Moyen employé : harnais **H2**, pas la course GUI ; il a été retiré du source depuis
+  (commit `dcf2ed9`). Détail : `RAPPORT.md` `INT-20261207-01`, addendum **A4**.
+- **[FAIT]** Les huit autres limites (**L2–L9**) restent **acceptées** et inchangées ; la 4b
+  n'est pas ouverte par cet addendum.

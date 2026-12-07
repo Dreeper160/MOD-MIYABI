@@ -274,6 +274,33 @@
   changement.
 - **[PROPOSITION]** Committer cet addendum ; il est pour l'instant **modifié non commité**.
 
+## Addendum A4 — 2026-12-07 — `Ack` client `NOT_FOUND` relevé : la limite L1 est fermée
+
+- **[FAIT]** Preuve client dans
+  `%APPDATA%\PrismLauncher\instances\GTNH P4A-05\.minecraft\logs\fml-client-latest.log`, ligne
+  43918 :
+  `[20:49:35] [Client thread/DEBUG] [miyabicompanions/]: [NET] Ack recu : NOT_FOUND pour 4423320e-8600-4b17-8bc2-1539a63ae99c (total 1)`.
+  C'est la **seule** occurrence de « Ack recu » dans ce journal.
+- **[FAIT]** Même seconde, ligne 43919, le journal de chat (`Schematica`) capte le message du
+  harnais :
+  `Message #11: Miyabi Companions : paquet simulé envoyé pour 4423320e-8600-4b17-8bc2-1539a63ae99c (FOLLOW).`
+  — l'ordre (`FOLLOW`) et l'UUID visé sont donc confirmés par le client lui-même.
+- **[FAIT]** L'hypothèse de l'addendum A1 est **confirmée** : le profil visé était bien
+  `4423320e-8600-4b17-8bc2-1539a63ae99c`. A1 reste inchangé (immuabilité).
+- **[FAIT]** Chronologie : refus serveur `[NET] Ordre refuse (NOT_FOUND)` à **20:49:34**
+  (`fml-server-latest.log:37458`), `Ack` client à **20:49:35**. Les deux moitiés de **L1** sont
+  prouvées, à une seconde d'écart.
+- **[DÉCISION]** Utilisateur, 2026-12-07 : « cherche la preuve […] et consigne-la pour fermer L1 ».
+  **L1 est donc fermée** : `NOT_FOUND` est prouvé de bout en bout — décision serveur et code
+  renvoyé au client — par harnais, et non par la course GUI du 2026-12-06.
+- **[FAIT]** Ce que la preuve ne couvre pas : l'encodage/décodage netty (le harnais appelle le
+  handler directement), le clic réel dans la GUI et la reproductibilité multi-clients. Le
+  codec est couvert par `CompanionNetworkCodecTest`, le clic par `P4A-LAN-01` (six ordres),
+  le multi reste **N/A** (L2).
+- **[FAIT]** `P4A_CLOTURE.md` §4 n'est **pas réécrit** : un addendum daté y acte la levée de L1
+  (section 11 du dossier).
+- **[PROPOSITION]** Committer cet addendum, `P4A_CLOTURE.md` et `TICKET_P4A_NOTFOUND_01.md`.
+
 ---
 
 ---
