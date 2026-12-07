@@ -429,6 +429,21 @@
   `master...origin/master [ahead 3]`. Le commit est créé avec cette entrée, **sans `push`** ;
   l'état distant reste **[INCONNU]`.
 
+## Addendum A11 — 2026-12-07 — Coquille de A10 corrigée
+
+- **[DÉCISION]** Utilisateur, 2026-12-07 : « Ajoute l'addendum A11 qui corrige la coquille de A10
+  dans `RAPPORT.md`, puis commit sans push. »
+- **[FAIT] Défaut** : la dernière ligne d'A10 (`RAPPORT.md`, ligne 430 avant cette entrée) se lit
+  `l'état distant reste **[INCONNU]`.`. La seconde paire d'astérisques a été remplacée par une
+  apostrophe inversée : le statut n'est pas mis en gras et la phrase se termine sur un caractère
+  parasite. Le sens n'est pas ambigu, seule la forme est fausse.
+- **[FAIT] Correction** : lire `**[INCONNU]**`. Le corps d'A10 reste **inchangé** (entrée immuable),
+  aucune ligne réécrite, aucun `amend`, aucune réécriture d'historique.
+- **[FAIT]** Aucun fichier de `src/`, aucune configuration, aucun serveur ni client touchés ; il
+  s'agit d'une correction documentaire d'une ligne.
+- **[FAIT] Git** : HEAD `b199558`, arbre propre avant l'entrée ; commit créé avec cette entrée,
+  **sans `push`**. L'état distant reste **[INCONNU]** — dernier `push` connu : `8c58f69`.
+
 ---
 
 ---
