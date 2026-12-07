@@ -235,7 +235,7 @@ Le quota est vérifié **à la création**, pas à chaque tick. Un joueur hors l
 ## 10. Plan de mesure
 
 1. **Commande de diagnostic** `/miyabi debug perf` : coût moyen/pic du scheduler, décisions/s, ticks sautés par budget, taille des files, nombre d'entités par LOD, octets réseau/s, taille du `.dat`.
-2. **Comparaison de base** : même monde, mêmes joueurs, mod retiré puis réinstallé, 1200 ticks, plusieurs exécutions.
+2. **Comparaison de base** : protocole figé en **§11** (une mesure unique sans le mod, sur le même monde et la même JVM) ; plus de va-et-vient « mod retiré puis réinstallé » à chaque campagne.
 3. **Profilage** : VisualVM, ou YourKit si licence OSS. **JFR n'est pas disponible sur OpenJDK 8**, la JVM cible. Analyse des allocations dans la boucle de rendu et dans le scheduler.
 4. **Test de charge** : 4 joueurs, 64 compagnons, zones chargées, tâches simultanées ; mesure du TPS serveur et du temps de tick.
 5. **Test de sauvegarde** : 500 cycles save/load, vérification de l'absence de croissance du fichier.
@@ -246,3 +246,61 @@ Le quota est vérifié **à la création**, pas à chaque tick. Un joueur hors l
 9. **NEAR** : deux compagnons identiques, l'un `FULL`, l'autre `NEAR` ; comparer les besoins après 5 et 20 minutes (écart attendu ≤ 2 %).
 
 Aucun de ces tests n'a été exécuté. Les résultats seront consignés dans ce document au fil des phases, avec la configuration matérielle utilisée.
+
+## 11. Base de référence vanilla (figée)
+
+> **[DÉCISION] 7 décembre 2026 (utilisateur).** La base « sans le mod » n'est plus reproduite à chaque
+> campagne : elle est **mesurée une seule fois**, sur le serveur de la campagne, **avant** d'y
+> installer le jar, puis **figée** ici. Elle sert de **garde-fou**, pas de juge : V4-04 se prononce sur
+> le compteur interne du mod (§2), pas sur une soustraction.
+
+### 11.1 Pourquoi une base figée, et pas une soustraction
+
+Un serveur GTNH 2.9.2 varie de plusieurs millisecondes d'un tick à l'autre (machines, fluides, mobs,
+chunks qui se chargent). Soustraire deux moyennes prises à des moments différents produit un écart
+dont l'incertitude dépasse largement les 500 µs visés : le résultat serait un chiffre, pas une mesure.
+La base figée répond donc à une autre question, plus étroite et vérifiable : **le serveur se comporte-t-il
+comme avant l'ajout du mod, dans les mêmes conditions ?**
+
+### 11.2 Protocole (une seule fois, ≈ 40 min)
+
+1. Sur la copie `server-p4b` (PR-3 du plan 4b), **avant** d'installer le mod : retirer
+   `mods/miyabi*.jar` vers `mods-off/`. Même monde (`world-p4b`), mêmes `server.properties`, mêmes
+   flags JVM que la campagne à venir.
+2. Démarrer, attendre `Done (…s)!`, puis **3 min de chauffe** sans joueur connecté.
+3. Relever **5 fois à 60 s d'intervalle** le temps de tick moyen : `/forge tps` (Forge 1.7.10).
+   Repli si la commande n'existe pas : `/cofh tps` (CoFH Core est présent dans GTNH). **[HYPOTHÈSE]**
+   l'une des deux répond ; le contrôle coûte une commande, à faire en tête de J0.
+4. Retenir la **médiane** des 5 relevés, noter **min** et **max**.
+5. Arrêter proprement, remettre le jar dans `mods/`. **Le même monde** sert ensuite à la campagne :
+   base et mesure portent sur des conditions identiques.
+6. Consigner le bloc §11.3 ci-dessous, daté, sans réécrire les blocs antérieurs.
+
+### 11.3 Bloc à remplir (un bloc par base mesurée)
+
+| Champ | Valeur |
+|---|---|
+| Date et heure | [[à remplir]] |
+| Machine | CPU (modèle), RAM totale |
+| JVM | `java -version` (attendu : Temurin 8.0.512) |
+| Flags JVM | copie exacte de la ligne de lancement |
+| `server.properties` | `view-distance`, `level-type`, `max-players`, `online-mode` |
+| Monde | `level-name`, SHA-256 de `level.dat` |
+| Mods | nombre de jars + empreinte de `ls mods/*.jar \| sort \| sha256sum` |
+| Instrument | commande exacte (`/forge tps` ou `/cofh tps`) |
+| Relevés (ms) | 5 valeurs, ordre chronologique |
+| Valeur retenue | médiane, avec min et max |
+| Conditions | aucun joueur connecté, 3 min de chauffe, 5 min de mesure |
+| Limite | ce que cette base **ne** couvre pas (état du monde, météo, mobs) |
+
+### 11.4 Règle d'usage
+
+- **V4-04 se juge sur `/miyabi debug perf`** (moyenne et plafond en µs/tick du mod). La base figée
+  n'entre pas dans le calcul du critère.
+- **Garde-fou** : si, pendant la campagne, le tick moyen du serveur dépasse la base de plus de
+  **2 ms** sans machine ni joueur pour l'expliquer, la mesure est **invalidée**, pas interprétée.
+- **Re-mesure courte** (5 min) au début de chaque campagne. Si l'écart avec la base figée dépasse
+  **10 %** (machine chargée, monde vieilli), la valeur **du jour** est utilisée et ajoutée en
+  **nouveau bloc daté** — la base figée n'est jamais réécrite.
+- Si ni `/forge tps` ni `/cofh tps` ne répondent : la base vanilla est **abandonnée par dérogation**,
+  consignée comme telle, et seul le compteur interne du mod est utilisé.

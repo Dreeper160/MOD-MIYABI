@@ -4,6 +4,11 @@
 > dans l'environnement actuel ; ils restent **théoriquement possibles mais non exécutés** et sont
 > dérogés (voir §2.1 et P4b-06).
 >
+> **Révision du 2026-12-07 (décision utilisateur) — les deux prérequis non bloquants sont tranchés :**
+> le HUD est ancré **en haut-gauche** par défaut (`hudPosition`, `hudOffsetX`, `hudOffsetY`) et la
+> **base de performance vanilla est figée** une seule fois (`PERFORMANCE.md` §11). Voir §2.2, P4b-01,
+> P4b-02 et §9.
+>
 > **Statut : [PROPOSITION] — 2026-12-07.** Ce document planifie la phase **4b « durcie »** à partir
 > de `PHASE4_PREPARATION.md` (§6 bis, §7, §8) et de `ROADMAP.md`. **Aucun code écrit, aucun serveur
 > ni client lancé, aucune configuration modifiée** pour le produire. Il n'autorise rien : chaque
@@ -55,11 +60,21 @@ ici.
 
 ### 2.2 Non bloquants mais à trancher avant de coder
 
-1. **Placement du HUD** (D-P4-1) : position par défaut et clé de configuration.
+1. **[DÉCISION] 2026-12-07 — placement du HUD (D-P4-1).** Coin **supérieur gauche**, marge **4 px**,
+   panneau ≈ **92 × 64 px** en coordonnées GUI (mesuré sur la maquette), fond translucide, sans
+   arrondi, libellés alignés sur une colonne fixe de 34 px et barre de 44 × 4 px. Clés plates dans
+   `Configuration.CATEGORY_GENERAL`, même style que `ownerOfflinePolicy` : `hudPosition`
+   (`TOP_LEFT` par défaut ; `TOP_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_RIGHT`, `OFF`), `hudOffsetX` et
+   `hudOffsetY` (−64…64, défaut 0). Panneau masqué sous F3 (`showDebugInfo`) et quand un écran est
+   ouvert. Compagnon affiché : le plus proche **possédé** à ≤ 32 blocs ; rien sinon. Maquette
+   interactive : `maquettes/hud.html` (hors dépôt tant qu'elle n'est pas commitée).
 2. **`/miyabi debug perf`** : le sortir de P4b-06 pour le livrer avec P4b-02, car V4-04 en dépend.
-3. **Base de comparaison performance** : `PERFORMANCE.md` demande une mesure « comparée à une base
-   sans le mod » — coûteuse à reproduire. **[PROPOSITION]** mesurer une base vanilla sur le même
-   serveur, une seule fois, et la figer.
+   **[PROPOSITION]** toujours ouverte.
+3. **[DÉCISION] 2026-12-07 — base de performance vanilla figée.** Une seule mesure, sur la copie
+   `server-p4b` **sans le mod**, avant la campagne : médiane de 5 relevés de tick moyen après
+   3 min de chauffe, contexte machine consigné. Protocole et règle d'usage complets dans
+   `PERFORMANCE.md` §11. V4-04 se juge sur le **compteur interne** du mod ; la base figée n'est
+   qu'un garde-fou.
 4. ~~Deuxième pseudo~~ : **sans objet**, les tests à deux clients sont abandonnés (PR-2).
 5. **Sort de `world-p4b`** : copie jetable ou monde de preuve à conserver, comme `world-p4a-lan`.
 
@@ -109,7 +124,12 @@ J0  Préparation (PR-1..PR-6)                          ≈ 0,5 j
     révision a changé.
   - `StateOwner` (0x17) : `uuid`, `revision`, `needs` compactés (3 octets), `intentClass`,
     `taskFlags`. **Propriétaire uniquement**.
-  - Cache client et HUD : cinq jauges + émotion dominante, position configurable.
+  - Cache client et HUD : cinq jauges (`SATIETY`, `ENERGY`, `COMFORT`, `ATTENTION`, `SAFETY`,
+    0–1000) + émotion dominante. Coin **supérieur gauche** par défaut, `hudPosition` /
+    `hudOffsetX` / `hudOffsetY` (§2.2 point 1). Rendu par `RenderGameOverlayEvent.Post`
+    (`ElementType.TEXT`) sur `MinecraftForge.EVENT_BUS` — **pas** le bus FML des entrées —,
+    enregistré depuis `ClientProxy`. Aucun calcul par frame : le panneau n'est redessiné qu'à la
+    réception d'un `StateOwner`.
 - **Dépend de** : réseau 4a (`CompanionCommand`/`Ack`), `EntityTracker`.
 - **Preuve attendue** : **test unitaire du filtre d'émission** (un non-propriétaire ne reçoit jamais
   `StateOwner`), revue à froid du chemin d'envoi, capture du HUD, compteur de paquets ≤ 2 Hz. La
@@ -130,7 +150,7 @@ J0  Préparation (PR-1..PR-6)                          ≈ 0,5 j
   - `/miyabi debug perf` : moyenne, plafond, dépassements, dette, `pathQueueDepth`.
 - **Dépend de** : profil et simulation 4a. **Aucune** dépendance à P4b-01.
 - **Preuve attendue** : test à horloge simulée sur **10 000 ticks** ; mesure réelle **1 200 ticks**
-  avec **16 compagnons**.
+  avec **16 compagnons**, rapprochée de la base vanilla figée (`PERFORMANCE.md` §11).
 - **OK si** : V4-04 — moyenne **≤ 500 µs/tick**, plafond **2 000 µs** non franchi ou dépassement
   borné et repayé ; V4-06 — deux compagnons identiques, l'un `FULL`, l'autre `NEAR`, **écart ≤ 2 %**
   après **5 min**, décisions `NEAR` **≤ 1 / 5 s**.
@@ -255,6 +275,10 @@ sha256sum server-t4-t6/server/mods/miyabi*.jar  # attendu : a6f1fda4…
 cp -r server-t4-t6/server server-p4b
 #   puis : server-port=25566, level-name=world-p4b, online-mode=false
 
+# 1 bis. Base de performance vanilla figée (PERFORMANCE.md §11) — AVANT de remettre le jar
+#   retirer mods/miyabi*.jar -> mods-off/, démarrer, 3 min de chauffe, 5 x /forge tps à 60 s,
+#   consigner la médiane et le contexte machine, arrêter, puis remettre le jar
+
 # 2. Seconde instance client (PR-2) — hors dépôt, instance Prism uniquement
 #   copier "GTNH P4A-05" -> "GTNH P4B-02", vérifier un seul miyabi* et le SHA
 
@@ -272,7 +296,8 @@ cp -r server-t4-t6/server server-p4b
 - **[DÉCISION]** 2026-12-07 : les tests à deux clients sont **impossibles** ; ils restent théoriques
   et dérogés. Ne plus les planifier comme bloquants.
 - **[PROPOSITION]** Autoriser le lot de code 4b (P4b-01 à P4b-05), puis un lot campagne séparé.
-- **[PROPOSITION]** Trancher le placement du HUD et le pseudo du second compte.
-- **[PROPOSITION]** Fixer la base de performance vanilla, une fois, et la figer dans
-  `PERFORMANCE.md`.
+- **[DÉCISION]** 2026-12-07 : HUD ancré **en haut-gauche** par défaut, déplaçable et désactivable par
+  configuration (§2.2 point 1, P4b-01). Le pseudo du second compte reste **sans objet** (PR-2).
+- **[DÉCISION]** 2026-12-07 : base de performance vanilla **figée une seule fois**, protocole et
+  règle d'usage dans `PERFORMANCE.md` §11 ; P4b-02 s'y réfère pour V4-04.
 - **[PROPOSITION]** Décider si `world-p4b` est jetable ou conservé comme pièce de preuve.

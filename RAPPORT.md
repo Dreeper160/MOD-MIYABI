@@ -347,6 +347,35 @@
 - **[HYPOTHÈSE]** Le coût de P4b-06 baisse d'environ 1 j-h ; à confirmer à l'exécution.
 - **[FAIT]** Aucun code modifié, aucun serveur ni client lancé.
 
+## Addendum A8 — 2026-12-07 — Commit du plan 4b, HUD ancré et base de performance figée
+
+- **[DÉCISION]** Utilisateur, 2026-12-07 : « Écris dans `PHASE4B_PLAN.md` et `PERFORMANCE.md` les
+  deux défauts proposés (HUD en haut-gauche, base de performance vanilla figée), ajoute l'addendum
+  A8 du commit `6da85b9`, puis commit sans push. » Les deux propositions deviennent des décisions.
+- **[FAIT] Commit `6da85b9`** (déjà créé avant cette entrée) : « P4b-plan : plan d'exécution 4b et
+  tests à deux clients dérogés ». Trois fichiers — `PHASE4B_PLAN.md` (créé), `ROADMAP.md`,
+  `RAPPORT.md` — **+309 lignes**, aucun `push`. Après le commit : `master...origin/master [ahead 1]`,
+  arbre propre. État distant **[INCONNU]** (dernier `push` connu : `8c58f69`).
+- **[DÉCISION] HUD** : coin **supérieur gauche**, marge 4 px, panneau **92 × 64 px** en coordonnées
+  GUI (mesuré sur la maquette) ; clés `hudPosition` (`TOP_LEFT` par défaut, `TOP_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_RIGHT`,
+  `OFF`), `hudOffsetX`, `hudOffsetY` (−64…64). Masqué sous F3 et quand un écran est ouvert.
+  Compagnon affiché : le plus proche possédé à ≤ 32 blocs.
+- **[DÉCISION] Base de performance** : mesurée **une seule fois**, sur `server-p4b` sans le mod,
+  médiane de 5 relevés de tick moyen, consignée dans `PERFORMANCE.md` §11 ; V4-04 se juge sur le
+  compteur interne, la base n'est qu'un garde-fou (invalidation au-delà de 2 ms, re-mesure si
+  l'écart dépasse 10 %).
+- **[FAIT]** `PHASE4B_PLAN.md` modifié : bandeau de révision, §2.2 points 1 et 3, contenu de P4b-01,
+  preuve de P4b-02, §9, et étape « 1 bis » de la checklist J0.
+- **[FAIT]** `PERFORMANCE.md` : nouvelle **§11** (11.1 pourquoi, 11.2 protocole, 11.3 bloc à remplir,
+  11.4 règle d'usage) ; §10 item 2 renvoie à §11 au lieu du va-et-vient « mod retiré puis
+  réinstallé ».
+- **[FAIT]** Maquette `maquettes/hud.html` : page autonome (HTML/CSS/JS, aucune dépendance) qui
+  simule l'écran 1.7.10 en coordonnées GUI, les quatre coins, les offsets, le masquage F3 et l'état
+  « aucun compagnon à portée ». **Non commitée** : la demande de commit ne la couvrait pas.
+- **[HYPOTHÈSE]** `/forge tps` existe sur Forge 1.7.10 ; `/cofh tps` sert de repli. Non vérifié.
+- **[FAIT]** Aucun fichier de `src/` modifié, aucun serveur ni client lancé, aucune configuration
+  changée, aucune dépendance ajoutée.
+
 ---
 
 ---
