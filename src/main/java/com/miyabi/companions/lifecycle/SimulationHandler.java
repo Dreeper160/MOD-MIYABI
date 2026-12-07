@@ -6,8 +6,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.MinecraftForge;
@@ -20,6 +23,7 @@ import com.miyabi.companions.data.CompanionEventType;
 import com.miyabi.companions.data.CompanionProfile;
 import com.miyabi.companions.data.NeedType;
 import com.miyabi.companions.entity.EntityCompanion;
+import com.miyabi.companions.entity.ai.EntityAIFleeDanger;
 import com.miyabi.companions.persistence.CompanionWorldData;
 import com.miyabi.companions.sim.CompanionEvent;
 import com.miyabi.companions.sim.CompanionEventBus;
@@ -424,11 +428,26 @@ public final class SimulationHandler {
      * données du monde comme modifiées.
      * </p>
      */
-    @SuppressWarnings("unchecked")
     private void decide(CompanionProfile profile, EntityCompanion entity) {
         IntentArbiter arbiter = IntentArbiter.INSTANCE;
         ActiveIntent current = arbiter.current(profile.getUuid());
         IntentKind currentKind = current == null ? null : current.getKind();
+
+        if (isDangerNearby(entity)) {
+            // Un réflexe s'installe par offerReflex : offer() refuserait de remplacer un ordre,
+            // alors qu'un danger doit toujours passer (règle de l'arbitre).
+            if (currentKind != IntentKind.FLEE) {
+                arbiter.offerReflex(profile.getUuid(), IntentKind.FLEE, this.worldTick);
+            }
+            return;
+        }
+        if (currentKind == IntentKind.FLEE) {
+            // Danger terminé : sans cette libération, l'arbitre refuserait tout ordre ensuite
+            // (REFUSED_BUSY) et le compagnon resterait bloqué dans un réflexe sans objet.
+            arbiter.releaseReflex(profile.getUuid());
+            currentKind = null;
+        }
+
         DecisionInput input = new DecisionInput(
             ratio(profile, NeedType.SATIETY),
             ratio(profile, NeedType.ENERGY),
@@ -436,10 +455,26 @@ public final class SimulationHandler {
             ratio(profile, NeedType.SAFETY),
             profile.getPersonality(),
             ownerDistance(profile, entity),
-            profile.getNeed(NeedType.SAFETY) <= NeedType.CRITICAL_THRESHOLD,
             !entity.worldObj.isDaytime());
         IntentDecision decision = this.intentDirector.decide(input, currentKind);
         arbiter.offer(profile.getUuid(), decision, this.worldTick);
+    }
+
+    /** Vrai si une créature hostile vivante se trouve dans le rayon de danger. */
+    @SuppressWarnings("unchecked")
+    private static boolean isDangerNearby(EntityCompanion entity) {
+        // Un seul rayon fait foi : celui de la tâche qui devra fuir. Deux constantes séparées
+        // pourraient diverger, et l'intention serait alors installée sans qu'aucune tâche ne trouve
+        // la menace — ou l'inverse.
+        AxisAlignedBB box = entity.boundingBox
+            .expand(EntityAIFleeDanger.DANGER_RADIUS_BLOCKS, 4.0D, EntityAIFleeDanger.DANGER_RADIUS_BLOCKS);
+        List<IMob> mobs = entity.worldObj.getEntitiesWithinAABB(IMob.class, box);
+        for (IMob mob : mobs) {
+            if (mob instanceof EntityLivingBase && ((EntityLivingBase) mob).isEntityAlive()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Besoin normalisé en 0–1, la seule échelle que le directeur connaisse. */

@@ -75,6 +75,24 @@ public class IntentArbiterTest {
     }
 
     @Test
+    public void releasedReflexFreesTheNextOrder() {
+        arbiter.offerReflex(PROFILE, IntentKind.FLEE, 5L);
+        assertTrue(arbiter.releaseReflex(PROFILE));
+        assertNull(arbiter.current(PROFILE));
+        assertEquals(ArbitrationResult.ACCEPTED, arbiter.submitOrder(PROFILE, IntentKind.ORDER_STAY, 6L));
+    }
+
+    @Test
+    public void releaseReflexLeavesAnOrderAlone() {
+        arbiter.submitOrder(PROFILE, IntentKind.ORDER_STAY, 1L);
+        assertFalse(arbiter.releaseReflex(PROFILE));
+        assertEquals(
+            IntentKind.ORDER_STAY,
+            arbiter.current(PROFILE)
+                .getKind());
+    }
+
+    @Test
     public void autonomyIsRefusedWhileAnOrderIsActive() {
         arbiter.submitOrder(PROFILE, IntentKind.ORDER_FOLLOW, 10L);
         assertFalse(arbiter.offer(PROFILE, decision(IntentKind.WANDER), 11L));

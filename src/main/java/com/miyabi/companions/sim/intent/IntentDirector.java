@@ -27,6 +27,13 @@ import com.miyabi.companions.data.PersonalityTrait;
  * {@value #HYSTERESIS_MARGIN} du meilleur, elle est conservée. C'est ce qui empêche le yo-yo entre
  * deux activités de scores presque égaux, sans introduire de mémoire supplémentaire.
  * </p>
+ *
+ * <p>
+ * <b>Le directeur ne produit jamais de réflexe.</b> {@code FLEE} est installé par l'appelant via
+ * {@code IntentArbiter.offerReflex}, avant toute notation : un danger ne se met pas en concurrence
+ * avec une envie de flâner. C'est la traduction de la règle « réflexe, ordre, autonomie » de
+ * {@code ARCHITECTURE.md} §5.2.
+ * </p>
  */
 public final class IntentDirector {
 
@@ -43,9 +50,6 @@ public final class IntentDirector {
     public IntentDecision decide(DecisionInput input, IntentKind current) {
         if (input == null) {
             throw new IllegalArgumentException("input must not be null");
-        }
-        if (input.isDanger()) {
-            return new IntentDecision(IntentKind.FLEE, 1.0D, null, 0.0D, "danger");
         }
 
         Map<IntentKind, Double> scores = new EnumMap<>(IntentKind.class);

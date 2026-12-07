@@ -58,6 +58,7 @@ public final class BehaviorExecutor {
     private final EntityAIGoToPoint goToPoint;
     private final EntityAIStay stay;
     private final EntityAIWanderAroundAnchor wander;
+    private final EntityAIFleeDanger flee;
 
     private EntityAIBase activeTask;
     private BehaviorAction activeAction = BehaviorAction.NONE;
@@ -73,6 +74,7 @@ public final class BehaviorExecutor {
         this.goToPoint = new EntityAIGoToPoint(companion, WALK_SPEED);
         this.stay = new EntityAIStay(companion);
         this.wander = new EntityAIWanderAroundAnchor(companion, WALK_SPEED);
+        this.flee = new EntityAIFleeDanger(companion, WALK_SPEED);
     }
 
     /** Appelé chaque tick serveur par l'entité. */
@@ -192,6 +194,9 @@ public final class BehaviorExecutor {
                 break;
             case WANDER:
                 this.activeTask = this.wander;
+                break;
+            case FLEE:
+                this.activeTask = this.flee;
                 break;
             case GO_TO_POINT:
                 // La cible a été armée au changement d'intention ; ici on n'installe que si elle

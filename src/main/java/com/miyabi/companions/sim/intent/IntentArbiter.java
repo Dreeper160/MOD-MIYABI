@@ -112,6 +112,30 @@ public final class IntentArbiter {
         this.active.put(profileUuid, new ActiveIntent(kind, nowTick, 1.0D));
     }
 
+    /**
+     * Retire un réflexe devenu sans objet (la menace a disparu).
+     *
+     * <p>
+     * Sans cette libération, l'arbitre refuserait ensuite tout ordre avec {@code REFUSED_BUSY} :
+     * le compagnon resterait bloqué dans un réflexe qui ne correspond plus à rien. N'agit que sur
+     * un réflexe : un ordre ou une intention autonome n'est jamais retiré par cette voie.
+     * </p>
+     *
+     * @return vrai si un réflexe a été retiré
+     */
+    public boolean releaseReflex(UUID profileUuid) {
+        if (profileUuid == null) {
+            return false;
+        }
+        ActiveIntent current = this.active.get(profileUuid);
+        if (current == null || !current.getKind()
+            .isReflex()) {
+            return false;
+        }
+        this.active.remove(profileUuid);
+        return true;
+    }
+
     /** Intention courante, ou {@code null} si le compagnon n'en a pas. */
     public ActiveIntent current(UUID profileUuid) {
         return profileUuid == null ? null : this.active.get(profileUuid);

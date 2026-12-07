@@ -12,6 +12,12 @@ import com.miyabi.companions.data.PersonalityTrait;
  * sans serveur. C'est la traduction de l'exigence « décision = aucun accès monde »
  * (`ARCHITECTURE.md` §5.2, item 43 du plan).
  * </p>
+ *
+ * <p>
+ * Le danger n'y figure pas : c'est un <b>réflexe</b>, traité avant la fonction d'utilité et installé
+ * par {@code offerReflex}. Un booléen ici aurait laissé croire que le directeur arbitre les
+ * réflexes, alors qu'il ne note que les intentions autonomes.
+ * </p>
  */
 public final class DecisionInput {
 
@@ -21,7 +27,6 @@ public final class DecisionInput {
     private final double safety;
     private final Personality personality;
     private final double ownerDistance;
-    private final boolean danger;
     private final boolean night;
 
     /**
@@ -31,11 +36,10 @@ public final class DecisionInput {
      * @param safety        sécurité perçue, 0 (en danger) à 1 (serein)
      * @param personality   personnalité du profil, jamais {@code null}
      * @param ownerDistance distance au gardien en blocs (valeur négative ramenée à 0)
-     * @param danger        vrai si un danger immédiat impose un réflexe
      * @param night         vrai s'il fait nuit dans le monde du compagnon
      */
     public DecisionInput(double satiety, double energy, double attention, double safety, Personality personality,
-        double ownerDistance, boolean danger, boolean night) {
+        double ownerDistance, boolean night) {
         if (personality == null) {
             throw new IllegalArgumentException("personality must not be null");
         }
@@ -45,7 +49,6 @@ public final class DecisionInput {
         this.safety = clamp01(safety);
         this.personality = personality;
         this.ownerDistance = Math.max(0.0D, ownerDistance);
-        this.danger = danger;
         this.night = night;
     }
 
@@ -76,10 +79,6 @@ public final class DecisionInput {
 
     public double getOwnerDistance() {
         return this.ownerDistance;
-    }
-
-    public boolean isDanger() {
-        return this.danger;
     }
 
     public boolean isNight() {

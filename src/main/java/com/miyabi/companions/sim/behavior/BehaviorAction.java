@@ -12,8 +12,8 @@ import com.miyabi.companions.sim.intent.IntentKind;
  * </p>
  *
  * <p>
- * Phase 4a : quatre actions seulement. {@code EAT} et {@code FLEE} n'ont volontairement pas de tâche
- * (comportements autonomes prévus en 4b, décision D-P4-4) ; {@code IDLE} ne fait rien par
+ * Phase 4a : quatre actions. {@code FLEE} a reçu la sienne en 4b (P4b-04) ; {@code EAT} reste sans
+ * tâche tant que la règle d'accès à la nourriture n'est pas tranchée ; {@code IDLE} ne fait rien par
  * construction.
  * </p>
  */
@@ -32,7 +32,10 @@ public enum BehaviorAction {
     STAY,
 
     /** Flâner dans un rayon borné autour du point d'ancrage. */
-    WANDER;
+    WANDER,
+
+    /** Fuir une créature hostile proche. */
+    FLEE;
 
     /**
      * Choisit l'action correspondant à une intention.
@@ -61,8 +64,10 @@ public enum BehaviorAction {
             case WANDER:
             case ORDER_WANDER:
                 return WANDER;
+            case FLEE:
+                return FLEE;
             default:
-                // IDLE, EAT, FLEE : aucune tâche en 4a.
+                // IDLE, EAT : aucune tâche (EAT dépend de la règle d'accès à la nourriture).
                 return NONE;
         }
     }

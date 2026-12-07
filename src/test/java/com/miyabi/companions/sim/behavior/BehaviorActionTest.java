@@ -51,9 +51,13 @@ public class BehaviorActionTest {
     }
 
     @Test
-    public void autonomousBehavioursOfPhase4bHaveNoTaskYet() {
+    public void fleeHasItsOwnTask() {
+        assertEquals(BehaviorAction.FLEE, BehaviorAction.forIntent(IntentKind.FLEE));
+    }
+
+    @Test
+    public void eatAndIdleStillHaveNoTask() {
         assertEquals(BehaviorAction.NONE, BehaviorAction.forIntent(IntentKind.IDLE));
         assertEquals(BehaviorAction.NONE, BehaviorAction.forIntent(IntentKind.EAT));
-        assertEquals(BehaviorAction.NONE, BehaviorAction.forIntent(IntentKind.FLEE));
     }
 }
