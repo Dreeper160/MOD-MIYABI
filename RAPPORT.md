@@ -301,6 +301,23 @@
   (section 11 du dossier).
 - **[PROPOSITION]** Committer cet addendum, `P4A_CLOTURE.md` et `TICKET_P4A_NOTFOUND_01.md`.
 
+## Addendum A5 — 2026-12-07 — `ROADMAP.md` aligné et preuve client archivée
+
+- **[FAIT]** `ROADMAP.md` : le bloc de décision du 6 décembre est conservé ; une mise à jour datée
+  du 7 décembre y corrige trois affirmations périmées — **L1 fermée**, **D3–D5 exécutés**,
+  **intégration GeckoLib faite**. Deux phrases de statut (bilan Phase 3, « Point de décision avant
+  la Phase 4 ») sont repassées au passé pour ne plus laisser croire que l'intégration attend une
+  autorisation ; la seule chose qui reste est la procédure d'export Blockbench appliquée au modèle
+  final (Phase 9).
+- **[FAIT]** Preuve client archivée hors dépôt :
+  `server-t4-t6/backups/h2-20261207/PREUVES-ACK-NOTFOUND.md` — extrait ligne 43918, contrepartie
+  serveur, SHA-256 du journal source (`5366a530…`), contexte d'exécution, portée et limites.
+  `server-t4-t6/` est ignoré par Git : l'archive ne sera pas versionnée, comme `PREUVES-M8.md`
+  et `PREUVES-REFUS-M9.md`.
+- **[FAIT]** Aucun code modifié ; aucun serveur ni client lancé ; aucune configuration touchée.
+- **[DÉCISION]** Utilisateur, 2026-12-07 : « et push » — autorisation explicite de pousser
+  `master` vers `origin/master`, sans force. Résultat rapporté en fin d'intervention.
+
 ---
 
 ---
