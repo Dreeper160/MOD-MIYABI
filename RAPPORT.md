@@ -376,6 +376,33 @@
 - **[FAIT]** Aucun fichier de `src/` modifié, aucun serveur ni client lancé, aucune configuration
   changée, aucune dépendance ajoutée.
 
+## Addendum A9 — 2026-12-07 — Le HUD n'apparaît que sous le réticule
+
+- **[DÉCISION]** Utilisateur, 2026-12-07 : « selon moi il faudrait que l'HUD apparaisse seulement
+  lorsqu'on regarde un compagnon » et « il faudrait pouvoir changer la position de l'HUD pour plaire
+  aux goûts de l'utilisateur ».
+- **[FAIT]** A8 annonçait « le plus proche compagnon possédé à ≤ 32 blocs » ; cette règle est
+  **remplacée**. A8 n'est **pas réécrit** (entrée immuable) : cet addendum fait foi.
+- **[DÉCISION] Déclencheur** : `Minecraft.objectMouseOver`, mis à jour par
+  `EntityRenderer.getMouseOver` à chaque frame ; `entityHit` de type `EntityCompanion` ⇒ panneau
+  visible, maintenu **10 ticks** après la dernière visée (anti-clignotement). Masqué sinon, sous F3,
+  écran ouvert ou `hudPosition=OFF`. Pas de proximité seule, pas de raycast maison.
+- **[DÉCISION] Position** : le principe est inchangé — `hudPosition` (`TOP_LEFT` par défaut) plus
+  `hudOffsetX`/`hudOffsetY` (−64…64). Pas de déplacement à la souris en 4b : la configuration
+  couvre le besoin exprimé, sans nouvelle interface.
+- **[DÉCISION] Confidentialité** : les **jauges** n'apparaissent que si un `StateOwner` a été reçu
+  pour l'UUID visé ; sinon nom et émotion dominante issus de `StatePublic`. Les `needs` d'un
+  compagnon d'autrui ne sont jamais affichés (cohérent avec V4-07, dérogé côté capture).
+- **[FAIT]** `PHASE4B_PLAN.md` : §2.2 point 1 et contenu de P4b-01 mis à jour ; critère OK de P4b-01
+  complété (« absent sans visée, présent sous le réticule »).
+- **[FAIT]** Maquette `maquettes/hud.html` : réticule et personnage visé ajoutés, case « Le réticule
+  vise le compagnon », case « État propriétaire reçu » qui masque les jauges.
+- **[HYPOTHÈSE]** `Minecraft.objectMouseOver.entityHit` expose bien l'entité visée en 1.7.10 ; à
+  confirmer par compilation puis en jeu en P4b-01. Si l'API manquait, repli : `mc.pointedEntity`
+  ou un test de visée borné à 5 blocs.
+- **[FAIT] Git** : arbre `M PHASE4B_PLAN.md`, `M RAPPORT.md`, `?? maquettes/` ; **aucun commit** —
+  non demandé. HEAD `156b510`, `master...origin/master [ahead 2]`.
+
 ---
 
 ---

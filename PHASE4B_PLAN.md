@@ -65,9 +65,13 @@ ici.
    arrondi, libellés alignés sur une colonne fixe de 34 px et barre de 44 × 4 px. Clés plates dans
    `Configuration.CATEGORY_GENERAL`, même style que `ownerOfflinePolicy` : `hudPosition`
    (`TOP_LEFT` par défaut ; `TOP_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_RIGHT`, `OFF`), `hudOffsetX` et
-   `hudOffsetY` (−64…64, défaut 0). Panneau masqué sous F3 (`showDebugInfo`) et quand un écran est
-   ouvert. Compagnon affiché : le plus proche **possédé** à ≤ 32 blocs ; rien sinon. Maquette
-   interactive : `maquettes/hud.html` (hors dépôt tant qu'elle n'est pas commitée).
+   `hudOffsetY` (−64…64, défaut 0). **Déclencheur (révisé le 2026-12-07, addendum A9) :** le
+   panneau n'apparaît que si le **réticule désigne un compagnon** (`Minecraft.objectMouseOver`,
+   `entityHit`), avec un **maintien de 10 ticks** après la dernière visée pour éviter le
+   clignotement ; il est masqué sinon, sous F3 (`showDebugInfo`), quand un écran est ouvert, ou si
+   `hudPosition=OFF`. **Jauges** : seulement si un `StateOwner` a été reçu pour l'UUID visé ; nom et
+   émotion dominante viennent de `StatePublic`, jamais de `needs`. Maquette interactive :
+   `maquettes/hud.html` (hors dépôt tant qu'elle n'est pas commitée).
 2. **`/miyabi debug perf`** : le sortir de P4b-06 pour le livrer avec P4b-02, car V4-04 en dépend.
    **[PROPOSITION]** toujours ouverte.
 3. **[DÉCISION] 2026-12-07 — base de performance vanilla figée.** Une seule mesure, sur la copie
@@ -126,16 +130,23 @@ J0  Préparation (PR-1..PR-6)                          ≈ 0,5 j
     `taskFlags`. **Propriétaire uniquement**.
   - Cache client et HUD : cinq jauges (`SATIETY`, `ENERGY`, `COMFORT`, `ATTENTION`, `SAFETY`,
     0–1000) + émotion dominante. Coin **supérieur gauche** par défaut, `hudPosition` /
-    `hudOffsetX` / `hudOffsetY` (§2.2 point 1). Rendu par `RenderGameOverlayEvent.Post`
-    (`ElementType.TEXT`) sur `MinecraftForge.EVENT_BUS` — **pas** le bus FML des entrées —,
-    enregistré depuis `ClientProxy`. Aucun calcul par frame : le panneau n'est redessiné qu'à la
-    réception d'un `StateOwner`.
+    `hudOffsetX` / `hudOffsetY` (§2.2 point 1). **Visible seulement si le réticule désigne un
+    compagnon** (`Minecraft.objectMouseOver.entityHit` de type `EntityCompanion`), maintien
+    **10 ticks** anti-clignotement ; sans visée, sous F3, écran ouvert ou `hudPosition=OFF`, rien
+    n'est dessiné. **Jauges seulement si un `StateOwner` a été reçu** pour cet UUID ; sinon nom et
+    émotion dominante publics, aucune valeur de `needs` chez un joueur qui n'est pas propriétaire.
+    Rendu par `RenderGameOverlayEvent.Post` (`ElementType.TEXT`) sur `MinecraftForge.EVENT_BUS`
+    — **pas** le bus FML des entrées —, enregistré depuis `ClientProxy`.
+  - **Déclencheur sans coût** : une lecture de `mc.objectMouseOver.entityHit` et un compteur de
+    ticks par frame ; aucune allocation, aucun parcours d'entités, aucun raycast maison.
 - **Dépend de** : réseau 4a (`CompanionCommand`/`Ack`), `EntityTracker`.
 - **Preuve attendue** : **test unitaire du filtre d'émission** (un non-propriétaire ne reçoit jamais
   `StateOwner`), revue à froid du chemin d'envoi, capture du HUD, compteur de paquets ≤ 2 Hz. La
   capture réelle chez un client B étant impossible, **V4-07 reste théorique**.
 - **OK si** : filtre d'émission **couvert par un test** et revu, HUD lisible et à jour ≤ 1 s après
-  un changement, aucune exception, taille par compagnon ≈ 8 o (public) + 6 o (propriétaire).
+  un changement, HUD **absent sans visée** et présent sous le réticule (vérifié en jeu), jauges
+  absentes pour un compagnon non possédé, aucune exception, taille par compagnon ≈ 8 o (public) +
+  6 o (propriétaire).
 - **Risque** : révisions trop fréquentes → spam. Parade : ne bumper que sur changement réel,
   mesure du débit.
 

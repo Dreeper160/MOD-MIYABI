@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Miyabi Companions — maquette du HUD</title>
+<style>
+  :root {
+    --font: "Minecraftia", "Press Start 2P", "Consolas", monospace;
+    --panel: rgba(0, 0, 0, 0.55);
+    --text: #e6e6e6;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 24px;
+    background: #14161a;
+    color: #d8dbe0;
+    font-family: var(--font);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  h1 { font-size: 14px; font-weight: normal; letter-spacing: 1px; margin: 0 0 4px; }
+  p.note { margin: 0 0 14px; color: #8b93a1; font-size: 11px; max-width: 96ch; }
+
+  /* Fenêtre de jeu simulée : 960 x 540 logiques, soit un 1080p à GUI scale 2.
+     Le zoom ne change que l'affichage, jamais les proportions. */
+  .stage-wrap { overflow: hidden; border: 1px solid #2c313a; width: max-content; }
+  .stage { position: relative; width: 960px; height: 540px; transform-origin: top left; overflow: hidden; }
+  .stage[data-zoom="1"] { transform: scale(1); }
+  .stage[data-zoom="1.4"] { transform: scale(1.4); }
+  .stage[data-zoom="1.8"] { transform: scale(1.8); }
+
+  .sky { position: absolute; inset: 0; background: linear-gradient(#7ba6d9, #cfe3f5); }
+  .sun { position: absolute; left: 700px; top: 46px; width: 44px; height: 44px; background: #f7f1a8; box-shadow: 0 0 0 6px rgba(247, 241, 168, .22); }
+  .cloud { position: absolute; height: 12px; background: rgba(255, 255, 255, .72); }
+  .cloud.c1 { left: 70px; top: 54px; width: 70px; }
+  .cloud.c2 { left: 118px; top: 62px; width: 44px; }
+  .cloud.c3 { left: 430px; top: 92px; width: 94px; }
+
+  .hill { position: absolute; bottom: 264px; background: #5f8f47; }
+  .hill.h1 { left: 0; width: 230px; height: 62px; }
+  .hill.h2 { left: 190px; width: 190px; height: 42px; }
+  .hill.h3 { left: 760px; width: 200px; height: 52px; }
+
+  .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 264px; background: #7bbc58; }
+  .ground::after { content: ""; position: absolute; left: 0; right: 0; top: 16px; height: 248px; background: #7b5a3a; }
+
+  .tree { position: absolute; bottom: 264px; width: 22px; }
+  .tree .trunk { position: absolute; bottom: 0; left: 9px; width: 4px; height: 30px; background: #5c3f28; }
+  .tree .leaves { position: absolute; bottom: 24px; left: 0; width: 22px; height: 24px; background: #3f7a35; }
+  .tree.t1 { left: 120px; }
+  .tree.t2 { left: 600px; }
+  .tree.t3 { left: 830px; }
+
+  /* Couche vanilla : sert à juger les collisions, pas à imiter le jeu. */
+  .debug { position: absolute; left: 2px; top: 2px; padding: 2px 4px; background: rgba(0, 0, 0, .55); font-size: 9px; line-height: 1.45; color: #e8e8e8; white-space: pre; }
+
+  .chat { position: absolute; left: 4px; bottom: 48px; width: 340px; }
+  .chat div { background: rgba(0, 0, 0, .45); padding: 1px 3px; margin-top: 1px; font-size: 10px; color: #fff; text-shadow: 1px 1px #000; }
+
+  .hotbar { position: absolute; left: 389px; bottom: 0; width: 182px; height: 22px; background: rgba(0, 0, 0, .55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); display: flex; }
+  .slot { width: 20px; height: 20px; box-shadow: inset -1px 0 rgba(255, 255, 255, .12); }
+  .slot.sel { box-shadow: inset 0 0 0 2px #fff; }
+
+  .xp { position: absolute; left: 390px; bottom: 22px; width: 180px; height: 3px; background: #1d2b1d; }
+  .xp i { display: block; width: 62%; height: 100%; background: #8ce65a; }
+
+  .hearts, .food { position: absolute; bottom: 28px; font-size: 11px; letter-spacing: 1px; text-shadow: 1px 1px #000; }
+  .hearts { left: 390px; color: #e04a4a; }
+  .food { right: 390px; color: #d9a55b; }
+
+  /* Réticule et personnage visé : c'est la visée qui déclenche le panneau. */
+  .crosshair { position: absolute; left: 480px; top: 270px; width: 0; height: 0; }
+  .crosshair::before { content: ""; position: absolute; left: -9px; top: -1px; width: 18px; height: 2px; background: #f4f4f4; mix-blend-mode: difference; }
+  .crosshair::after { content: ""; position: absolute; left: -1px; top: -9px; width: 2px; height: 18px; background: #f4f4f4; mix-blend-mode: difference; }
+
+  .fig { position: absolute; left: 466px; bottom: 264px; width: 28px; height: 44px; }
+  .fig .hair { position: absolute; left: 5px; top: -2px; width: 18px; height: 7px; background: #3b2a22; }
+  .fig .head { position: absolute; left: 6px; top: 0; width: 16px; height: 14px; background: #e8c9a8; box-shadow: inset 0 -3px #c58f5e; }
+  .fig .body { position: absolute; left: 2px; top: 14px; width: 24px; height: 20px; background: #4a6fa5; }
+  .fig .legs { position: absolute; left: 4px; top: 34px; width: 20px; height: 10px; background: #2f3b4d; }
+
+  /* --- Le panneau Miyabi : largeur pilotée par le contenu, pas de hauteur fixe --- */
+  .hud {
+    position: absolute;
+    min-width: 92px;
+    padding: 4px;
+    background: var(--panel);
+    border: 1px solid rgba(255, 255, 255, .14);
+    color: var(--text);
+    font-size: 7px;
+    line-height: 1;
+    text-shadow: 1px 1px #000;
+  }
+  .hud[data-pos="TOP_LEFT"] { left: 4px; top: 4px; }
+  .hud[data-pos="TOP_RIGHT"] { right: 4px; top: 4px; }
+  .hud[data-pos="BOTTOM_LEFT"] { left: 4px; bottom: 4px; }
+  .hud[data-pos="BOTTOM_RIGHT"] { right: 4px; bottom: 4px; }
+
+  .hud .head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+  .hud .name { font-size: 8px; color: #fff; }
+  .hud .mood { color: #a9b4c4; font-size: 7px; }
+
+  .row { display: flex; align-items: center; gap: 3px; margin-top: 2px; }
+  .row .label { width: 34px; color: #c7cdd8; white-space: nowrap; }
+  .row .track { position: relative; width: 44px; height: 4px; background: rgba(255, 255, 255, .14); }
+  .row .fill { position: absolute; left: 0; top: 0; bottom: 0; }
+  .row .tick { position: absolute; left: 20%; top: -1px; bottom: -1px; width: 1px; background: rgba(255, 255, 255, .38); }
+  .row.critical .label { color: #ff8080; }
+
+  .empty { color: #9aa3b0; }
+
+  /* --- Réglages --- */
+  .controls { margin-top: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 26px; max-width: 1100px; }
+  fieldset { border: 1px solid #2c313a; padding: 10px 12px; margin: 0; }
+  legend { padding: 0 6px; color: #9aa3b0; font-size: 10px; }
+  label { display: block; margin: 5px 0; cursor: pointer; }
+  input[type="radio"], input[type="checkbox"] { accent-color: #6aa84f; margin-right: 6px; }
+  input[type="range"] { width: 100%; accent-color: #6aa84f; }
+  button { font-family: var(--font); font-size: 11px; background: #232830; color: #d8dbe0; border: 1px solid #39414d; padding: 6px 10px; cursor: pointer; }
+  button:hover { background: #2c333d; }
+  button.active { border-color: #6aa84f; color: #bfe6a4; }
+  .buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+
+  code { font-family: var(--font); font-size: 10px; color: #9fd08a; }
+  .cfg { margin-top: 14px; padding: 10px 12px; background: #1b1f25; border: 1px solid #2c313a; font-size: 10px; color: #9aa3b0; max-width: 1100px; }
+  .cfg b { color: #d8dbe0; font-weight: normal; }
+</style>
+</head>
+<body>
+
+<h1>Miyabi Companions — maquette du HUD</h1>
+<p class="note">
+  Écran 1.7.10 simulé : 960 × 540 <em>logiques</em>, c'est-à-dire un 1080p avec <code>GUI scale 2</code>.
+  Le panneau est dessiné dans ce repère, donc ses proportions sont celles du jeu. Le zoom ne change
+  que l'affichage. Police, jauges et décor sont approximatifs : cette page sert à juger le
+  <em>placement</em> et la <em>lisibilité</em>, pas le rendu final.
+</p>
+
+<div class="stage-wrap" id="wrap">
+  <div class="stage" id="stage" data-zoom="1.4">
+    <div class="sky"></div>
+    <div class="sun"></div>
+    <div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>
+    <div class="hill h1"></div><div class="hill h2"></div><div class="hill h3"></div>
+    <div class="tree t1"><div class="trunk"></div><div class="leaves"></div></div>
+    <div class="tree t2"><div class="trunk"></div><div class="leaves"></div></div>
+    <div class="tree t3"><div class="trunk"></div><div class="leaves"></div></div>
+    <div class="ground"></div>
+
+    <div class="fig"><div class="hair"></div><div class="head"></div><div class="body"></div><div class="legs"></div></div>
+    <div class="crosshair"></div>
+
+    <div class="debug" id="debug">Minecraft 1.7.10
+FPS 118
+Chunks 441
+XYZ 12.4 / 68.0 / -301.7
+Biome Forest</div>
+
+    <div class="chat" id="chat">
+      <div>&lt;Dreeper160&gt; on rentre ?</div>
+      <div>Miyabi : votre compagnon réclame votre attention.</div>
+    </div>
+
+    <div class="hearts">♥♥♥♥♥♥♥♥♥♥</div>
+    <div class="food">♦♦♦♦♦♦♦♦♦♦</div>
+    <div class="xp"><i></i></div>
+
+    <div class="hotbar">
+      <div class="slot sel"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div>
+      <div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div>
+      <div class="slot"></div>
+    </div>
+
+    <div class="hud" id="hud" data-pos="TOP_LEFT">
+      <div class="head"><span class="name" id="hudName">Yuki</span><span class="mood" id="hudMood">calme</span></div>
+      <div id="hudRows"></div>
+    </div>
+  </div>
+</div>
+
+<div class="controls">
+  <fieldset>
+    <legend>hudPosition</legend>
+    <label><input type="radio" name="pos" value="TOP_LEFT" checked> Haut-gauche (défaut)</label>
+    <label><input type="radio" name="pos" value="TOP_RIGHT"> Haut-droit</label>
+    <label><input type="radio" name="pos" value="BOTTOM_LEFT"> Bas-gauche</label>
+    <label><input type="radio" name="pos" value="BOTTOM_RIGHT"> Bas-droit</label>
+    <label><input type="radio" name="pos" value="OFF"> OFF (masqué)</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>hudOffsetX / hudOffsetY</legend>
+    <label>X : <code id="oxLabel">0</code>
+      <input type="range" id="ox" min="-64" max="64" value="0">
+    </label>
+    <label>Y : <code id="oyLabel">0</code>
+      <input type="range" id="oy" min="-64" max="64" value="0">
+    </label>
+    <label><input type="checkbox" id="showDebug"> F3 ouvert (le HUD doit disparaître)</label>
+    <label><input type="checkbox" id="showChat" checked> Chat visible</label>
+    <label><input type="checkbox" id="targeted" checked> Le réticule vise le compagnon</label>
+    <label><input type="checkbox" id="ownerState" checked> État propriétaire reçu (jauges)</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Zoom d'affichage</legend>
+    <div class="buttons">
+      <button data-zoom="1">100 %</button>
+      <button data-zoom="1.4" class="active">140 %</button>
+      <button data-zoom="1.8">180 %</button>
+    </div>
+    <p class="note" style="margin:10px 0 0">Les proportions restent celles du jeu ; seul le confort de lecture change.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Valeurs des besoins (0–1000)</legend>
+    <div class="buttons">
+      <button data-preset="good">Correctes</button>
+      <button data-preset="low">Critiques</button>
+      <button data-preset="random">Aléatoires</button>
+    </div>
+    <p class="note" style="margin:10px 0 0">Le repère sur chaque jauge marque le seuil critique (200 / 1000) : en dessous, le libellé passe au rouge.</p>
+  </fieldset>
+</div>
+
+<div class="cfg">
+  Configuration simulée : <b>hudPosition</b> = <code id="cfgPos">TOP_LEFT</code> ·
+  <b>hudOffsetX</b> = <code id="cfgX">0</code> · <b>hudOffsetY</b> = <code id="cfgY">0</code> ·
+  <b>hudVisible</b> = <code id="cfgVisible">oui</code> ·
+  <b>panneau</b> = <code id="cfgSize">…</code>
+</div>
+
+<script>
+  // Besoins dans l'ordre de NeedType : SATIETY, ENERGY, COMFORT, ATTENTION, SAFETY.
+  const NEEDS = [
+    { label: "satiété",   color: "#e08a3c" },
+    { label: "énergie",   color: "#5b9bd5" },
+    { label: "confort",   color: "#a97fd4" },
+    { label: "attention", color: "#e06fa8" },
+    { label: "sécurité",  color: "#63c46b" }
+  ];
+
+  const MOODS = ["calme", "joie", "curiosité", "fierté", "tristesse", "peur", "frustration"];
+
+  const state = {
+    position: "TOP_LEFT",
+    ox: 0,
+    oy: 0,
+    debug: false,
+    chat: true,
+    targeted: true,
+    ownerState: true,
+    name: "Yuki",
+    mood: "calme (52)",
+    values: [812, 744, 690, 520, 800]
+  };
+
+  const stage = document.getElementById("stage");
+  const wrap = document.getElementById("wrap");
+  const hud = document.getElementById("hud");
+  const rows = document.getElementById("hudRows");
+
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+  // Même logique que le futur code : ancrage au coin, puis offsets, sans sortir de l'écran.
+  // Repère : 960 x 540 logiques.
+  function applyGeometry() {
+    const w = hud.offsetWidth;
+    const h = hud.offsetHeight;
+    const maxX = 960 - w - 4;
+    const maxY = 540 - h - 4;
+
+    hud.style.marginLeft = "";
+    hud.style.marginTop = "";
+    hud.style.marginRight = "";
+    hud.style.marginBottom = "";
+
+    const horizontal = clamp(4 + state.ox, 4, maxX);
+    const vertical = clamp(4 + state.oy, 4, maxY);
+    const fromTop = state.position === "TOP_LEFT" || state.position === "TOP_RIGHT";
+    const fromLeft = state.position === "TOP_LEFT" || state.position === "BOTTOM_LEFT";
+
+    if (fromLeft) hud.style.marginLeft = (horizontal - 4) + "px";
+    else hud.style.marginRight = (horizontal - 4) + "px";
+
+    if (fromTop) hud.style.marginTop = (vertical - 4) + "px";
+    else hud.style.marginBottom = (vertical - 4) + "px";
+
+    return { w: w, h: h };
+  }
+
+  function render() {
+    const visible = state.position !== "OFF" && !state.debug && state.targeted;
+    hud.style.visibility = visible ? "visible" : "hidden";
+    hud.dataset.pos = state.position === "OFF" ? "TOP_LEFT" : state.position;
+
+    rows.innerHTML = "";
+    if (!state.ownerState) {
+      // Compagnon d'un autre joueur : le client n'a que StatePublic, jamais les valeurs.
+      rows.innerHTML = '<div class="empty">jauges non reçues</div>';
+    } else {
+      NEEDS.forEach(function (need, i) {
+        const value = state.values[i];
+        const critical = value < 200;
+        const row = document.createElement("div");
+        row.className = "row" + (critical ? " critical" : "");
+        row.innerHTML =
+          '<span class="label">' + need.label + '</span>' +
+          '<span class="track"><span class="fill" style="width:' + (value / 10) + '%;background:' + need.color + '"></span>' +
+          '<span class="tick"></span></span>';
+        rows.appendChild(row);
+      });
+    }
+
+    document.getElementById("hudName").textContent = state.name;
+    document.getElementById("hudMood").textContent = state.mood;
+
+    // Le chat et le F3 ne touchent pas la configuration : ils simulent l'écran.
+    document.getElementById("chat").style.display = state.chat ? "block" : "none";
+    document.getElementById("debug").style.display = state.debug ? "block" : "none";
+
+    const size = applyGeometry();
+
+    document.getElementById("cfgPos").textContent = state.position;
+    document.getElementById("cfgX").textContent = state.ox;
+    document.getElementById("cfgY").textContent = state.oy;
+    document.getElementById("cfgVisible").textContent = visible ? "oui" : "non";
+    document.getElementById("cfgSize").textContent = size.w + " × " + size.h + " px";
+  }
+
+  function setZoom(zoom) {
+    // Transformation posée en style : une valeur de zoom arbitraire n'a pas besoin d'une règle CSS.
+    stage.dataset.zoom = String(zoom);
+    stage.style.transform = "scale(" + zoom + ")";
+    wrap.style.width = Math.ceil(960 * zoom) + "px";
+    wrap.style.height = Math.ceil(540 * zoom) + "px";
+    document.querySelectorAll("button[data-zoom]").forEach(function (b) {
+      b.classList.toggle("active", Number(b.dataset.zoom) === Number(zoom));
+    });
+  }
+
+  document.querySelectorAll('input[name="pos"]').forEach(function (input) {
+    input.addEventListener("change", function () {
+      state.position = input.value;
+      render();
+    });
+  });
+
+  const ox = document.getElementById("ox");
+  const oy = document.getElementById("oy");
+  ox.addEventListener("input", function () {
+    state.ox = Number(ox.value);
+    document.getElementById("oxLabel").textContent = state.ox;
+    render();
+  });
+  oy.addEventListener("input", function () {
+    state.oy = Number(oy.value);
+    document.getElementById("oyLabel").textContent = state.oy;
+    render();
+  });
+
+  document.getElementById("showDebug").addEventListener("change", function (e) {
+    state.debug = e.target.checked;
+    render();
+  });
+  document.getElementById("showChat").addEventListener("change", function (e) {
+    state.chat = e.target.checked;
+    render();
+  });
+  document.getElementById("targeted").addEventListener("change", function (e) {
+    state.targeted = e.target.checked;
+    render();
+  });
+
+  document.getElementById("ownerState").addEventListener("change", function (e) {
+    state.ownerState = e.target.checked;
+    render();
+  });
+
+  document.querySelectorAll("button[data-zoom]").forEach(function (button) {
+    button.addEventListener("click", function () { setZoom(button.dataset.zoom); });
+  });
+
+  document.querySelectorAll("button[data-preset]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const preset = button.dataset.preset;
+      if (preset === "good") state.values = [812, 744, 690, 520, 800];
+      if (preset === "low") state.values = [140, 90, 380, 60, 500];
+      if (preset === "random") {
+        state.values = NEEDS.map(function () { return Math.floor(Math.random() * 1001); });
+      }
+      state.mood = MOODS[Math.floor(Math.random() * MOODS.length)] + " (" + (30 + Math.floor(Math.random() * 60)) + ")";
+      render();
+    });
+  });
+
+  // Zoom initial ajusté à la largeur disponible : jamais de barre horizontale,
+  // proportions intactes, et les boutons restent disponibles pour agrandir.
+  const initialZoom = Math.min(1.6, Math.max(0.45, Math.floor((document.documentElement.clientWidth / 960) * 20) / 20));
+  setZoom(initialZoom);
+  render();
+</script>
+</body>
+</html>
