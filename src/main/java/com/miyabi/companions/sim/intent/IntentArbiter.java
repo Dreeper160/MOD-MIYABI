@@ -26,6 +26,13 @@ import java.util.UUID;
  * monde, donc rien à invalider à la déconnexion. La map est indexée par UUID de profil et survit à
  * un rechargement de chunk ; un profil supprimé laisse au pire une entrée inerte, sans effet.
  * </p>
+ *
+ * <p>
+ * Un réflexe ne détruit pas l'ordre qu'il interrompt : celui-ci est <b>mémorisé</b> et remis en place
+ * à la fin du réflexe. Un ordre émis pendant la fuite ne peut pas s'installer — le réflexe passe
+ * toujours — mais il est mémorisé aussi, et c'est <b>le dernier émis</b> qui s'applique, pas l'ordre
+ * préempté : le gardien a changé d'avis après le début du danger, sa dernière parole fait foi.
+ * </p>
  */
 public final class IntentArbiter {
 
@@ -34,6 +41,10 @@ public final class IntentArbiter {
 
     private final Map<UUID, ActiveIntent> active = new HashMap<>();
     private final Map<UUID, IntentDecision> lastDecisions = new HashMap<>();
+    /** Ordre interrompu par un réflexe, à restaurer si le gardien n'a rien redemandé. */
+    private final Map<UUID, ActiveIntent> preempted = new HashMap<>();
+    /** Ordre émis pendant un réflexe : il s'appliquera à la fin, et primera sur le préempté. */
+    private final Map<UUID, ActiveIntent> pending = new HashMap<>();
     /** Monotone sur la vie du processus : deux ordres identiques ont deux numéros distincts. */
     private long nextOrderSequence;
 
@@ -43,7 +54,9 @@ public final class IntentArbiter {
      * @param profileUuid compagnon visé
      * @param orderIntent intention d'ordre déjà traduite par le réseau
      * @param nowTick     tick serveur courant
-     * @return {@link ArbitrationResult#ACCEPTED} si l'ordre devient l'intention courante
+     * @return {@link ArbitrationResult#ACCEPTED} si l'ordre devient l'intention courante ;
+     *         {@link ArbitrationResult#REFUSED_BUSY} si un réflexe garde la main — l'ordre est
+     *         alors <b>mémorisé</b> et s'appliquera à la fin du réflexe, le dernier émis gagnant
      */
     public ArbitrationResult submitOrder(UUID profileUuid, IntentKind orderIntent, long nowTick) {
         if (profileUuid == null || orderIntent == null || !orderIntent.isOrder()) {
@@ -52,9 +65,16 @@ public final class IntentArbiter {
         ActiveIntent current = this.active.get(profileUuid);
         if (current != null && current.getKind()
             .isReflex()) {
+            // Le réflexe garde la main, mais l'ordre est mémorisé : le dernier émis pendant la
+            // fuite s'appliquera dès la fin du danger. Le gardien reçoit BUSY, car rien n'est
+            // installé maintenant.
+            this.pending.put(profileUuid, new ActiveIntent(orderIntent, nowTick, 1.0D, ++this.nextOrderSequence));
             return ArbitrationResult.REFUSED_BUSY;
         }
         this.active.put(profileUuid, new ActiveIntent(orderIntent, nowTick, 1.0D, ++this.nextOrderSequence));
+        // Un ordre installé consomme la mémoire du réflexe : plus rien à restaurer.
+        this.pending.remove(profileUuid);
+        this.preempted.remove(profileUuid);
         return ArbitrationResult.ACCEPTED;
     }
 
@@ -109,16 +129,29 @@ public final class IntentArbiter {
         if (kind == null || !kind.isReflex()) {
             throw new IllegalArgumentException("kind must be a reflex");
         }
+        ActiveIntent current = this.active.get(profileUuid);
+        if (current != null && current.getKind()
+            .isOrder()) {
+            // Un ordre interrompu n'est pas perdu : il sera restauré à la fin du réflexe.
+            this.preempted.put(profileUuid, current);
+        }
         this.active.put(profileUuid, new ActiveIntent(kind, nowTick, 1.0D));
     }
 
     /**
-     * Retire un réflexe devenu sans objet (la menace a disparu).
+     * Retire un réflexe devenu sans objet (la menace a disparu) et remet en place l'intention
+     * d'ordre qu'il avait interrompue.
      *
      * <p>
-     * Sans cette libération, l'arbitre refuserait ensuite tout ordre avec {@code REFUSED_BUSY} :
-     * le compagnon resterait bloqué dans un réflexe qui ne correspond plus à rien. N'agit que sur
-     * un réflexe : un ordre ou une intention autonome n'est jamais retiré par cette voie.
+     * Priorité de restauration : un ordre émis <b>pendant</b> le réflexe (le dernier) d'abord,
+     * sinon l'ordre préempté. Aucun des deux n'est écrasé par une intention autonome : la décision
+     * suivante du directeur sera refusée tant qu'un ordre est actif, ce qui est le comportement
+     * voulu.
+     * </p>
+     *
+     * <p>
+     * N'agit que sur un réflexe : un ordre ou une intention autonome n'est jamais retiré par cette
+     * voie.
      * </p>
      *
      * @return vrai si un réflexe a été retiré
@@ -133,6 +166,15 @@ public final class IntentArbiter {
             return false;
         }
         this.active.remove(profileUuid);
+        ActiveIntent restored = this.pending.remove(profileUuid);
+        if (restored == null) {
+            restored = this.preempted.remove(profileUuid);
+        } else {
+            this.preempted.remove(profileUuid);
+        }
+        if (restored != null) {
+            this.active.put(profileUuid, restored);
+        }
         return true;
     }
 
@@ -151,6 +193,8 @@ public final class IntentArbiter {
         if (profileUuid != null) {
             this.active.remove(profileUuid);
             this.lastDecisions.remove(profileUuid);
+            this.preempted.remove(profileUuid);
+            this.pending.remove(profileUuid);
         }
     }
 
@@ -163,5 +207,7 @@ public final class IntentArbiter {
     public void clear() {
         this.active.clear();
         this.lastDecisions.clear();
+        this.preempted.clear();
+        this.pending.clear();
     }
 }

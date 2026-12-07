@@ -75,6 +75,78 @@ public class IntentArbiterTest {
     }
 
     @Test
+    public void preemptedOrderIsRestoredAfterTheFlee() {
+        arbiter.submitOrder(PROFILE, IntentKind.ORDER_STAY, 10L);
+        arbiter.offerReflex(PROFILE, IntentKind.FLEE, 12L);
+        assertTrue(arbiter.releaseReflex(PROFILE));
+        ActiveIntent restored = arbiter.current(PROFILE);
+        assertNotNull(restored);
+        assertEquals(IntentKind.ORDER_STAY, restored.getKind());
+        assertEquals("l'ordre reprend son ancienneté", 10L, restored.getSinceTick());
+    }
+
+    @Test
+    public void anOrderEmittedDuringTheFleeWinsOverThePreemptedOne() {
+        arbiter.submitOrder(PROFILE, IntentKind.ORDER_STAY, 10L);
+        arbiter.offerReflex(PROFILE, IntentKind.FLEE, 12L);
+        // Émis pendant la fuite : refusé maintenant, mémorisé pour la fin.
+        assertEquals(ArbitrationResult.REFUSED_BUSY, arbiter.submitOrder(PROFILE, IntentKind.ORDER_FOLLOW, 13L));
+        assertEquals(
+            IntentKind.FLEE,
+            arbiter.current(PROFILE)
+                .getKind());
+        assertTrue(arbiter.releaseReflex(PROFILE));
+        assertEquals(
+            IntentKind.ORDER_FOLLOW,
+            arbiter.current(PROFILE)
+                .getKind());
+        assertEquals(
+            13L,
+            arbiter.current(PROFILE)
+                .getSinceTick());
+    }
+
+    @Test
+    public void theLastOrderEmittedDuringTheFleeWins() {
+        arbiter.submitOrder(PROFILE, IntentKind.ORDER_STAY, 10L);
+        arbiter.offerReflex(PROFILE, IntentKind.FLEE, 11L);
+        arbiter.submitOrder(PROFILE, IntentKind.ORDER_FOLLOW, 12L);
+        arbiter.submitOrder(PROFILE, IntentKind.ORDER_COME, 13L);
+        assertTrue(arbiter.releaseReflex(PROFILE));
+        assertEquals(
+            IntentKind.ORDER_COME,
+            arbiter.current(PROFILE)
+                .getKind());
+    }
+
+    @Test
+    public void anOrderDuringTheFleeAppliesWithoutAPreemptedOrder() {
+        arbiter.offerReflex(PROFILE, IntentKind.FLEE, 1L);
+        assertEquals(ArbitrationResult.REFUSED_BUSY, arbiter.submitOrder(PROFILE, IntentKind.ORDER_COME, 2L));
+        assertTrue(arbiter.releaseReflex(PROFILE));
+        assertEquals(
+            IntentKind.ORDER_COME,
+            arbiter.current(PROFILE)
+                .getKind());
+    }
+
+    @Test
+    public void reflexWithoutAPreemptedOrderRestoresNothing() {
+        arbiter.offerReflex(PROFILE, IntentKind.FLEE, 5L);
+        assertTrue(arbiter.releaseReflex(PROFILE));
+        assertNull(arbiter.current(PROFILE));
+    }
+
+    @Test
+    public void forgottenProfileDropsPendingOrders() {
+        arbiter.submitOrder(PROFILE, IntentKind.ORDER_STAY, 1L);
+        arbiter.offerReflex(PROFILE, IntentKind.FLEE, 2L);
+        arbiter.submitOrder(PROFILE, IntentKind.ORDER_FOLLOW, 3L);
+        arbiter.forget(PROFILE);
+        assertNull(arbiter.current(PROFILE));
+    }
+
+    @Test
     public void releasedReflexFreesTheNextOrder() {
         arbiter.offerReflex(PROFILE, IntentKind.FLEE, 5L);
         assertTrue(arbiter.releaseReflex(PROFILE));

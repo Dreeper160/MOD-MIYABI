@@ -99,13 +99,23 @@ public final class CompanionOrderService {
      *
      * <p>
      * L'arbitre peut encore le refuser : un réflexe en cours rend le compagnon indisponible
-     * ({@link AckCode#BUSY}). Un refus ici n'a modifié aucun état.
+     * ({@link AckCode#BUSY}). L'ordre est alors mémorisé par l'arbitre et s'appliquera à la fin du
+     * réflexe, sauf si un ordre plus récent le remplace ; le gardien n'a donc pas besoin de le
+     * répéter, le répéter reste sans danger.
      * </p>
      */
     private static AckCode installOrder(UUID profileUuid, CompanionCommandType type, long worldTick) {
         ArbitrationResult result = IntentArbiter.INSTANCE.submitOrder(profileUuid, type.toIntent(), worldTick);
+        if (result == ArbitrationResult.REFUSED_BUSY) {
+            // L'ordre n'est pas installé, mais l'arbitre le garde pour la fin du réflexe : la trace
+            // le dit, sinon un ordre appliqué plus tard semblerait sortir de nulle part.
+            MiyabiCompanions.LOG.debug(
+                "[INTENT] " + type.toIntent()
+                    .name() + " memorise pendant un reflexe (profil " + profileUuid + ")");
+            return AckCode.BUSY;
+        }
         if (result != ArbitrationResult.ACCEPTED) {
-            return result == ArbitrationResult.REFUSED_BUSY ? AckCode.BUSY : AckCode.DENIED;
+            return AckCode.DENIED;
         }
         // Trace de décision (P4a-02) : une ligne par ordre accepté, sans coût mesurable.
         MiyabiCompanions.LOG.info(

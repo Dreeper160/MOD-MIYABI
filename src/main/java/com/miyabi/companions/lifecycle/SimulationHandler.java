@@ -443,9 +443,12 @@ public final class SimulationHandler {
         }
         if (currentKind == IntentKind.FLEE) {
             // Danger terminé : sans cette libération, l'arbitre refuserait tout ordre ensuite
-            // (REFUSED_BUSY) et le compagnon resterait bloqué dans un réflexe sans objet.
+            // (REFUSED_BUSY) et le compagnon resterait bloqué dans un réflexe sans objet. La
+            // libération peut restaurer un ordre : on relit l'intention réelle avant de décider,
+            // pour que l'hystérésis du directeur parte du bon état courant.
             arbiter.releaseReflex(profile.getUuid());
-            currentKind = null;
+            ActiveIntent restored = arbiter.current(profile.getUuid());
+            currentKind = restored == null ? null : restored.getKind();
         }
 
         DecisionInput input = new DecisionInput(

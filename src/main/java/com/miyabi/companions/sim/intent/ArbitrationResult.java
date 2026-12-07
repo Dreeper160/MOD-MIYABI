@@ -14,7 +14,10 @@ public enum ArbitrationResult {
     /** L'ordre remplace l'intention courante. */
     ACCEPTED,
 
-    /** Un réflexe est en cours : l'ordre est refusé, le gardien peut réessayer. */
+    /**
+     * Un réflexe est en cours : l'ordre n'est pas installé maintenant. Il est mémorisé et
+     * s'appliquera à la fin du réflexe, sauf si un ordre plus récent le remplace.
+     */
     REFUSED_BUSY,
 
     /** L'ordre est inexploitable (type nul). */
