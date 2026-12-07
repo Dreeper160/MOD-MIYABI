@@ -4,6 +4,12 @@
 > ni build lancé. Ce document décrit ce qu'il faudrait faire et ce que chaque preuve vaudrait ; il
 > n'autorise rien (AGENTS.md §2). Références : `P4A_CLOTURE.md` L1, `TICKET_P4A_LAN_01.md` §5.2.3 et
 > §8.5, `RAPPORT.md` `INT-20261207-01`.
+>
+> **Résultat (2026-12-07, 20:49:34) — variante H2 exécutée avec un joueur connecté.**
+> `server-t4-t6/server/logs/fml-server-latest.log:37458` porte
+> `[NET] Ordre refuse (NOT_FOUND) pour Dreeper160` : critère **OK** du §2 atteint. L'`Ack` client
+> n'a pas été relevé (journal hors dépôt). Le harnais est toujours dans le source ; son retrait (§4)
+> n'a pas été demandé. Détail et limites : `RAPPORT.md` `INT-20261207-01`, **addendum A1**.
 
 ## 0. Ce qui manque, exactement
 

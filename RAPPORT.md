@@ -20,7 +20,7 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
-| `INT-20261207-01` | 2026-12-07 | D3–D5 : sonde archivée (`05f3d64c…`, `0e83a64f…`, `d80ddc43…`) et retirée, jar J1 `8b9d740c…` installé serveur + client, `world-p3-10`/`GO_HOME` restaurés, commit `3961e94` des documents de clôture sans push ; `NOT_FOUND` toujours **non observé** ; campagne `P4A-NOTFOUND-01` préparée (procédure manuelle + harnais, non exécutés) | en attente |
+| `INT-20261207-01` | 2026-12-07 | D3–D5 : sonde archivée (`05f3d64c…`, `0e83a64f…`, `d80ddc43…`) et retirée, jar J1 `8b9d740c…` installé serveur + client, `world-p3-10`/`GO_HOME` restaurés, commit `3961e94` des documents de clôture sans push ; `NOT_FOUND` toujours **non observé** ; campagne `P4A-NOTFOUND-01` préparée (procédure manuelle + harnais, non exécutés) ; **addendum A1** (2026-12-07 20:49:34) : variante H2 exécutée, `[NET] Ordre refuse (NOT_FOUND)` **observé** côté serveur, `Ack` client non relevé | en attente |
 | `INT-20261205-08` | 2026-12-05 | P4A-LAN-01 : sonde `ChunkEvent.Load`, build, jars et monde neuf ; puis M0/M1 (**118** chargements), GUI 2, six ordres M2–M7 avec `[INTENT]` + `Ack recu : OK` client + comportements ; refus `OUT_OF_RANGE`/`COOLDOWN` observés, M9 validé, `NOT_FOUND` **non vérifié** (course perdue) ; addenda A12–A18 : captures GUI des six pieds de page, M8 exécuté (**clôture OK** sous limites de couverture), arrêt du serveur, checklist de reprise, dossier de décision puis **clôture 4a signée** (limites L1–L9 acceptées) | en attente |
 | `INT-20261203-07` | 2026-12-03 | P4a-05 : build propre `90204cc`, cas P4A-05-00 **OK**, fiche §9 armée, procédure §2.4 ; addenda A17–A19 : jar `7fdba1b` installé des deux côtés, session LAN conduite (identité, GUI peuplée sur rapport utilisateur, deux `FOLLOW`), correctif commité en `65cdf6d` puis consigné, non poussé | en attente |
 | `INT-20261203-06` | 2026-12-03 | P4a-05 : push, relecture à froid de `NearestCompanion` (aucune régression), protocole de test en jeu ; addendum A1 (commit `dbc19d6`), A2 (protocole corrigé après audit) ; aucun code modifié | en attente |
@@ -184,6 +184,81 @@
 - **[PROPOSITION]** Ouvrir `P4A-NOTFOUND-01` selon `TICKET_P4A_NOTFOUND_01.md` et autoriser le
   harnais **H2** (commande de debug temporaire, ≈ 35 lignes, retirée après campagne) : il rend le
   refus **déterministe** et produit à la fois `[NET] Ordre refuse (NOT_FOUND)` et l'`Ack` client.
+
+## Addendum A1 — 2026-12-07 — Campagne H2 exécutée : `NOT_FOUND` observé côté serveur
+
+- **[FAIT]** Jar de harnais chargé des deux côtés : `miyabicompanions-af682f8-master+af682f8d86-dirty.jar`,
+  SHA-256 `0ef9b175f245c3d90bd3b11a32601c6235060de82fb7856516e798bd6cff6c6c`. Version constatée dans
+  le journal serveur (`fml-server-latest.log:12472`) et dans la liste des mods envoyée par le client
+  à la connexion (`[20:47:37]`, `miyabicompanions@af682f8-master+af682f8d86-dirty`).
+- **[FAIT]** Serveur démarré à 19:55:08 (`Done (17.364s)!`), monde `world-p3-10`, port 25565.
+  `Dreeper160` connecté à 20:47:40 (`logged in with entity id 1156739`, source
+  `/172.16.3.14:64393`).
+- **[FAIT]** Identité du mod envoyée à 20:47:51 :
+  `[NET] Identite envoyee a Dreeper160 : b7944779-8098-3f12-b544-82a1b32a256c`.
+- **[FAIT] Preuve attendue, observée à 20:49:34** — `server-t4-t6/server/logs/fml-server-latest.log`,
+  ligne 37458 :
+  `[20:49:34] [Server thread/DEBUG] [miyabicompanions/]: [NET] Ordre refuse (NOT_FOUND) pour Dreeper160`.
+- **[FAIT]** Cette ligne n'est écrite qu'à un seul endroit du code : `CompanionOrderService.submit`,
+  branche `else` (`network/CompanionOrderService.java`, ligne 63), avec le nom du code refusé. Elle
+  suppose donc que `CommandValidator.validate(checks)` a renvoyé `AckCode.NOT_FOUND`, c'est-à-dire
+  que `CommandChecks.isEntityFound()` était faux : `findLoadedEntity` n'a trouvé aucune entité
+  vivante pour ce profil.
+- **[FAIT]** Chemin emprunté : variante **H2** — `MessageCompanionCommand.handleForTest` →
+  `Handler.handle(...)` → `CompanionOrderService.submit`. Aucun contrôle n'est contourné : les
+  pré-contrôles `INVALID`, `LIMIT_REACHED`, `NOT_FOUND`, `NOT_OWNER`, `OUT_OF_RANGE`, `UNLOADED`,
+  `COOLDOWN` restent dans `CommandValidator`, et l'ordre des refus est inchangé.
+- **[HYPOTHÈSE]** Profil visé : `4423320e-8600-4b17-8bc2-1539a63ae99c` (état `OWNER_OFFLINE`,
+  dimension 0, `(-275, 67, -255)`, non chargé), c'est-à-dire l'argument fourni à la commande. La
+  ligne de refus ne répète pas l'UUID ; aucun journal ne le confirme explicitement.
+- **[FAIT]** Le message de confirmation du harnais part dans le chat du joueur ; il n'est pas
+  journalisé côté serveur et n'a pas été relevé.
+- **[FAIT]** L'`Ack` côté client (`ClientCommandFeedback.onAck`, texte « [NET] Ack recu : NOT_FOUND »)
+  **n'a pas été relevé** : le journal client vit hors du dépôt (instance Prism) et n'a pas été lu.
+  Le critère **OK** du ticket (§2) est néanmoins atteint — « OK si le log serveur porte
+  `[NET] Ordre refuse (NOT_FOUND)` » — mais la seconde moitié de **L1** (réception de l'`Ack`)
+  reste **non vérifiée**, non contredite.
+- **[FAIT]** Nature de la preuve : refus **déterministe** obtenu par harnais, distinct de la course
+  GUI perdue le 2026-12-06 (`TICKET_P4A_LAN_01.md` §8.5). La limite **L1** n'est **pas** levée dans
+  `P4A_CLOTURE.md` : elle ne se lève que par décision utilisateur, et l'`Ack` client manque encore.
+- **[FAIT]** Le harnais reste dans le source (commit `4067aa0`) ; son retrait et le rebuild propre
+  sont prévus par `TICKET_P4A_NOTFOUND_01.md` §4 et **n'ont pas été demandés**.
+- **[FAIT]** À la rédaction, le serveur tourne toujours (process PTY `15884`, java PID `7588`) et
+  aucun `left the game` n'apparaît pour `Dreeper160` : l'arrêt propre reste à faire, sur demande.
+- **[FAIT]** Aucun fichier de code modifié par cet addendum ; aucun commit ni push (arbre :
+  `RAPPORT.md` et `TICKET_P4A_NOTFOUND_01.md` modifiés, `master...origin/master [ahead 5]`).
+
+## Addendum A2 — 2026-12-07 — Harnais H2 retiré, jar propre reconstruit et installé côté serveur ; côté client bloqué par le jeu ouvert
+
+- **[FAIT]** Serveur arrêté proprement : `stop` accepté, `Stopping server` à 20:57:50, port 25565
+  libre, java PID 7588 terminé. Deux envois antérieurs avaient été rejetés (`Unknown command`) :
+  le PTY gardait un `stop` non soumis dans son tampon. `list` a confirmé la console vivante avant
+  de renvoyer `stop`.
+- **[FAIT]** Harnais retiré, sept points : dans `CommandMiyabi.java`, constante `SUB_ORDER_PACKET`,
+  `|orderpacket` de la chaîne d'usage, branche de dispatch, méthode `debugOrderPacket` et son
+  javadoc, entrée de complétion de liste, branche de complétion ; dans
+  `MessageCompanionCommand.java`, `handleForTest` et son javadoc. Contrôle :
+  `grep -rn "orderpacket\|handleForTest\|SUB_ORDER_PACKET\|debugOrderPacket" src/` → **aucun
+  résidu**. `orderNames()` est conservé : encore utilisé par la complétion de `/miyabi order`.
+- **[FAIT]** `./gradlew spotlessApply build --offline` → `BUILD SUCCESSFUL in 1m 14s` ;
+  **288 tests, 0 échec** (`build/test-results/test/*.xml`), `spotlessCheck` et `checkstyle` verts.
+- **[FAIT]** Jar produit : `build/libs/miyabicompanions-4067aa0-master+4067aa01ab-dirty.jar`,
+  SHA-256 `a6f1fda4ddb39b472cd90c7c6fc0bb8aefdfde83b84743c71df13c5affc5dec1` ;
+  `unzip -l | grep -c` → **0** ; `javap` ne trouve ni `debugOrderPacket` ni `handleForTest` ;
+  bytecode **major 52**. Le suffixe `-dirty` et le nom ne prouvent rien : seuls le SHA et le
+  contenu comptent.
+- **[FAIT]** Serveur : jar de harnais `af682f8…` déplacé vers
+  `server-t4-t6/backups/h2-20261207/`, jar propre copié dans `server-t4-t6/server/mods/` ; un
+  seul `miyabi*`, SHA identique au jar construit.
+- **[FAIT] Blocage côté client** : l'ancien jar `af682f8…` est **verrouillé** par le client GTNH
+  encore ouvert (javaw PID 6752, instance `GTNH P4A-05`) ; `mv` et `rm` échouent en
+  « Device or resource busy ». Le nouveau jar avait d'abord été copié : il a été **retiré** pour
+  ne pas laisser deux jars de même `modid` (FML refuserait le démarrage). Le dossier client ne
+  contient donc que l'ancien jar.
+- **[PROPOSITION]** Fermer le jeu, puis relancer la copie côté client ; rien d'autre n'est à faire.
+- **[FAIT]** Git : `RAPPORT.md` et `TICKET_P4A_NOTFOUND_01.md` commités **sans push**, comme
+  demandé ; les deux fichiers Java du harnais restent **modifiés non commités**, le commit demandé
+  ne portant que les deux documents. État distant `[INCONNU]` (aucun `fetch`).
 
 ---
 
