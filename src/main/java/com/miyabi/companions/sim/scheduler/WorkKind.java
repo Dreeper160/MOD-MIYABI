@@ -24,7 +24,7 @@ public enum WorkKind {
     /** Passe d'émotions d'un profil : intensités, valence, humeur dominante. */
     EMOTIONS("émotions", 40L),
 
-    /** Réévaluation de l'intention autonome d'un profil (Phase 4b, pas encore branchée). */
+    /** Réévaluation de l'intention autonome d'un profil, proposée ensuite à l'arbitre. */
     DECISION("décision", 80L);
 
     private final String label;

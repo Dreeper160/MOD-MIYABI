@@ -118,7 +118,7 @@ Avec 64 compagnons, « un recalcul par compagnon toutes les 20 ticks » ne signi
 | Niveau | Condition | Ce qui tourne |
 |---|---|---|
 | `FULL` | chunk chargé, joueur (ou gardien) à ≤ `simulationDistance` (96 blocs par défaut) | besoins, émotions, décisions, social, dialogue, animations, rendu |
-| `NEAR` | chunk chargé, joueur plus loin mais ≤ 256 blocs | besoins (pas 1 tick sur 1), décisions rares, pas de social hors paires proches, pas de dialogue |
+| `NEAR` | chunk chargé, joueur au-delà de `simulationDistance` (aucun rayon propre) | besoins (pas 1 tick sur 1), décisions rares, pas de social hors paires proches, pas de dialogue |
 | `DORMANT` | chunk déchargé | **rien**. Le profil est en mémoire, `lastKnown` conservé ; rattrapage borné au chargement |
 | `GHOST` (optionnel, non v1) | propriétaire hors ligne, politique `STORE` | rien ; le profil est compté dans le quota |
 

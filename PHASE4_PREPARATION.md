@@ -89,7 +89,7 @@ La Phase 4 est close quand **les sept affirmations** suivantes sont vraies, chac
 29. Dette : dépassement mesuré retiré du tick suivant, plancher 25 %.
 30. Quarantaine automatique d'un type d'item qui dépasse 2 × son pire cas déclaré.
 31. Compteur d'équité (anti-famine) et round-robin.
-32. LOD : `FULL` (≤ 96 blocs), `NEAR` (≤ 256), `DORMANT` (chunk déchargé) ; transitions définies.
+32. LOD : `FULL` (≤ 96 blocs), `NEAR` (au-delà, entité chargée), `DORMANT` (chunk déchargé) ; transitions définies.
 33. Intervalles par situation : 5 / 20 / 40 / 100 ticks (table `PERFORMANCE.md` §3.3).
 34. Aucune allocation dans la boucle chaude (pas de `Stream`, pas d'itérateur alloué).
 35. Instrumentation : `overruns`, `maxOvershootMicros`, `budgetDebt`, `itemsParTick`.

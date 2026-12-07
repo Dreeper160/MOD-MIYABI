@@ -56,26 +56,18 @@ public class Config {
     /** Borne maximale du rayon {@code FULL}. */
     public static final int MAX_LOD_FULL_DISTANCE = 256;
 
-    /** Rayon par défaut du niveau {@code NEAR}, en blocs. */
-    public static final int DEFAULT_LOD_NEAR_DISTANCE = 256;
-
-    /** Borne minimale du rayon {@code NEAR}. */
-    public static final int MIN_LOD_NEAR_DISTANCE = 32;
-
-    /** Borne maximale du rayon {@code NEAR}. */
-    public static final int MAX_LOD_NEAR_DISTANCE = 512;
-
     /** Plafond dur d'un tick d'ordonnancement, en microsecondes. */
     public static int tickBudgetMicros = DEFAULT_TICK_BUDGET_MICROS;
 
-    /** Si vrai, les niveaux {@code FULL}/{@code NEAR}/{@code DORMANT} sont appliqués par distance. */
+    /**
+     * Si vrai, les niveaux {@code FULL}/{@code NEAR}/{@code DORMANT} sont appliqués : {@code FULL}
+     * sous {@link #lodFullDistance}, {@code NEAR} au-delà tant que l'entité est chargée, {@code
+     * DORMANT} sinon.
+     */
     public static boolean enableLod = DEFAULT_ENABLE_LOD;
 
     /** Distance, en blocs, dans laquelle un compagnon reste {@code FULL}. */
     public static int lodFullDistance = DEFAULT_LOD_FULL_DISTANCE;
-
-    /** Distance, en blocs, dans laquelle un compagnon reste au moins {@code NEAR}. */
-    public static int lodNearDistance = DEFAULT_LOD_NEAR_DISTANCE;
 
     public static String greeting = "Hello World";
 
@@ -171,16 +163,6 @@ public class Config {
             MIN_LOD_FULL_DISTANCE,
             MAX_LOD_FULL_DISTANCE,
             "Distance en blocs en dessous de laquelle un compagnon simule en FULL.");
-
-        lodNearDistance = configuration.getInt(
-            "lodNearDistance",
-            Configuration.CATEGORY_GENERAL,
-            lodNearDistance,
-            MIN_LOD_NEAR_DISTANCE,
-            MAX_LOD_NEAR_DISTANCE,
-            "Distance en blocs en dessous de laquelle un compagnon simule en NEAR ; au-delà, DORMANT.");
-        // Un NEAR plus court que FULL n'a pas de sens : on normalise plutôt que d'échouer.
-        lodNearDistance = Math.max(lodNearDistance, lodFullDistance + 1);
 
         if (configuration.hasChanged()) {
             configuration.save();

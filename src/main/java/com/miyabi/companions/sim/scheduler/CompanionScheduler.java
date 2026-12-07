@@ -53,7 +53,7 @@ public final class CompanionScheduler {
         LodTier resolve(UUID profileUuid);
     }
 
-    private static final WorkKind[] SCHEDULED = { WorkKind.NEEDS, WorkKind.EMOTIONS };
+    private static final WorkKind[] SCHEDULED = { WorkKind.NEEDS, WorkKind.EMOTIONS, WorkKind.DECISION };
 
     private final TickBudget budget;
     private final CostEstimator estimator;
@@ -151,8 +151,9 @@ public final class CompanionScheduler {
     /** Force un travail à être dû au prochain tick (diagnostic et tests). */
     public void makeDue(UUID profileUuid) {
         Entry entry = entry(profileUuid);
-        entry.nextTicks[WorkKind.NEEDS.ordinal()] = 0L;
-        entry.nextTicks[WorkKind.EMOTIONS.ordinal()] = 0L;
+        for (WorkKind kind : SCHEDULED) {
+            entry.nextTicks[kind.ordinal()] = 0L;
+        }
     }
 
     /** Niveau de simulation retenu au dernier tick pour ce profil. */

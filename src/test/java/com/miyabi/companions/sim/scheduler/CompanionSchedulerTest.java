@@ -37,6 +37,7 @@ public class CompanionSchedulerTest {
         CostEstimator estimator = new CostEstimator();
         estimator.record(WorkKind.NEEDS, 60L);
         quarantineEmotions(estimator);
+        quarantineDecisions(estimator);
         CompanionScheduler scheduler = new CompanionScheduler(budget, estimator, clock);
         scheduler.register(A);
         scheduler.register(B);
@@ -103,6 +104,7 @@ public class CompanionSchedulerTest {
         TickBudget budget = new TickBudget(2000L);
         CostEstimator estimator = new CostEstimator();
         quarantineNeeds(estimator);
+        quarantineDecisions(estimator);
         CompanionScheduler scheduler = new CompanionScheduler(budget, estimator, clock);
         scheduler.register(A);
 
@@ -125,6 +127,62 @@ public class CompanionSchedulerTest {
             1,
             scheduler.snapshot()
                 .lodNear());
+    }
+
+    @Test
+    public void decisionsRunEveryTwentyTicksInFull() {
+        FakeClock clock = new FakeClock();
+        CostEstimator estimator = new CostEstimator();
+        quarantineNeeds(estimator);
+        quarantineEmotions(estimator);
+        CompanionScheduler scheduler = new CompanionScheduler(new TickBudget(2000L), estimator, clock);
+        scheduler.register(A);
+        int[] decisions = new int[1];
+
+        CompanionScheduler.Work work = new CompanionScheduler.Work() {
+
+            @Override
+            public void run(UUID profileUuid, WorkKind kind) {
+                clock.advanceMicros(10L);
+                if (kind == WorkKind.DECISION) {
+                    decisions[0]++;
+                }
+            }
+        };
+        for (long tick = 1L; tick <= 101L; tick++) {
+            scheduler.tick(tick, work, full());
+        }
+
+        // FULL : décision aux ticks 1, 21, 41, 61, 81 et 101.
+        assertEquals(6, decisions[0]);
+    }
+
+    @Test
+    public void decisionsSlowToEveryHundredTicksInNear() {
+        FakeClock clock = new FakeClock();
+        CostEstimator estimator = new CostEstimator();
+        quarantineNeeds(estimator);
+        quarantineEmotions(estimator);
+        CompanionScheduler scheduler = new CompanionScheduler(new TickBudget(2000L), estimator, clock);
+        scheduler.register(A);
+        int[] decisions = new int[1];
+
+        CompanionScheduler.Work work = new CompanionScheduler.Work() {
+
+            @Override
+            public void run(UUID profileUuid, WorkKind kind) {
+                clock.advanceMicros(10L);
+                if (kind == WorkKind.DECISION) {
+                    decisions[0]++;
+                }
+            }
+        };
+        for (long tick = 1L; tick <= 101L; tick++) {
+            scheduler.tick(tick, work, near());
+        }
+
+        // NEAR : décision aux ticks 1 et 101, soit 1 par 5 s.
+        assertEquals(2, decisions[0]);
     }
 
     @Test
@@ -230,6 +288,10 @@ public class CompanionSchedulerTest {
         estimator.record(WorkKind.NEEDS, WorkKind.NEEDS.quarantineThresholdMicros() + 1L);
     }
 
+    private static void quarantineDecisions(CostEstimator estimator) {
+        estimator.record(WorkKind.DECISION, WorkKind.DECISION.quarantineThresholdMicros() + 1L);
+    }
+
     private static CompanionScheduler.Work costing(final FakeClock clock, final long micros) {
         return new CompanionScheduler.Work() {
 
@@ -246,6 +308,16 @@ public class CompanionSchedulerTest {
             @Override
             public LodTier resolve(UUID profileUuid) {
                 return LodTier.FULL;
+            }
+        };
+    }
+
+    private static CompanionScheduler.LodResolver near() {
+        return new CompanionScheduler.LodResolver() {
+
+            @Override
+            public LodTier resolve(UUID profileUuid) {
+                return LodTier.NEAR;
             }
         };
     }

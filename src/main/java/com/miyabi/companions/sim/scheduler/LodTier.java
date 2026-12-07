@@ -6,7 +6,9 @@ package com.miyabi.companions.sim.scheduler;
  * <p>
  * Les intervalles sont ceux de {@code PERFORMANCE.md} §4 : les besoins restent à 20 ticks dans
  * {@link #FULL} et {@link #NEAR} (intégration par {@code dt}, donc même résultat), les émotions
- * ralentissent à 40 ticks en {@code NEAR}, les décisions passent à 100 ticks. {@link #DORMANT}
+ * ralentissent à 40 ticks en {@code NEAR}, les décisions passent à 100 ticks. {@code NEAR} n'a
+ * <b>pas de rayon propre</b> : c'est le niveau de tout compagnon chargé au-delà du rayon
+ * {@code FULL}. {@link #DORMANT}
  * n'exécute rien : le profil reste en mémoire, la tâche en cours est terminée proprement par
  * l'appelant.
  * </p>
@@ -88,9 +90,8 @@ public enum LodTier {
      *
      * @param distanceSq   distance au carré au joueur le plus proche
      * @param fullDistance rayon dans lequel on reste {@code FULL}
-     * @param nearDistance rayon au-delà duquel on reste {@code NEAR} (jamais moins)
      */
-    public static LodTier forDistanceSq(double distanceSq, double fullDistance, double nearDistance) {
+    public static LodTier forDistanceSq(double distanceSq, double fullDistance) {
         if (distanceSq <= fullDistance * fullDistance) {
             return FULL;
         }

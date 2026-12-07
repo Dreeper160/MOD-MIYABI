@@ -27,6 +27,12 @@ import com.miyabi.companions.sim.EmotionSystem;
 import com.miyabi.companions.sim.NeedNotificationService;
 import com.miyabi.companions.sim.NeedsSystem;
 import com.miyabi.companions.sim.SimulationPilot;
+import com.miyabi.companions.sim.intent.ActiveIntent;
+import com.miyabi.companions.sim.intent.DecisionInput;
+import com.miyabi.companions.sim.intent.IntentArbiter;
+import com.miyabi.companions.sim.intent.IntentDecision;
+import com.miyabi.companions.sim.intent.IntentDirector;
+import com.miyabi.companions.sim.intent.IntentKind;
 import com.miyabi.companions.sim.scheduler.CompanionScheduler;
 import com.miyabi.companions.sim.scheduler.CostEstimator;
 import com.miyabi.companions.sim.scheduler.LodTier;
@@ -87,6 +93,8 @@ public final class SimulationHandler {
      * </p>
      */
     private final Map<UUID, EntityCompanion> entityCache = new HashMap<>();
+    /** Directeur d'intentions, sans état : il ne lit que l'entrée aplatie qu'on lui passe. */
+    private final IntentDirector intentDirector = new IntentDirector();
 
     private SimulationHandler() {
         this.pilot = new SimulationPilot(
@@ -355,6 +363,8 @@ public final class SimulationHandler {
                 if (this.pilot.tickEmotions(profile, this.worldTick, events)) {
                     this.data.markChanged(profile);
                 }
+            } else if (kind == WorkKind.DECISION) {
+                decide(profile, entity);
             }
         } catch (RuntimeException e) {
             MiyabiCompanions.LOG
@@ -391,10 +401,66 @@ public final class SimulationHandler {
         }
         if (nearest == Double.MAX_VALUE) {
             // Aucun joueur dans cette dimension : chunk chargé par un autre moyen, on simule
-            // quand même, au niveau le plus léger.
+            // quand même, au niveau le plus léger. `NEAR` n'a pas de rayon : c'est le niveau de
+            // tout compagnon chargé au-delà du rayon FULL.
             return LodTier.NEAR;
         }
-        return LodTier.forDistanceSq(nearest, Config.lodFullDistance, Config.lodNearDistance);
+        return LodTier.forDistanceSq(nearest, Config.lodFullDistance);
+    }
+
+    /**
+     * Réévalue l'intention autonome d'un profil et la propose à l'arbitre.
+     *
+     * <p>
+     * Tout ce dont le directeur a besoin est aplati dans {@link DecisionInput} : aucun accès au
+     * monde depuis le calcul, comme l'exige l'architecture. L'arbitre applique ensuite sa règle :
+     * un ordre du gardien et un réflexe ne sont jamais remplacés par une intention autonome ; une
+     * intention autonome ne remplace qu'une autonome de priorité strictement inférieure.
+     * </p>
+     *
+     * <p>
+     * La décision n'est pas un travail de simulation du profil : elle n'écrit rien dans la
+     * sauvegarde, elle ne modifie ni besoin ni émotion. C'est pourquoi elle ne marque pas les
+     * données du monde comme modifiées.
+     * </p>
+     */
+    @SuppressWarnings("unchecked")
+    private void decide(CompanionProfile profile, EntityCompanion entity) {
+        IntentArbiter arbiter = IntentArbiter.INSTANCE;
+        ActiveIntent current = arbiter.current(profile.getUuid());
+        IntentKind currentKind = current == null ? null : current.getKind();
+        DecisionInput input = new DecisionInput(
+            ratio(profile, NeedType.SATIETY),
+            ratio(profile, NeedType.ENERGY),
+            ratio(profile, NeedType.ATTENTION),
+            ratio(profile, NeedType.SAFETY),
+            profile.getPersonality(),
+            ownerDistance(profile, entity),
+            profile.getNeed(NeedType.SAFETY) <= NeedType.CRITICAL_THRESHOLD,
+            !entity.worldObj.isDaytime());
+        IntentDecision decision = this.intentDirector.decide(input, currentKind);
+        arbiter.offer(profile.getUuid(), decision, this.worldTick);
+    }
+
+    /** Besoin normalisé en 0–1, la seule échelle que le directeur connaisse. */
+    private static double ratio(CompanionProfile profile, NeedType type) {
+        return profile.getNeed(type) / (double) NeedType.MAX_VALUE;
+    }
+
+    /** Distance au gardien en blocs, ou valeur négative s'il n'est pas dans la même dimension. */
+    @SuppressWarnings("unchecked")
+    private double ownerDistance(CompanionProfile profile, EntityCompanion entity) {
+        UUID ownerUuid = profile.getOwnerUuid();
+        if (ownerUuid == null) {
+            return -1.0D;
+        }
+        List<EntityPlayerMP> players = this.currentServer.getConfigurationManager().playerEntityList;
+        for (EntityPlayerMP player : players) {
+            if (player != null && ownerUuid.equals(player.getUniqueID()) && player.dimension == entity.dimension) {
+                return Math.sqrt(player.getDistanceSq(entity.posX, entity.posY, entity.posZ));
+            }
+        }
+        return -1.0D;
     }
 
     /** Entité d'un profil, cherchée au plus une fois par tick. */
