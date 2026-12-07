@@ -1929,3 +1929,58 @@
 - **[FAIT] Vérifications** : `./gradlew spotlessApply test --offline` → `BUILD SUCCESSFUL` (27 s) ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (34 s), checkstyle vert ; **318 tests, 0 échec**. Jar construit depuis l'arbre de travail avant ces deux addenda : `miyabicompanions-3897816-master+389781693a-dirty.jar`, **221 049 octets**, SHA-256 `f508d5986743db4f0dc294169819468e4925e5e0844639071d31f28a745de1a4`.
 - **[INCONNU]** Toujours aucun test en jeu : la fuite n'a pas été observée, le coût du scan n'est pas mesuré.
 - **[FAIT] Git** : commit du lot FLEE corrigé puis commit des addenda A14 et A15, sans `push` ni `fetch`. État distant **[INCONNU]**.
+
+
+## Addendum A16 — 2026-12-07 — Vérification de FLEE : test en jeu impossible, sonde d'arbitre exécutée
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Lance un monde solo avec un compagnon et vérifie qu'il fuit bien un zombie proche, sans casser un ordre STAY en cours ; consigne le résultat dans un addendum, sans commit. »
+- **[INCONNU] Le volet « monde solo » n'a pas été exécuté.** Le client Minecraft est une fenêtre native : les outils disponibles inspectent le navigateur, pas une application graphique, et aucune automatisation de la souris ou du clavier n'est autorisée sur cette machine. Sans saisie (création du monde, `/miyabi spawn`, `/summon`, ordre `STAY`) ni observation, un lancement ne produirait aucune preuve de gameplay — seulement un client ouvert. Le client n'a donc pas été lancé. Aucun serveur, aucun monde, aucune EULA.
+- **[FAIT] Sonde de composant exécutée** : programme Java 8 hors dépôt, compilé contre `build/classes/java/main`, exécuté sur `IntentArbiter` seul (aucune dépendance Minecraft). Séquence : ordre `ORDER_STAY`, réflexe `FLEE`, nouvel ordre pendant le réflexe, `releaseReflex`, puis offre autonome `WANDER`. Sortie exacte :
+  ```
+  1 ordre STAY accepte   : ACCEPTED
+  2 courant              : ORDER_STAY
+  3 courant apres FLEE   : FLEE
+  4 ordre pendant FLEE   : REFUSED_BUSY
+  5 releaseReflex        : true
+  6 courant apres release: null
+  7 offre autonome       : true
+  8 courant final        : WANDER
+  ```
+- **[FAIT] Ce que la sonde prouve** : le réflexe `FLEE` remplace bien un ordre `STAY` (lignes 2–3) ; l'ordre est refusé pendant la fuite, donc le joueur ne peut pas casser le réflexe (ligne 4) ; après la disparition de la menace, **l'ordre `STAY` n'est pas restauré** (ligne 6 : plus aucune intention) et la décision suivante installe `WANDER` (lignes 7–8).
+- **[FAIT] Conséquence** : l'exigence « sans casser un ordre STAY en cours » **n'est pas satisfaite** au niveau du composant. La fuite protège le compagnon, mais l'ordre du gardien est perdu : au retour au calme, il flâne au lieu de rester. C'est un défaut de conception de `releaseReflex`, pas de la tâche de fuite.
+- **[HYPOTHÈSE]** En jeu, le même enchaînement produirait une fuite visible puis un compagnon qui repart en autonomie ; le `STAY` serait à redonner. Non observé.
+- **[PROPOSITION]** Mémoriser l'intention d'ordre remplacée par un réflexe dans `ActiveIntent` (ou une pile d'une entrée) et la restaurer dans `releaseReflex`. Cela demande un test d'arbitre dédié et une revue de la règle « un ordre réémis après la fuite gagne ».
+- **[FAIT] Git** : aucun fichier de code modifié, aucun commit ; cet addendum est la seule écriture. HEAD `747499d`, arbre modifié par ce seul ajout documentaire. État distant **[INCONNU]**.
+
+### Mise à jour du 2026-12-07 — restauration de l'ordre préempté
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Restaure l'ordre préempté par le réflexe FLEE quand la menace disparaît, sans écraser un ordre réémis pendant la fuite, avec les tests d'arbitre et l'addendum A16 mis à jour, sans commit. »
+- **[FAIT] `IntentArbiter`** mémorise désormais deux choses par profil : l'ordre **préempté** par le réflexe (`preempted`) et l'ordre **émis pendant le réflexe** (`pending`, le dernier émis gagne). `releaseReflex` restaure `pending` s'il existe, sinon `preempted`, sinon rien ; `forget` et `clear` purgent les deux maps. L'ordre restauré conserve son `sinceTick` et son `orderSequence` d'origine, donc l'exécuteur ne redémarre pas une tâche identique.
+- **[FAIT] Ordre pendant la fuite** : `submitOrder` continue de répondre `REFUSED_BUSY` — rien n'est installé tant que le danger dure — mais l'ordre est mémorisé et s'appliquera à la fin. La Javadoc d'`ArbitrationResult` et le commentaire de `CompanionOrderService` disent maintenant que le gardien n'a pas besoin de répéter l'ordre.
+- **[FAIT] Effet sur `SimulationHandler`** : la restauration a lieu avant la décision suivante ; celle-ci est refusée par l'arbitre tant qu'un ordre est actif, donc l'autonomie n'écrase jamais l'ordre restauré.
+- **[FAIT] Tests d'arbitre +5** : `preemptedOrderIsRestoredAfterTheFlee`, `anOrderEmittedDuringTheFleeWinsOverThePreemptedOne`, `theLastOrderEmittedDuringTheFleeWins`, `reflexWithoutAPreemptedOrderRestoresNothing`, `forgottenProfileDropsPendingOrders`. **323 tests, 0 échec.**
+- **[FAIT] Sonde d'arbitre rejouée** (Java 8, classes compilées, sans Minecraft) :
+  ```
+  A preempte : release=true courant=ORDER_STAY
+  B ordre pendant FLEE = REFUSED_BUSY
+  B apres release     : courant=ORDER_FOLLOW since=13
+  C sans ordre        : courant=null
+  ```
+  A : l'ordre préempté revient ; B : l'ordre émis pendant la fuite prime ; C : sans ordre, aucune intention n'est inventée.
+- **[FAIT] Vérifications** : `./gradlew spotlessApply test --offline` → `BUILD SUCCESSFUL` (31 s) ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (37 s), checkstyle vert. Jar : `miyabicompanions-747499d-master+747499d22b-dirty.jar`, **221 251 octets**, SHA-256 `687fd993327071da06aca81edebfcdec190c5805a537ba2eaff6f1a05f83b273`.
+- **[INCONNU]** Toujours aucun test en jeu : la fuite et le retour de l'ordre n'ont pas été observés devant un zombie. Le volet « monde solo » de cet addendum reste non exécuté.
+- **[HYPOTHÈSE]** Le joueur qui reçoit `BUSY` puis voit l'ordre s'appliquer après la fuite peut être surpris ; le message d'acquittement n'a pas été modifié, faute de décision sur ce point.
+- **[FAIT] Git** : aucun commit ; HEAD `747499d`. Fichiers modifiés : `IntentArbiter`, `ArbitrationResult`, `CompanionOrderService`, `IntentArbiterTest`, `RAPPORT.md`. Aucun `push` ni `fetch` ; état distant **[INCONNU]**.
+
+### Mise à jour du 2026-12-07 — auto-revue du code de restauration
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Relis à froid le code de restauration d'ordre de cette intervention et corrige ce qui doit l'être, puis commite le lot avec la mise à jour de A16, sans push. »
+- **[FAIT] Constat 1 — Javadoc fausse** : `submitOrder` annonçait `ACCEPTED` seulement quand l'ordre devient courant, sans dire que `REFUSED_BUSY` le mémorise désormais. Corrigé : le `@return` décrit les deux issues et la règle « dernier émis gagne ».
+- **[FAIT] Constat 2 — état courant forcé** : après `releaseReflex`, `SimulationHandler.decide` mettait `currentKind = null` au lieu de relire l'intention réellement restaurée. Sans effet observable aujourd'hui (une décision autonome est de toute façon refusée si un ordre est actif), mais faux si l'hystérésis lisait cet état. Corrigé : relecture de `arbiter.current(...)` et commentaire.
+- **[FAIT] Constat 3 — trace manquante** : un ordre mémorisé n'était journalisé nulle part, alors que `CompanionOrderService` trace les ordres acceptés. Ajout d'une ligne `debug` « mémorisé pendant un réflexe ».
+- **[FAIT] Constat 4 — test manquant** : le cas « ordre émis pendant la fuite sans ordre préempté » n'était pas couvert. Ajout de `anOrderDuringTheFleeAppliesWithoutAPreemptedOrder`. **324 tests, 0 échec.**
+- **[FAIT] Constat 5 — non corrigé, hors périmètre** : `IntentArbiter.forget` n'est appelé nulle part en production ; la purge à la suppression d'un profil relève de P4b-05 (R3-07), comme pour `active` et `lastDecisions`. Les deux nouvelles maps héritent du même trou, sans effet supplémentaire tant que les entrées restent inertes.
+- **[HYPOTHÈSE] Constat 6 — tension assumée** : `REFUSED_BUSY` signifie « pas installé maintenant » et non « oublié ». Le code d'acquittement n'a pas changé ; un joueur peut voir « occupé » puis son ordre s'appliquer. Corriger demanderait un code de protocole dédié, non décidé.
+- **[FAIT] Vérifications** : `./gradlew spotlessApply test --offline` → `BUILD SUCCESSFUL` (13 s) ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (22 s), checkstyle vert. Jar `miyabicompanions-747499d-master+747499d22b-dirty.jar`, **221 319 octets**, SHA-256 `cd9fc03c114e944bc005e9feb5ac665189c68f65e07dd0e8ab1a1fbd98ac9d23`.
+- **[INCONNU]** Toujours aucun test en jeu : ni la fuite, ni le retour du `STAY`, ni le cas « ordre pendant la fuite » n'ont été observés devant un zombie.
+- **[FAIT] Git** : commit du code corrigé, puis commit de cette mise à jour, sans `push` ni `fetch`. État distant **[INCONNU]**.
