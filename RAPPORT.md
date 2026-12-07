@@ -318,6 +318,35 @@
 - **[DÉCISION]** Utilisateur, 2026-12-07 : « et push » — autorisation explicite de pousser
   `master` vers `origin/master`, sans force. Résultat rapporté en fin d'intervention.
 
+## Addendum A6 — 2026-12-07 — Plan d'exécution 4b rédigé, sans code
+
+- **[FAIT]** `PHASE4B_PLAN.md` créé : point de départ, prérequis (second compte hors-ligne, seconde
+  instance Prism, serveur `server-p4b` sur 25566), séquence avec **porte G1**, sept tickets
+  `P4b-01` à `P4b-07` (but, contenu, dépendances, preuve, critère OK, risque, coût), matrice
+  V4-01→V4-11, definition of done, checklist J0, décisions à prendre.
+- **[FAIT]** Sources : `PHASE4_PREPARATION.md` §6 bis/§7/§8, `PERFORMANCE.md` §2/§3/§4,
+  `NETWORK_DESIGN.md` §3.2/§3.3, `ROADMAP.md` Phase 4.
+- **[FAIT]** Aucun code, aucun serveur, aucun client, aucune configuration modifiée ; aucune
+  dépendance ajoutée ; aucun ticket exécuté.
+- **[HYPOTHÈSE]** Deux clients + serveur sur une seule machine demandent ≈ 18–20 Go ; à vérifier
+  avant la campagne (PR-7 du plan).
+- **[PROPOSITION]** Autoriser le lot de code 4b, puis la campagne séparément ; trancher le placement
+  du HUD et la base de performance vanilla avant P4b-01/P4b-02.
+
+## Addendum A7 — 2026-12-07 — Tests à deux clients déclarés théoriques
+
+- **[DÉCISION]** Utilisateur, 2026-12-07 : « impossible de faire les tests à 2 clients, on les
+  considère comme théoriquement possible ». Aucun test à deux clients ne sera planifié ni exécuté.
+  **V4-01** (volet 2 clients), **V4-07** (capture chez un client B) et **`NOT_OWNER`** passent en
+  **théoriques, non testés** ; **L2** reste acceptée définitivement.
+- **[FAIT]** `PHASE4B_PLAN.md` ajusté : PR-1/PR-2 dérogés, P4b-01 prouvé par **test unitaire du
+  filtre d'émission** + revue (au lieu d'une capture à deux clients), **P4b-06 devient une campagne
+  mono-client** (2,5 → 1,5 j), total ≈ 10 j-h, matrice V4 et definition of done annotées.
+- **[FAIT]** `ROADMAP.md` : note datée sous la Phase 4 — le critère « 2 clients » de la 4b devient
+  théorique.
+- **[HYPOTHÈSE]** Le coût de P4b-06 baisse d'environ 1 j-h ; à confirmer à l'exécution.
+- **[FAIT]** Aucun code modifié, aucun serveur ni client lancé.
+
 ---
 
 ---

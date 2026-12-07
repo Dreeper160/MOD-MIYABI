@@ -145,6 +145,8 @@
 > - **L'intégration GeckoLib n'est plus à autoriser** : `dependencies.gradle:48,54` et `dist/` (jar + `INSTALLATION.md`) la portent depuis le 3 décembre (A34).
 >
 > **Restent** : les limites **L2–L9**, la **4b non ouverte**, et la procédure d'export Blockbench appliquée au modèle final (Phase 9).
+>
+> **[DÉCISION] 7 décembre 2026 — tests à deux clients.** Ils sont **impossibles** dans l'environnement actuel (un seul client lançable) : **théoriquement possibles, non exécutés**. Le critère 4b « deux clients » ci-dessous devient **théorique** ; V4-01 (volet 2 clients), V4-07 et `NOT_OWNER` sont dérogés. Plan ajusté : `PHASE4B_PLAN.md` (P4b-06 en campagne mono-client).
 
 > **[DÉCISION] 3 décembre 2026 — plan de Phase 4 validé et phase scindée en 4a / 4b (A37, `PHASE4_PREPARATION.md`).** Les douze décisions D-P4-1 à D-P4-12 sont adoptées telles que recommandées. **4a « jouable » ≈ 7,5 j-h** : six ordres, arbitre et exécuteur, GUI en liste, `CompanionCommand` + `Ack`, `PathNavigate` vanilla, validation serveur complète, tests solo. **4b « durcie » ≈ 11 j-h** : `StatePublic`/`StateOwner`, HUD, scheduler budgété, LOD `NEAR`, service de pathfinding, `manger`/`fuir`, `Rules`/`Roster`, `delete` + purge R3-07, campagne 2 clients. 4b s'ouvre sur mesure ou sur besoin multi, et peut rétrécir. Convention : **`j-h`** = jour-homme de travail (≈ 6 h effectives) ; « jour Minecraft » = 24 000 ticks = 20 minutes réelles.
 
