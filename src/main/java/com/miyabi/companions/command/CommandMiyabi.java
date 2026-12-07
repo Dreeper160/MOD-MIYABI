@@ -103,9 +103,6 @@ public class CommandMiyabi extends CommandBase {
     /** Simulation accélérée d'un profil. */
     private static final String SUB_SIMULATE = "simulate";
 
-    /** Harnais temporaire : ordre forgé traité par le handler réseau (campagne P4A-NOTFOUND-01). */
-    private static final String SUB_ORDER_PACKET = "orderpacket";
-
     /** Variante de {@code needs} qui applique une restauration. */
     private static final String NEEDS_RESTORE = "restore";
 
@@ -135,7 +132,7 @@ public class CommandMiyabi extends CommandBase {
     @Override
     public String getCommandUsage(ICommandSender sender) {
         return "/miyabi <spawn [joueur] | despawn [rayon] | order <ordre> [uuid] | debug "
-            + "<profile|profiles|owner|nearby|stats|scan|lifecycle|despawn|needs|event|simulate|orderpacket> ...>";
+            + "<profile|profiles|owner|nearby|stats|scan|lifecycle|despawn|needs|event|simulate> ...>";
     }
 
     @Override
@@ -215,8 +212,6 @@ public class CommandMiyabi extends CommandBase {
             debugEvent(sender, args);
         } else if (SUB_SIMULATE.equalsIgnoreCase(args[1])) {
             debugSimulate(sender, args);
-        } else if (SUB_ORDER_PACKET.equalsIgnoreCase(args[1])) {
-            debugOrderPacket(sender, args);
         } else {
             throw new WrongUsageException(getCommandUsage(sender));
         }
@@ -335,36 +330,6 @@ public class CommandMiyabi extends CommandBase {
         }
         boolean changed = SimulationHandler.INSTANCE.simulate(profile, ticks);
         send(sender, "Miyabi Companions : " + CommandMessages.simulated(ticks, changed));
-    }
-
-    /**
-     * {@code /miyabi debug orderpacket <uuid> <ordre>} : harnais de la campagne
-     * {@code P4A-NOTFOUND-01}.
-     *
-     * <p>
-     * Construit un {@link MessageCompanionCommand} et le confie au handler réseau réel, sans passer
-     * par netty : contrôles, installation et {@code Ack} empruntent donc exactement le chemin d'un
-     * paquet client. Le refus {@code NOT_FOUND} devient déterministe — despawn puis ordre — au lieu
-     * de dépendre d'une course entre l'affichage de la GUI et la disparition de l'entité.
-     * </p>
-     *
-     * <p>
-     * Code <b>temporaire</b> : à retirer, avec {@link MessageCompanionCommand#handleForTest}, à la
-     * fin de la campagne. Ne jamais livrer ce harnais dans un jar de jeu.
-     * </p>
-     */
-    private void debugOrderPacket(ICommandSender sender, String[] args) {
-        if (!(sender instanceof EntityPlayerMP)) {
-            throw new WrongUsageException("Commande réservée à un joueur : un ordre vise une entité.");
-        }
-        if (args.length < 4) {
-            throw new WrongUsageException("/miyabi debug orderpacket <uuid> <ordre>");
-        }
-        EntityPlayerMP player = (EntityPlayerMP) sender;
-        UUID profileUuid = parseUuid(sender, args[2]);
-        CompanionCommandType type = parseOrderType(sender, args[3]);
-        MessageCompanionCommand.handleForTest(new MessageCompanionCommand(profileUuid, type), player);
-        send(sender, "Miyabi Companions : paquet simulé envoyé pour " + profileUuid + " (" + type.name() + ").");
     }
 
     /** {@code /miyabi debug profile <uuid>} */
@@ -887,8 +852,7 @@ public class CommandMiyabi extends CommandBase {
                     SUB_DESPAWN_PROFILE,
                     SUB_NEEDS,
                     SUB_EVENT,
-                    SUB_SIMULATE,
-                    SUB_ORDER_PACKET);
+                    SUB_SIMULATE);
             }
         }
         if (args.length == 3 && SUB_DEBUG.equalsIgnoreCase(args[0])) {
@@ -914,9 +878,6 @@ public class CommandMiyabi extends CommandBase {
             }
             if (SUB_SIMULATE.equalsIgnoreCase(args[1])) {
                 return getListOfStringsMatchingLastWord(args, "1000", "6000", "24000");
-            }
-            if (SUB_ORDER_PACKET.equalsIgnoreCase(args[1])) {
-                return getListOfStringsMatchingLastWord(args, orderNames());
             }
         }
         if (args.length == 5 && SUB_DEBUG.equalsIgnoreCase(args[0])

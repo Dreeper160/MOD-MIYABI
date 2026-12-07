@@ -272,22 +272,4 @@ public class MessageCompanionCommand implements IMessage {
         }
 
     }
-
-    /**
-     * Point d'entrée de harnais : traite un ordre comme s'il arrivait du réseau, sans netty.
-     *
-     * <p>
-     * Réservé à la campagne {@code P4A-NOTFOUND-01} : un ordre forgé traverse les mêmes contrôles,
-     * la même installation et le même {@code Ack} qu'un paquet client. Cela rend déterministe un
-     * refus que la GUI ne produit que par course.
-     * </p>
-     *
-     * <p>
-     * <b>Temporaire</b> : à retirer après la campagne, avec la commande
-     * {@code /miyabi debug orderpacket}. Ne jamais livrer ce point d'entrée dans un jar de jeu.
-     * </p>
-     */
-    public static void handleForTest(MessageCompanionCommand message, EntityPlayerMP player) {
-        Handler.handle(message, player, MinecraftServer.getServer());
-    }
 }
