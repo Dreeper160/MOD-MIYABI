@@ -260,6 +260,20 @@
   demandé ; les deux fichiers Java du harnais restent **modifiés non commités**, le commit demandé
   ne portant que les deux documents. État distant `[INCONNU]` (aucun `fetch`).
 
+## Addendum A3 — 2026-12-07 — Retrait du harnais commité, jar propre installé aussi côté client
+
+- **[FAIT]** Commit `dcf2ed9` « P4a-05 : retrait du harnais H2 après la campagne NOT_FOUND » :
+  `CommandMiyabi.java` et `MessageCompanionCommand.java`, **+2 / −59** ; arbre propre après ce
+  commit ; `master...origin/master [ahead 7]` ; **aucun push**.
+- **[FAIT]** Le jeu était fermé entre-temps (aucun `javaw.exe` au contrôle) : l'ancien jar client
+  `af682f8…` a été déplacé dans `.minecraft/miyabi-backups/`, le jar propre copié. Un seul
+  `miyabi*` côté client, SHA-256 `a6f1fda4…`, **identique au serveur**.
+- **[FAIT]** Le blocage décrit par l'addendum A2 est donc **levé** ; A2 reste inchangé
+  (immuabilité des entrées).
+- **[FAIT]** L'`Ack` client n'a toujours pas été relevé : la limite **L1** reste partielle, sans
+  changement.
+- **[PROPOSITION]** Committer cet addendum ; il est pour l'instant **modifié non commité**.
+
 ---
 
 ---
