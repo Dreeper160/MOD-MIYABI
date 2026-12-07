@@ -1898,3 +1898,34 @@
 - **[INCONNU]** Aucun test en jeu : la décision est ordonnancée et compilée, mais `BehaviorExecutor` n'a pas été observé installant une tâche à partir d'une intention autonome. Aucun serveur lancé, conformément aux consignes.
 - **[INCONNU]** Les poids du directeur restent la calibration de 4a ; la décision en `NEAR` toutes les 100 ticks (1 / 5 s) est conforme à `PERFORMANCE.md` §4 mais non mesurée en jeu.
 - **[FAIT] Git** : `master`, HEAD `2bb91f7`, arbre modifié (9 fichiers hors cet addendum : 2 documents, 5 sources, 2 tests), **aucun staging ni commit**, aucun `push` ni `fetch`. État distant **[INCONNU]**.
+
+
+## Addendum A14 — 2026-12-07 — P4b-04 ouvert : fuite autonome (`FLEE`) seule
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Commite le lot P4b-02 avec l'addendum A13, sans push. Ensuite, ouvre P4b-04 par la fuite autonome (FLEE) seule, sans EAT. »
+- **[FAIT] Commits** : `3c89b5f` (retrait du rayon NEAR + ordonnancement des décisions, 9 fichiers) et `3897816` (addendum A13). `master` **ahead 9**, aucun `push`, aucun `fetch`, arbre propre après ces commits. État distant **[INCONNU]**.
+- **[FAIT] `BehaviorAction.FLEE`** ajouté et mappé depuis `IntentKind.FLEE` ; `EAT` et `IDLE` restent `NONE`. `BehaviorActionTest` distingue désormais les deux cas.
+- **[FAIT] `EntityAIFleeDanger`** (nouveau, `entity/ai`) : détecte la créature `IMob` vivante la plus proche dans **12 blocs**, fuit de **10 blocs** dans la direction opposée, s'arrête au-delà de **20 blocs**, recalcule le chemin toutes les **10 ticks**. Le point de fuite est vérifié par `blockExists` avant `tryMoveToXYZ` : aucun chunk n'est chargé. Seules les créatures `IMob` comptent, un mouton ne fait pas fuir.
+- **[FAIT] `BehaviorExecutor`** instancie la tâche et l'installe sur `case FLEE`. Le cycle habituel s'applique : `shouldExecute` peut échouer (aucune menace), la tentative est refaite au tick suivant.
+- **[FAIT] `SimulationHandler.decide`** : le danger n'est plus déduit de `sécurité ≤ 200` mais d'une **créature hostile réelle** dans 12 blocs (`getEntitiesWithinAABB(IMob.class, …)`). Le réflexe s'installe par `offerReflex`, car `offer` refuse de remplacer un ordre — un danger doit toujours passer.
+- **[FAIT] `IntentArbiter.releaseReflex`** : quand la menace disparaît, le réflexe est retiré. Sans cela, `submitOrder` aurait répondu `REFUSED_BUSY` indéfiniment et le compagnon serait resté bloqué dans un réflexe sans objet. La méthode n'agit que sur un réflexe ; un ordre ou une autonomie n'est jamais retiré par cette voie.
+- **[FAIT] `DecisionInput.danger`** est désormais toujours `false` en production : le danger est traité avant l'appel au directeur. La branche `isDanger` du directeur reste couverte par ses tests unitaires mais n'est plus atteinte en jeu.
+- **[FAIT] Tests** : `IntentArbiterTest` +2 (`releasedReflexFreesTheNextOrder`, `releaseReflexLeavesAnOrderAlone`) ; `BehaviorActionTest` +1 net. **318 tests, 0 échec**.
+- **[FAIT] Vérifications** : `./gradlew spotlessApply test --offline` → `BUILD SUCCESSFUL` (40 s) ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (33 s), checkstyle vert. Jar `miyabicompanions-3897816-master+389781693a-dirty.jar`, **221 156 octets**, SHA-256 `490c60c0deef35a4c01d93e199a8d40d8c1ae504d7d1db99ca6460c939f2bf7f`, `EntityAIFleeDanger` présent, bytecode `major version: 52`.
+- **[INCONNU]** Aucun test en jeu : aucune fuite observée devant un zombie, aucune mesure du coût de `getEntitiesWithinAABB` par décision. Aucun serveur lancé.
+- **[HYPOTHÈSE]** `IMob` couvre les monstres hostiles usuels (zombie, squelette, araignée, creeper, slime). Non vérifié en 1.7.10 pour chaque classe.
+- **[INCONNU]** La détection n'a lieu qu'à chaque passe de décision (20 ticks en `FULL`, 100 en `NEAR`) : une créature apparue juste après une passe peut être ignorée jusqu'à 5 s en `NEAR`. La tâche, elle, ne s'installe que sur intention `FLEE` déjà posée.
+- **[FAIT] Git** : HEAD `3897816`, arbre modifié (6 fichiers suivis + `EntityAIFleeDanger.java` non suivi + cet addendum), **aucun staging ni commit**, aucun `push`.
+
+
+## Addendum A15 — 2026-12-07 — Auto-revue à froid du lot FLEE et corrections
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Relis à froid le lot FLEE (dont DecisionInput.danger devenu inatteignable), corrige ce qui doit l'être, puis committe-le avec l'addendum A14, sans push. »
+- **[FAIT] Constat 1 — paramètre mort** : `DecisionInput.danger` valait toujours `false` en production depuis A14, et la branche `isDanger()` du directeur n'était plus atteinte que par ses tests. Elle contredisait la Javadoc d'`IntentKind` (« FLEE est un réflexe : il ne passe pas par la fonction d'utilité ») et la règle de `ARCHITECTURE.md` §5.2 (réflexe évalué avant l'utilité). **Correction** : le paramètre, le champ, le getter et la branche sont supprimés ; `DecisionInput` passe à sept paramètres ; le directeur ne produit plus jamais `FLEE`. `SimulationHandler` n'envoie plus de `false` de complaisance.
+- **[FAIT] Constat 2 — rayon dupliqué** : `SimulationHandler` et `EntityAIFleeDanger` portaient chacun `12.0`. Deux constantes peuvent diverger : intention installée sans menace trouvée, ou menace vue sans intention. **Correction** : une seule source, `EntityAIFleeDanger.DANGER_RADIUS_BLOCKS`, utilisée par le gestionnaire.
+- **[FAIT] Test remplacé** : `dangerForcesFleeWithoutScoring` devient `reflexIsNeverProducedByTheUtilityFunction` (besoins nuls, aucune intention `FLEE`, aucune raison `danger`). Le test ne dépend plus d'une entrée supprimée.
+- **[FAIT] Constat 3 — non corrigé, assumé** : pendant un réflexe, `IntentArbiter.lastDecision` n'est pas mis à jour ; le diagnostic peut afficher une décision antérieure alors que `FLEE` est actif. Corriger demanderait une API dédiée pour un affichage non encore branché.
+- **[FAIT] Constat 4 — non corrigé, assumé** : la tâche de fuite scanne les entités à chaque tick où l'intention `FLEE` est active sans tâche installée (au plus la durée d'un réflexe orphelin, bornée par la passe de décision suivante). Aucune mesure ne justifie une temporisation pour l'instant.
+- **[FAIT] Vérifications** : `./gradlew spotlessApply test --offline` → `BUILD SUCCESSFUL` (27 s) ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (34 s), checkstyle vert ; **318 tests, 0 échec**. Jar construit depuis l'arbre de travail avant ces deux addenda : `miyabicompanions-3897816-master+389781693a-dirty.jar`, **221 049 octets**, SHA-256 `f508d5986743db4f0dc294169819468e4925e5e0844639071d31f28a745de1a4`.
+- **[INCONNU]** Toujours aucun test en jeu : la fuite n'a pas été observée, le coût du scan n'est pas mesuré.
+- **[FAIT] Git** : commit du lot FLEE corrigé puis commit des addenda A14 et A15, sans `push` ni `fetch`. État distant **[INCONNU]**.
