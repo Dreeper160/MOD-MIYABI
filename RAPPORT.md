@@ -20,6 +20,7 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
+| `INT-20261207-02` | 2026-12-07 | P4b-04 : fuite absente en solo — `DECISION` était mise en quarantaine sur une mesure unique ; politique de quarantaine (3 mesures de chauffe + 5 consécutives), pire cas `DECISION` 80→200 µs, preuve en jeu `hostile=2` → `FLEE pose`, ordre `STAY` mémorisé ; traces retirées ; mesure (addendum A2) : aucun travail coupé, bornes à conserver (proposition) ; auto-revue A3 ; correctifs A4 ; options C3 (A5) ; O2 implémenté (A6, 337 tests) ; péremption conservatrice, test à 64 profils et politique extraite (A7), auto-revue A8 (344 tests) | en attente |
 | `INT-20261207-01` | 2026-12-07 | D3–D5 : sonde archivée (`05f3d64c…`, `0e83a64f…`, `d80ddc43…`) et retirée, jar J1 `8b9d740c…` installé serveur + client, `world-p3-10`/`GO_HOME` restaurés, commit `3961e94` des documents de clôture sans push ; `NOT_FOUND` toujours **non observé** ; campagne `P4A-NOTFOUND-01` préparée (procédure manuelle + harnais, non exécutés) ; **addendum A1** (2026-12-07 20:49:34) : variante H2 exécutée, `[NET] Ordre refuse (NOT_FOUND)` **observé** côté serveur, `Ack` client non relevé | en attente |
 | `INT-20261205-08` | 2026-12-05 | P4A-LAN-01 : sonde `ChunkEvent.Load`, build, jars et monde neuf ; puis M0/M1 (**118** chargements), GUI 2, six ordres M2–M7 avec `[INTENT]` + `Ack recu : OK` client + comportements ; refus `OUT_OF_RANGE`/`COOLDOWN` observés, M9 validé, `NOT_FOUND` **non vérifié** (course perdue) ; addenda A12–A18 : captures GUI des six pieds de page, M8 exécuté (**clôture OK** sous limites de couverture), arrêt du serveur, checklist de reprise, dossier de décision puis **clôture 4a signée** (limites L1–L9 acceptées) | en attente |
 | `INT-20261203-07` | 2026-12-03 | P4a-05 : build propre `90204cc`, cas P4A-05-00 **OK**, fiche §9 armée, procédure §2.4 ; addenda A17–A19 : jar `7fdba1b` installé des deux côtés, session LAN conduite (identité, GUI peuplée sur rapport utilisateur, deux `FOLLOW`), correctif commité en `65cdf6d` puis consigné, non poussé | en attente |
@@ -37,6 +38,438 @@
 | `INT-20261201-01` | 2026-12-01 | Revue du Lot 1 et migration réelle du `.dat` de `world-t4` ; 11 profils conservés, deux trous de strictness identifiés | en attente |
 
 ---
+
+---
+
+# INT-20261207-02 — P4b-04 : la fuite ne se déclenchait pas, `DECISION` était en quarantaine ; correctif et preuve en jeu
+
+## Périmètre de revue
+
+- **[DÉCISION]** Message utilisateur du 2026-12-07 : « Ajoute une trace temporaire et lisible des
+  transitions d'intention (FLEE posé, ordre préempté, ordre mémorisé, ordre restauré) pour que je
+  puisse jouer le scénario solo et t'envoyer les lignes, sans commit. lance le jeu juste avec le mod ».
+- **[DÉCISION]** Après le constat « dommage ca ne marche pas il ne fuis pas », l'utilisateur a
+  autorisé le diagnostic et le correctif ; puis, sur question explicite : retirer les traces
+  `TRACE-FLEE`/`TRACE-DEC`, rédiger cette entrée, et **mesurer avant de corriger** la quarantaine de
+  `NEEDS`/`EMOTIONS`.
+- **[FAIT]** Livré : correctif de quarantaine, preuve en jeu de la fuite, traces de fuite retirées,
+  cette entrée, archivage de `INT-20261203-04`.
+- **[FAIT]** Non livré : mesure des coûts de `NEEDS`/`EMOTIONS` et calibration de leurs bornes. La
+  trace `[TRACE-COST]` est en place, aucune session de mesure n'a encore été conduite.
+- **[FAIT]** Hors périmètre respecté : aucun `commit`, `push`, `fetch`, `pull`, `merge`, `rebase`,
+  `tag` ; aucune dépendance ni version modifiée ; aucun fichier du modpack, de Prism ou du serveur
+  touché ; le client de dev a été lancé, pas un serveur.
+- **[FAIT]** Revue demandée : la quarantaine sur mesures consécutives distingue-t-elle bien une
+  dérive durable d'un pic de démarrage ou de GC, et la preuve en jeu suffit-elle à établir le
+  déclenchement de `FLEE` sans établir le retour du `STAY` ?
+
+## A. Informations générales
+
+- **[FAIT]** Date : 2026-12-07, session du soir ; Windows ; Git Bash ; agent Freebuff (Buffy).
+- **[FAIT]** Branche `master`, HEAD `b109f09` (« docs: auto-revue de la restauration d'ordre
+  (A16) »), arbre modifié avant l'intervention par les traces temporaires et le correctif ; état
+  distant **[INCONNU]** sans `fetch`.
+- **[FAIT]** Environnement cible inchangé : Minecraft 1.7.10, Forge 10.13.4.1614, GTNH 2.9.2,
+  bytecode 52, Java 8 pour le jeu. Client de dev lancé par `./gradlew runClient`, sans pack GTNH.
+- **[FAIT]** Aucun serveur lancé, aucun EULA accepté, aucun déploiement.
+
+## B. Résumé des travaux
+
+- **[FAIT] 1 — Traces demandées** : `[TRACE-FLEE]` dans `SimulationHandler.decide` (FLEE posé avec
+  ordre préempté, réflexe terminé avec ordre restauré) et dans `CompanionOrderService.installOrder`
+  (ordre mémorisé), puis `[TRACE-DEC]` (distance hostile et quarantaine) ajouté pendant le
+  diagnostic. Toutes marquées « à retirer avant tout commit ».
+- **[FAIT] 2 — Premier test solo** : le client démarre, `stay` est accepté (`[INTENT] ORDER_STAY
+  installe a 4319`), un zombie est invoqué, mais **aucune ligne `[TRACE-FLEE]`** n'apparaît. Le
+  compagnon ne fuit pas.
+- **[FAIT] 3 — Diagnostic** : `CostEstimator.record` mettait un type en quarantaine sur **une seule**
+  mesure dépassant 2× son pire cas déclaré. Le premier `DECISION` paie le chargement des classes,
+  l'interprétation et le balayage des entités ; il dépassait les 160 µs (2× 80 µs) et condamnait
+  `DECISION` pour toute la session. Les besoins et émotions étaient dans le même cas.
+- **[FAIT] 4 — Correctif** : quarantaine sur `QUARANTINE_STREAK = 5` mesures **consécutives**
+  au-dessus du seuil, après `WARMUP_SAMPLES = 3` mesures ignorées ; `WorkKind.DECISION` passe de 80
+  à 200 µs de pire cas déclaré (balayage d'entités). Une mesure isolée de GC ne coupe plus le
+  travail ; une dérive durable le coupe toujours.
+- **[FAIT] 5 — Preuve en jeu** : après relance, la trace montre `hostile=2`, `FLEE pose`, puis
+  `ordre_memorise=ORDER_STAY` pendant le réflexe. La fuite se déclenche donc bien à 2 blocs.
+- **[FAIT] 6 — Nettoyage** : `[TRACE-FLEE]` et `[TRACE-DEC]` retirées ; `isDangerNearby` restaurée
+  comme méthode de production (rayon unique de `EntityAIFleeDanger`). `[TRACE-COST]` reste
+  temporairement dans `CostEstimator` pour la mesure autorisée.
+- **[FAIT] 7 — Archivage** : `INT-20261203-04` déplacée vers `reports/INT-20261203-04.md`
+  (264 lignes, copie intégrale) ; six entrées restent dans `RAPPORT.md`.
+
+## C. Modifications du code
+
+- **[FAIT]** `SimulationHandler.java` : traces retirées, `nearestHostileDistance` supprimée,
+  `isDangerNearby` restaurée ; aucun changement de comportement de la décision.
+- **[FAIT]** `CompanionOrderService.java` : trace `[TRACE-FLEE]` retirée ; le commentaire explique
+  toujours que l'ordre est mémorisé par l'arbitre pendant un réflexe.
+- **[FAIT]** `CostEstimator.java` : champ `overThreshold`, constante `QUARANTINE_STREAK = 5`,
+  quarantaine sur mesures brutes consécutives après chauffe, remise à zéro dans
+  `clearQuarantine`/`reset` ; `[TRACE-COST]` temporaire (log `MiyabiCost`).
+- **[FAIT]** `WorkKind.java` : `DECISION` 80 → 200 µs, avec justification (balayage d'entités).
+- **[FAIT]** `CostEstimatorTest.java` : seuil consécutif, test « pic isolé puis coûts normaux »,
+  boucles de quarantaine adaptées. `CompanionSchedulerTest.java` : helper de quarantaine adapté.
+- **[FAIT]** `RAPPORT.md` : cette entrée, ligne d'index, archivage de `INT-20261203-04`.
+
+## D. Architecture et sécurité
+
+- **[FAIT]** Aucun changement de décision serveur : le correctif ne touche qu'un garde-fou de
+  performance ; la décision `FLEE` reste prise par `SimulationHandler` côté serveur.
+- **[FAIT]** Aucune classe cliente introduite, aucun paquet réseau modifié, aucune donnée client
+  utilisée comme autorité.
+- **[FAIT]** La quarantaine protège toujours le tick : une dérive réelle coupe le travail après cinq
+  mesures au lieu d'une, soit au plus cinq exécutions pathologiques.
+- **[HYPOTHÈSE]** Ce délai supplémentaire est acceptable pour `NEEDS`/`EMOTIONS` ; il reste à
+  mesurer avant de fixer les bornes définitives.
+
+## E. Tests et vérifications
+
+| Commande | Résultat | Prouve | Ne prouve pas |
+|---|---|---|---|
+| `./gradlew spotlessApply test --offline` | `BUILD SUCCESSFUL` ; **326 tests** | compilation, formatage et suite unitaire verte | le comportement en jeu |
+| `grep -rn "TRACE-FLEE\|TRACE-DEC" src/` | aucune sortie | traces de fuite retirées du source | qu'aucun jar ancien n'en contient |
+| Lecture de `run/client/logs/fml-client-latest.log` | `hostile=2`, `FLEE pose`, `ordre_memorise=ORDER_STAY` | la décision s'exécute, voit la menace et installe le réflexe ; l'ordre est mémorisé | que le `STAY` est restauré après la fuite |
+| `grep` des lignes `reflexe_termine`/`ordre_restaure` | aucune occurrence | la session observée n'a pas montré la fin du réflexe | que la restauration est cassée |
+
+- **[FAIT]** Un premier passage de `test` a échoué sur
+  `aSustainedCostBeyondTwiceTheWorstCaseQuarantinesTheKind` (décalage d'une mesure dans la fenêtre
+  de chauffe) ; la condition a été corrigée (`samples > WARMUP_SAMPLES`) puis la suite est passée.
+- **[FAIT]** Le jar n'a pas été reconstruit : `runClient` utilise les classes compilées.
+
+## F. Problèmes et limites
+
+- **[FAIT]** La preuve en jeu est une session solo, client de dev, un seul compagnon et un zombie ;
+  elle ne prouve ni le serveur dédié, ni plusieurs compagnons, ni la restauration d'ordre.
+- **[FAIT]** Aucune ligne `reflexe_termine`/`ordre_restaure` n'a été observée : le retour du `STAY`
+  après la fuite reste **non vérifié**.
+- **[FAIT]** `[TRACE-COST]` est encore présente et doit être retirée après la mesure ; elle écrit
+  une ligne par mesure et par type.
+- **[FAIT]** La trace du premier test montrait `quarantaine="besoins, émotions"` : les deux travaux
+  étaient déjà coupés. La politique consécutive devrait l'éviter si le coût est un pic, pas si le
+  coût de régime dépasse réellement les seuils.
+- **[INCONNU]** Coûts réels de `NEEDS`/`EMOTIONS` : la mesure autorisée n'a pas encore été faite.
+
+## G. Git
+
+- **[FAIT]** Branche `master`, HEAD `b109f09`, aucun commit ni opération Git pendant cette
+  intervention. État distant **[INCONNU]**.
+- **[FAIT]** Fichiers modifiés (non commités) : `SimulationHandler.java`, `CompanionOrderService.java`,
+  `CostEstimator.java`, `WorkKind.java`, `CostEstimatorTest.java`, `CompanionSchedulerTest.java`,
+  `RAPPORT.md` ; `reports/INT-20261203-04.md` est un nouveau fichier non suivi.
+- **[FAIT]** Aucun staging effectué.
+
+## H. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** L'utilisateur a demandé les traces, constaté l'absence de fuite, puis autorisé le
+  diagnostic et le correctif.
+- **[DÉCISION]** Sur question explicite du 2026-12-07 : retirer `TRACE-FLEE`/`TRACE-DEC` et rédiger
+  cette entrée ; mesurer les coûts de `NEEDS`/`EMOTIONS` avant de corriger leurs bornes.
+- **[FAIT]** Aucune revue externe sollicitée ni reçue ; CodeRabbit reste limite aux Pull Requests.
+- **[PROPOSITION]** Après la mesure, fixer les bornes avec les valeurs observées, retirer
+  `[TRACE-COST]`, puis committer sur ordre explicite seulement.
+
+### Addendum A1 — 2026-12-07, après rédaction
+
+- **[FAIT]** `CompanionOrderService.java` a été remis exactement à HEAD après le retrait de la trace :
+  la ligne de debug préexistante (`[INTENT] … memorise pendant un reflexe`) est restaurée, elle
+  n'était pas une trace temporaire. `SimulationHandler.java` est également identique à HEAD, les
+  traces étant les seules différences qu'il portait. La liste exacte des fichiers modifiés devient :
+  `CostEstimator.java`, `WorkKind.java`, `CostEstimatorTest.java`, `CompanionSchedulerTest.java`,
+  `RAPPORT.md` ; `reports/INT-20261203-04.md` est non suivi. La section G ci-dessus est corrigée par
+  cet addendum, sans réécriture de l'entrée.
+- **[FAIT]** `git status --short` après restauration : `RAPPORT.md`, `CostEstimator.java`,
+  `WorkKind.java`, `CostEstimatorTest.java`, `CompanionSchedulerTest.java` modifiés ;
+  `reports/INT-20261203-04.md` non suivi.
+
+### Addendum A2 — 2026-12-07, mesure des coûts et clôture
+
+- **[FAIT]** Session solo de mesure, client de dev, du 23:39:04 au 23:44:00 environ, avec
+  `[TRACE-COST]` actif. Échantillons analysés : **306** `NEEDS`, **206** `EMOTIONS`, **105**
+  `DECISION` (les compteurs ont continué de croître après l'arrêt de la lecture).
+- **[FAIT]** Coûts mesurés (µs), du 50e au 95e percentile puis maximum :
+
+  | Type | p50 | p95 | max | Seuil de quarantaine |
+  |---|---|---|---|---|
+  | `NEEDS` | 26 | 85 | 1 441 | 120 |
+  | `EMOTIONS` | 24 | 171 | 15 011 | 80 |
+  | `DECISION` | 63 | 361 | 14 842 | 400 |
+
+- **[FAIT]** **Aucune quarantaine pendant la mesure** : les trois types produisent encore une ligne
+  à 23:44:00, après les pics de 23:39:04 et 23:39:59. Les dépassements relevés ne forment jamais
+  cinq mesures consécutives ; la politique de série consécutive a donc tenu.
+- **[HYPOTHÈSE]** Les pics de 1,4 ms à 15 ms sont des pauses de GC ou de sauvegarde, pas le coût
+  algorithmique des travaux : les médianes (26/24/63 µs) restent sous les pires cas déclarés
+  (60/40/200 µs), et les pics sont isolés.
+- **[PROPOSITION]** Conserver les bornes `NEEDS` 60, `EMOTIONS` 40 et `DECISION` 200 µs : la
+  mesure ne justifie pas de les relever, et la série consécutive suffit à absorber les pics. Cette
+  proposition n'a pas été validée par l'utilisateur.
+- **[FAIT]** La trace `[TRACE-COST]` est retirée ; plus aucune occurrence de `TRACE` dans `src/`.
+- **[FAIT]** Après retrait : `./gradlew spotlessApply test --offline` → `BUILD SUCCESSFUL`.
+- **[FAIT]** Limites : une seule session solo, un compagnon, client de dev ; aucun serveur dédié ni
+  mesure multi-compagnons. Les percentiles incluent les pics de GC et ne représentent pas le coût
+  algorithmique pur.
+
+### Addendum A3 — 2026-12-07, auto-revue à froid (non indépendante)
+
+> Auto-revue demandée par l'utilisateur (« relis à froid le correctif de quarantaine et ses tests,
+> sans commit »). Elle ne remplace ni une revue indépendante ni une validation, et n'autorise aucune
+> modification. Aucun code n'a été changé pendant cette relecture.
+
+**Méthode** : lecture de `CostEstimator`, `WorkKind`, `CostEstimatorTest`, du helper de quarantaine de
+`CompanionSchedulerTest`, du chemin d'admission de `CompanionScheduler` et des documents
+`PERFORMANCE.md` / `PHASE4_PREPARATION.md`. Aucun test relancé pendant la relecture : le dernier
+`spotlessApply test` était vert (326 tests).
+
+**Constats**
+
+- **[P2] C1 — Javadoc de `CostEstimator` contradictoire.** Le deuxième paragraphe dit encore qu'un
+  type dont la **moyenne mobile** dépasse 2× son pire cas est mis en quarantaine ; l'implémentation
+  juge les **mesures brutes consécutives**. Le troisième paragraphe décrit le bon comportement, mais
+  le deuxième induit en erreur. Proposition : réécrire ce paragraphe, pas le code.
+- **[P2] C2 — `PERFORMANCE.md` §3.2 point 3 contredit le code.** Le document promet une quarantaine
+  sur **un** dépassement de `2 × pireCas`, avec « `WARN` unique ». Le code exige cinq mesures
+  consécutives après trois mesures de chauffe, et n'émet aucun WARN. Il faut soit mettre le document
+  à jour, soit justifier l'écart ; décision utilisateur requise.
+- **[P2] C3 — Recherche d'entité dans un item budgété.** `PERFORMANCE.md` §3.2 interdit
+  explicitement « recherche d'entité dans le monde » dans un item budgété ; `DECISION` appelle
+  désormais `getEntitiesWithinAABB` sur 12 blocs via `isDangerNearby`. C'est une contradiction
+  d'architecture, antérieure à la politique de quarantaine mais révélée par la mesure (p50 63 µs
+  contre 26 µs pour `NEEDS`). Proposition : déplacer la détection de danger dans une file dédiée,
+  ou documenter une exception bornée ; ne pas trancher seul.
+- **[P2] C4 — Aucun avertissement de quarantaine.** `CompanionScheduler` ignore la valeur retournée
+  par `CostEstimator.record` ; une quarantaine n'est visible que par `/miyabi debug perf`
+  (`quarantinedSkips`, liste des types). Le « WARN unique » documenté n'existe pas. Proposition :
+  journaliser une fois au premier passage à l'état quarantiné, ou corriger la documentation.
+- **[P2] C5 — Le test de pic ne couvre pas le vrai scénario.** `aSingleSpikeFollowedByNormalCosts...`
+  place le pic sur la **première** mesure, donc dans la fenêtre de chauffe : il prouve qu'un pic de
+  démarrage ne coupe pas, pas qu'un pic de GC en régime stable ne coupe pas. Proposition : ajouter un
+  test avec trois mesures normales, un pic, puis des mesures normales.
+- **[P3] C6 — Remise à zéro de la série non testée.** Aucun test ne vérifie qu'une mesure normale
+  remet `overThreshold` à zéro au milieu d'une série (par exemple 4 lourdes, 1 normale, 4 lourdes :
+  pas de quarantaine). La logique est correcte à la lecture, la couverture manque.
+- **[P3] C7 — Effet de `clearQuarantine` non testé.** `explicitClearRestoresThePrudentDefault`
+  vérifie la moyenne et l'état, pas le compteur `overThreshold`. Un test comportemental
+  (quarantaine, clear, 4 mesures lourdes sans quarantaine, 5e avec) prouverait la remise à zéro.
+- **[P3] C8 — Risque de faux positif sur `EMOTIONS`.** Le seuil est 80 µs (2 × 40), alors que le p95
+  mesuré est 171 µs et le p50 24 µs. Cinq mesures consécutives au-dessus de 80 µs peuvent survenir
+  sous charge sans régression réelle. La mesure d'une minute n'a pas déclenché de quarantaine, mais
+  elle ne suffit pas à garantir ce cas. Proposition : découpler la borne d'admission du seuil de
+  quarantaine, ou relever prudemment ce dernier ; décision utilisateur.
+- **[P4] C9 — Nommage.** `overThreshold` gagnerait à s'appeler `consecutiveOverThreshold` ; purement
+  cosmétique.
+- **[P4] C10 — Exposition accrue.** Un travail réellement pathologique s'exécute jusqu'à huit fois
+  avant d'être coupé (3 mesures de chauffe + 5), contre une seule auparavant. C'est le prix du faux
+  positif évité ; à documenter dans `PERFORMANCE.md` avec la décision.
+
+**Points vérifiés sans anomalie**
+
+- **[FAIT]** Décalage de la fenêtre : la première quarantaine tombe bien à la 8e mesure
+  (`WARMUP_SAMPLES + QUARANTINE_STREAK`), et non à la 7e ; le test `aSustained...` l'encode.
+- **[FAIT]** Une mesure normale remet le compteur à zéro ; une quarantaine acquise n'est pas levée par
+  une mesure normale ; `clearQuarantine` et `reset` remettent compteur, échantillons et estimation.
+- **[FAIT]** Les mesures négatives et les types nuls restent rejetés ; la classe reste pure, sans
+  horloge ni appel système.
+- **[FAIT]** Les helpers `quarantine(...)` échouent si la quarantaine attendue ne survient pas, ce qui
+  évite un test silencieusement vide.
+
+**Verdict d'auto-revue** : pas de défaut bloquant pour le scénario solo observé ; deux contradictions
+documentaires (C1, C2), une contradiction d'architecture à arbitrer (C3), un avertissement absent
+(C4) et trois trous de couverture (C5–C7) à traiter avant de considérer la quarantaine stabilisée.
+Aucune de ces propositions n'est appliquée ; aucune n'autorise un commit.
+
+### Addendum A4 — 2026-12-07, correctifs C1, C2 et C5–C7
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Corrige les constats C1, C2 et C5–C7 de
+  l'auto-revue A3 : aligne la Javadoc de CostEstimator et PERFORMANCE.md sur la quarantaine à cinq
+  mesures consécutives, puis ajoute les tests manquants (pic après la chauffe, remise à zéro de la
+  série, remise à zéro par clearQuarantine), sans commit. »
+- **[FAIT] C1 — Javadoc de `CostEstimator`** : le deuxième paragraphe ne dit plus que la moyenne
+  mobile déclenche la quarantaine. Il décrit cinq mesures **consécutives** au-dessus de 2× le pire cas
+  déclaré, et précise que la moyenne mobile ne sert qu'à l'admission. Le troisième paragraphe, qui
+  décrivait déjà la chauffe et les pics, est conservé.
+- **[FAIT] C2 — `PERFORMANCE.md` §3.2 point 3** : la promesse d'une quarantaine sur un seul
+  dépassement avec `WARN` unique est remplacée par cinq mesures consécutives après trois mesures de
+  chauffe, et par l'observabilité réelle dans `/miyabi debug perf` (`quarantinedSkips` et liste des
+  types). Aucun `WARN` n'existe dans le code ; le document ne le promet plus.
+- **[FAIT] C5 — pic après la chauffe** : test `aSpikeAfterWarmupFollowedByNormalCostsDoesNotQuarantine`
+  — trois mesures normales, un pic à 10× le seuil, cinq mesures normales ; aucune quarantaine.
+- **[FAIT] C6 — série interrompue** : test `anInterruptedStreakDoesNotQuarantine` — quatre mesures
+  lourdes, une normale, quatre lourdes ; aucune quarantaine.
+- **[FAIT] C7 — remise à zéro par `clearQuarantine`** : test
+  `clearQuarantineResetsTheConsecutiveCounter` — quarantaine acquise, levée explicite, sept mesures
+  lourdes sans quarantaine, huitième avec. Si l'ancien compteur survivait, la première mesure lourde
+  redéclencherait la quarantaine et le test échouerait.
+- **[FAIT] Vérifications** : `./gradlew spotlessApply test --offline` → `BUILD SUCCESSFUL` ; **329
+  tests, 0 échec** (326 avant les trois ajouts). Aucun test en jeu relancé : les changements sont
+  documentaires ou test-only, plus l'ajout de tests ; le comportement en jeu est inchangé.
+- **[FAIT] Constats A3 encore ouverts** : C3 (recherche d'entité dans un item budgété, contradiction
+  avec `PERFORMANCE.md`), C4 (aucun avertissement runtime — le document ne le promet plus, mais le
+  code reste muet), C8 (risque de faux positif `EMOTIONS` sous charge), C9–C10 (nommage, exposition à
+  huit exécutions). Aucun n'est corrigé ici ; ils restent à arbitrer.
+- **[FAIT] Git** : aucun commit ni staging. Modifiés par cet addendum : `CostEstimator.java`
+  (Javadoc), `PERFORMANCE.md`, `CostEstimatorTest.java`, `RAPPORT.md` ; les modifications antérieures
+  de `WorkKind.java` et `CompanionSchedulerTest.java` restent non commitées. État distant
+  **[INCONNU]**.
+
+### Addendum A5 — 2026-12-07, constat C3 : options et recommandation
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Traite le constat C3 de l'auto-revue A3 :
+  `DECISION` fait une recherche d'entité dans un item budgété alors que `PERFORMANCE.md` l'interdit.
+  Présente les options avec une recommandation, sans commit. »
+- **[FAIT] Le conflit** : `SimulationHandler.decide` appelle `isDangerNearby`, qui exécute
+  `worldObj.getEntitiesWithinAABB(IMob.class, box 12×4×12)`. `decide` est un item de
+  `WorkKind.DECISION`, donc budgété et admis par `CompanionScheduler`. `PERFORMANCE.md` §3.2
+  interdit explicitement « recherche d'entité dans le monde » dans un item budgété et renvoie les
+  opérations coûteuses vers des files dédiées (§3.4).
+- **[FAIT] Écarts annexes** : `PERFORMANCE.md` annonce une décision « danger / combat » à **5 ticks** ;
+  `LodTier` applique **20 ticks** en `FULL` et **100** en `NEAR`. `PHASE4_PREPARATION.md` item 42
+  prévoit une « évaluation réflexe bon marché à chaque passe » : un balayage d'entités n'est pas bon
+  marché. `EntityAIFleeDanger` refait par ailleurs un balayage à chaque tick où la tâche s'exécute.
+- **[FAIT] Coût mesuré** : `DECISION` p50 63 µs, p95 361 µs, max 14 842 µs (A2) ; la part exacte du
+  balayage dans ces valeurs est **[INCONNU]**. `NEEDS`, sans balayage, est à p50 26 µs.
+
+**Options**
+
+| # | Option | Coût de mise en œuvre | Avantages | Inconvénients |
+|---|---|---|---|---|
+| O1 | **Statu quo + exception documentée** : garder le balayage dans `DECISION`, modifier `PERFORMANCE.md` pour autoriser une recherche bornée 12 blocs | Nul (documentation) | Aucun code, comportement inchangé, preuve en jeu déjà faite | Contredit la séparation décision/opérations coûteuses ; coût proportionnel au nombre d'entités chargées et au nombre de compagnons ; ne règle pas l'écart des 5 ticks ; crée un précédent |
+| O2 | **Senseur de danger dédié, hors budget** : file/service séquentiel à la §3.4, scan étalé par `hash(uuid) % N`, plafond par tick et quota temps, snapshot lu par `DECISION` | Moyen (nouvelle classe, cycle de vie, tests, doc) | Respecte `PERFORMANCE.md` ; coût borné et mesurable ; latence de fuite améliorable (5–10 ticks au lieu de 20/100) ; peut aussi alimenter `EntityAIFleeDanger` et supprimer son scan par tick | Nouvel état (snapshot, péremption, invalidation dimension/unload) ; politique de repli à définir quand le snapshot est absent/périmé ; tests supplémentaires |
+| O3 | **Détection événementielle** : installer `FLEE` sur `LivingHurtEvent` ou `EntityJoinWorldEvent` | Moyen à élevé | Aucun scan périodique en théorie | Les mobs se déplacent sans événement ; un zombie qui approche après son apparition ne déclenche rien ; couverture incomplète et fragile |
+| O4 | **Réduire la fréquence ou le rayon** : `DECISION` moins souvent, boîte plus petite | Faible | Moins de scans | Ne supprime pas la catégorie « recherche d'entité dans un item budgété » ; augmente la latence de fuite |
+| O5 | **Scan uniquement dans la tâche de fuite** | Faible | Le scan quitte la décision | Impossible d'installer `FLEE` sans détection préalable ; inverserait la causalité |
+
+- **[PROPOSITION] Recommandation : O2**, pour trois raisons. (1) Elle rétablit la règle
+  d'architecture au lieu de la négocier. (2) Elle borne le pire tick par construction (plafond de
+  scans et quota), ce que le balayage dans `DECISION` ne fait pas : le coût dépend du nombre d'entités
+  chargées, non du budget. (3) Elle permet d'aligner la latence de danger sur les 5 ticks annoncés,
+  sans mettre 64 scans dans un tick.
+- **[PROPOSITION] Esquisse O2** : classe `DangerSensor` (file bornée + service) tickée sur
+  `ServerTickEvent.END`, hors `CompanionScheduler` ; une demande par compagnon chargé toutes les
+  `N` ticks (`N = 10` en `FULL`, `40` en `NEAR`, phase `hash(uuid) % N`) ; au plus `4` scans par tick
+  et un quota indicatif de `100 µs/tick` ; résultat `ThreatSnapshot {present, distanceSq, tick,
+  dimension}` conservé par UUID et invalidé au déchargement, au changement de dimension et à la mort
+  du compagnon ; `DECISION` lit le snapshot et n'appelle plus le monde ; `EntityAIFleeDanger` peut
+  consommer le même snapshot dans un second temps. Les valeurs `N`, `4` et `100 µs` sont des
+  **[HYPOTHÈSE]** à valider par mesure, pas des décisions.
+- **[PROPOSITION] Critères d'acceptation** : `grep` ne trouve plus `getEntitiesWithinAABB` dans le
+  chemin budgété ; `DECISION` p95 revient sous son pire cas déclaré (200 µs) ou celui-ci est
+  re-mesuré ; la latence d'installation de `FLEE` est inférieure ou égale à l'actuelle ; tests de
+  file pleine, quota atteint, snapshot périmé, déchargement et changement de dimension ; compteurs
+  dédiés dans `/miyabi debug perf`.
+- **[PROPOSITION] Si O2 est différée** : adopter O1 **temporairement**, avec une exception écrite et
+  datée dans `PERFORMANCE.md` (rayon 12 blocs, filtre `IMob`, mesure p50/p95 citée), et une échéance
+  de migration vers O2. Ne pas laisser le conflit implicite.
+- **[FAIT] Rectification A4** : le troisième paragraphe de la Javadoc de `CostEstimator` a été
+  reformulé après A4 pour éviter la répétition avec le deuxième ; A4 le disait « conservé », la
+  version finale ne l'est plus mot pour mot.
+- **[FAIT] Aucune option n'est appliquée** ; aucun code, test ou document de conception modifié par
+  cet addendum. Aucun commit.
+
+### Addendum A6 — 2026-12-07, option O2 implémentée : senseur de danger et snapshot
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Implémente l'option O2 de l'addendum A5 :
+  sors la détection de danger du chemin budgété avec un senseur dédié et un snapshot lu par
+  DECISION, puis mets à jour les tests et PERFORMANCE.md, sans commit. »
+- **[FAIT] `DangerSensor`** (`sim/danger`) : service pur, sans Minecraft ; intervalles 5 ticks
+  `FULL` / 20 `NEAR`, au plus 4 scans par tick, quota 100 µs, snapshot valide intervalle + 5 ticks,
+  curseur pour l'équité, purge `retain`/`forget`/`clear`. État `UNKNOWN` si le snapshot manque ou est
+  périmé. Écarts à l'esquisse A5 : 5/20 ticks au lieu de 10/40 pour respecter le tableau danger de
+  `PERFORMANCE.md` ; étalement par curseur plutôt que par `hash(uuid) % N`, pour éviter une phase
+  calculée et garder l'ordre des profils.
+- **[FAIT] `SimulationHandler`** : champ `activeProfiles` alimenté à chaque passe ; `dangerSensor.tick`
+  appelé à chaque tick hors passe et avant l'ordonnanceur pendant la passe ; `scanDanger` est le
+  seul chemin de `getEntitiesWithinAABB` appelé par le senseur ; `decide` lit `DangerSensor.status`
+  et ne fait plus aucun balayage. `EntityAIFleeDanger` conserve le sien à l'exécution (limite
+  ci-dessous). `DANGER` installe `FLEE`, `SAFE` le libère, `UNKNOWN` conserve l'état courant
+  (un réflexe actif n'est pas libéré sur une information périmée).
+- **[FAIT] Tests** : `DangerSensorTest` (8 tests) — plafond de 4, fin des profils restants au tick
+  suivant, expiration, distance, quota, intervalle `NEAR`, `DORMANT`/résultat absent, purge. Suite
+  complète : **337 tests, 0 échec** ; `./gradlew build --offline` → `BUILD SUCCESSFUL`, checkstyle
+  vert.
+- **[FAIT] Documentation** : `PERFORMANCE.md` §3.2 renvoie la recherche d'entité au senseur ; nouvelle
+  §3.5 décrivant plafond, quota, péremption, politique `UNKNOWN` et limites. Javadoc de
+  `WorkKind.DECISION` corrigée : elle ne balaie plus les entités, la borne 200 µs reste provisoire.
+- **[FAIT] Git** : aucun commit ni staging. Modifiés : `SimulationHandler.java`, `WorkKind.java`,
+  `PERFORMANCE.md`, `RAPPORT.md` ; nouveaux non suivis : `sim/danger/DangerSensor.java`,
+  `sim/danger/DangerSensorTest.java`, `reports/INT-20261203-04.md` ; les modifications antérieures de
+  `CostEstimator.java` et des tests d'ordonnanceur restent non commitées. État distant **[INCONNU]**.
+- **[INCONNU] Non vérifié en jeu** : aucun client ni serveur lancé ; la latence réelle d'installation
+  de `FLEE`, le coût du scan et le comportement sous quota ne sont pas mesurés. Les valeurs 5/20, 4 et
+  100 µs sont des **[HYPOTHÈSE]** à valider.
+- **[FAIT] Limites** : `EntityAIFleeDanger` garde son scan à chaque tick d'exécution ; il n'est pas
+  dans le chemin budgété mais n'utilise pas encore le snapshot. Les compteurs du senseur ne sont pas
+  exposés dans `/miyabi debug perf`. Les constats C4, C8, C9 et C10 restent ouverts.
+- **[PROPOSITION] Vérification en jeu à prévoir** : un zombie à 3 blocs, mesure du délai entre son
+  apparition et `FLEE`, puis retrait du zombie et retour de l'ordre ; vérifier qu'aucune décision ne
+  bloque le tick et que le snapshot passe bien à `SAFE`. Aucun lancement sans autorisation.
+
+### Addendum A7 — 2026-12-07, péremption des snapshots : un danger périmé reste conservateur
+
+- **[DÉCISION]** Message utilisateur du 2026-12-07 : « Corrige la péremption des snapshots du senseur :
+  un DANGER périmé doit rester conservateur et un test à 64 profils doit prouver que DECISION voit
+  encore la menace malgré le plafond de 4 scans/tick. Ensuite, relis l'ensemble à froid, sans commit. »
+- **[FAIT] Défaut corrigé** : `DangerSensor.status` renvoyait `UNKNOWN` pour tout snapshot périmé,
+  y compris un `DANGER`. Avec 64 profils et 4 scans par tick, le curseur met 16 ticks à revenir sur
+  un profil dont la validité s'arrête au tick 11 : une passe de `DECISION` pouvait donc ne jamais voir
+  la menace et ne pas installer `FLEE`. Le `DANGER` n'était conservé que si `FLEE` était déjà actif.
+- **[FAIT] Nouvelle règle** : un `SAFE` périmé devient `UNKNOWN` ; un `DANGER` périmé reste
+  `DANGER` jusqu'à un scan frais qui le démente. La décision installe ou conserve ainsi `FLEE` sur un
+  danger non confirmé comme terminé, et ne le libère que sur un `SAFE` frais.
+- **[FAIT] Politique extraite** : `DangerDecision` traduit l'état et la présence de `FLEE` en
+  `INSTALL_FLEE`, `KEEP_FLEE`, `RELEASE_FLEE` ou `NONE` ; `SimulationHandler.decide` l'applique.
+  Cette extraction rend la règle testable sans Minecraft et évite de dupliquer la table dans les tests.
+- **[FAIT] Test à 64 profils** : `sixtyFourProfilesKeepTheThreatVisibleDespiteTheScanCap` scanne une
+  cible dangereuse au tick 1, laisse le curseur tourner jusqu'au tick 16 (une seule visite de la
+  cible, plafond de 4 scans/tick), vérifie que sa validité s'arrête au tick 11, qu'il est donc
+  périmé au tick 16 mais que `status` reste `DANGER`, puis que `DangerDecision.choose(..., false)`
+  renvoie `INSTALL_FLEE`. `aStaleDangerStaysConservative` couvre le cas à un profil ;
+  `DangerDecisionTest` couvre toutes les branches de la politique.
+- **[FAIT] Documentation** : Javadoc de `DangerSensor` et de `Status.DANGER`, `PERFORMANCE.md` §3.5
+  corrigés (péremption asymétrique `SAFE`/`DANGER`, politique de libération).
+- **[FAIT] Vérification** : `./gradlew build --offline` → `BUILD SUCCESSFUL`, checkstyle `Main` et
+  `Test` verts, **344 tests, 0 échec**.
+- **[INCONNU] Jeu** : aucune vérification en jeu de la latence réelle, du coût du scan ni du
+  comportement sous quota ; aucun client ni serveur lancé.
+- **[FAIT] Git** : aucun commit ni staging. Nouveaux fichiers non suivis : `sim/danger/DangerSensor.java`,
+  `sim/danger/DangerDecision.java`, `sim/danger/DangerSensorTest.java`,
+  `sim/danger/DangerDecisionTest.java`, `reports/INT-20261203-04.md`. État distant **[INCONNU]**.
+
+### Addendum A8 — 2026-12-07, relecture à froid de l'ensemble O2
+
+- **[DÉCISION]** Relecture demandée par l'utilisateur après le correctif A7, sans commit. La
+  relecture n'a modifié aucun fichier ; le correctif est celui d'A7.
+- **[FAIT] Périmètre relu** : `DangerSensor`, `DangerDecision`, l'intégration dans
+  `SimulationHandler` (cycle de vie, tick de passe et hors passe, `scanDanger`, `decide`), les tests
+  du senseur et de la politique, `PERFORMANCE.md` §3.5, `WorkKind.DECISION` et les addenda A6–A7.
+- **[FAIT] Points solides** : le chemin budgété `DECISION` ne contient plus
+  `getEntitiesWithinAABB` ; le plafond de 4 scans et le quota de 100 µs sont testés ; la péremption
+  est asymétrique et conservatrice ; le test à 64 profils prouve la visibilité de la menace et
+  l'installation de `FLEE` par la politique de production ; `UNKNOWN` ne libère jamais un réflexe.
+- **[PROPOSITION] C11 — danger conservé sans limite de durée (P2)** : si un profil reste `DORMANT`
+  ou n'est plus jamais scanné, un snapshot `DANGER` peut rester indéfiniment ; `FLEE` est alors
+  conservé sans timeout. C'est cohérent avec la règle « ne pas libérer sur une information
+  manquante », mais il faut décider si un déchargement ou une mort doit appeler `forget()` plus tôt.
+- **[PROPOSITION] C12 — double scan à l'exécution (P2)** : `EntityAIFleeDanger` balaie encore les
+  entités à chaque tick d'exécution. Il est hors budget de décision, mais le coût total du danger
+  n'est pas encore celui du seul senseur ; le faire lire le snapshot reste l'étape suivante.
+- **[PROPOSITION] C13 — cache d'entités au chargement (P3)** : `onWorldLoad` vide `activeProfiles` et
+  le senseur, mais pas `entityCache`. Un chargement sans déchargement préalable pourrait laisser une
+  référence d'entité d'un monde précédent ; le déchargement normal vide déjà ce cache.
+- **[PROPOSITION] C14 — parcours de rétention (P3)** : `DangerSensor.retain` fait un `contains` par
+  profil et par passe, soit O(n²) sur 64 profils ; négligeable à cette taille, à remplacer par un
+  `Set` si la population augmente.
+- **[PROPOSITION] C15 — observabilité et borne (P3)** : les compteurs du senseur ne sont toujours pas
+  exposés dans `/miyabi debug perf`, et la borne `DECISION = 200 µs` reste provisoire depuis A2 ;
+  aucune mesure post-O2 ne permet de la resserrer.
+- **[PROPOSITION] C16 — premier tour incomplet (P3)** : avec 64 profils, le premier balayage complet
+  demande 16 ticks ; un danger présent avant le premier scan peut donc installer `FLEE` avec ce
+  retard, avant même la période de `DECISION`. À mesurer en jeu plutôt qu'à corriger à l'aveugle.
+- **[FAIT] Verdict** : aucun défaut bloquant pour le correctif demandé ; les constats C11–C16 sont des
+  décisions de conception ou des mesures, pas des régressions du test à 64 profils. Les constats C4,
+  C8, C9 et C10 restent ouverts.
+- **[INCONNU]** Toujours aucune vérification en jeu ; le comportement visuel de `FLEE` sous 64
+  profils, le coût réel du scan et le retour à l'ordre après un `SAFE` frais ne sont pas observés.
 
 ---
 
@@ -1717,270 +2150,264 @@
 - **[FAIT]** Aucune revue externe sollicitée ni reçue pour cette intervention (CodeRabbit : PR uniquement ; aucun reviewer nommé actif).
 - **[DÉCISION]** L'utilisateur a demandé cette intervention et exclu le commit. Commiter les fichiers ci-dessus reste une décision à prendre explicitement.
 
+## Addendum A20 — 2026-12-08 — Vérification solo du senseur : `DANGER` détecté, `DECISION` refusée à l'admission, aucun `FLEE`
 
----
+### A. Informations générales
 
-# INT-20261203-04 — P4a-04 : GUI en liste, keybind, `/miyabi order` et textes
+- **[FAIT]** Date de la session : 8 décembre 2026, client solo de développement lancé par `./gradlew runClient --offline --username=Developer`.
+- **[FAIT]** Monde chargé par l'utilisateur : `New World--` ; profil suivi `68359add-0fd0-4409-80e7-2673d3504c51` ; un seul compagnon (`suivis=1`, `FULL=1`) pendant toute l'observation utile.
+- **[FAIT]** Branche `master`, HEAD `b109f09`, arbre modifié et non stagé ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche.
+- **[DÉCISION]** L'utilisateur a autorisé cette session de vérification et interdit tout commit.
 
-## Périmètre de revue
+### B. Résumé des travaux
 
-- **[DÉCISION]** Demande utilisateur du 2026-12-03 : « Passe à P4a-04 : GUI en liste, keybind, commande /miyabi order et textes, sans toucher à Prism ni au serveur de test. »
-- **[FAIT]** Périmètre livré : service d'ordre partagé réseau/commande, `/miyabi order`, GUI cliente en liste, keybind, textes `en_US`/`fr_FR` de la GUI et de la touche.
-- **[FAIT]** Hors périmètre : clips `sit`/`sleep`, HUD et synchronisation d'état (`StatePublic`/`StateOwner`, 4b), pathfinding dédié (4b), Prism, serveur de test, dépendances, versions, commit/push/fetch.
-- **[FAIT]** Revue demandée : client passif (aucune décision), aucun type client chargé côté serveur, un seul chemin de validation, liste bornée aux entités connues, textes localisés.
+- **[FAIT]** Le senseur a bien vu le danger : `zombie_apparu` au tick de simulation 196, position `(141.5, 67.0, 246.5)`, `senseur_danger` avec `distance2=3.2617893417441977`, soit environ 1,806 bloc — sous le rayon de 8 blocs de `EntityAIFleeDanger`.
+- **[FAIT]** Aucun `FLEE_pose` ni `FLEE_termine` n'a été observé.
+- **[FAIT]** Une seule décision a été exécutée : `run_decision` et `decide_entree` au tick 20, avec `statut=SAFE courant=null`, avant l'apparition du zombie. Aucune autre trace `run_decision`/`work_entree kind=DECISION` n'apparaît ensuite, jusqu'au tick 200 inclus.
+- **[FAIT]** Les passes montrent pourtant un travail dû refusé : au tick 60, `work_entree` ne contient que `NEEDS` et `EMOTIONS`, tandis que `passe` affiche `runs=5 differes=2 quarantaine=aucune`. Avec un seul profil et trois travaux planifiés, le travail dû non exécuté et non mis en quarantaine est `DECISION` ; son admission budgétaire a donc échoué.
+- **[HYPOTHÈSE]** La cause probable est le coût de démarrage à froid de la première `DECISION` : `CostEstimator` enregistre cette première mesure, l'estimation reste supérieure au budget restant, et la starvation n'est forcée qu'après `STARVATION_LIMIT_TICKS=100` tentatives. Le log de session ne contient ni `estimate` ni `remainingMicros` ; cette chaîne n'est pas prouvée.
+- **[FAIT]** Aucun délai `DANGER → FLEE` n'a donc pu être mesuré, et le retrait du zombie n'a pas pu produire un `SAFE` ni une libération de `FLEE` : le scénario demandé s'arrête avant ces étapes.
 
-## A. Informations générales
+### C. Modifications du code
 
-- **[FAIT]** Date : 2026-12-03 ; Windows ; cible Java 8 / GTNH 2.9.2 ; build hors ligne ; Gradle 9.7.1.
-- **[FAIT]** Branche `master`, HEAD `71091aa` avant intervention ; arbre modifié, rien d'indexé avant la rédaction.
-- **[FAIT]** Aucun serveur, monde, client, EULA, Prism, modpack ou serveur de test lancé ou modifié. Aucune opération Git.
+- **[FAIT]** Instrumentation temporaire ajoutée puis retirée : `onEntityJoin` (`zombie_apparu`), traces `passe`, `work_entree`, `work_absent`, `work_sans_entite`, `run_decision`, `decide_entree`, `FLEE_pose`, `FLEE_termine`, `senseur_danger` dans `SimulationHandler.java`.
+- **[FAIT]** Contrôle final : `grep -n "TRACE-FLEE\|TRACE TEMPORAIRE\|EntityZombie\|EntityJoinWorld" src/main/java/com/miyabi/companions/lifecycle/SimulationHandler.java` ne renvoie aucune ligne.
+- **[FAIT]** Aucun changement de comportement permanent n'a été appliqué : le correctif A7, `DangerDecision` et les tests restent ceux de l'état antérieur. Aucun correctif de l'ordonnanceur n'a été tenté, faute d'autorisation.
 
-## B. Résumé des travaux
+### D. Architecture et sécurité
 
-- **[FAIT]** `CompanionOrderService.submit(...)` extrait de `MessageCompanionCommand.Handler` : vérifications monde, arbitrage, cooldown et trace `[INTENT]` en un seul endroit. Le handler réseau ne garde que la structure du paquet et le token bucket.
-- **[FAIT]** `/miyabi order <follow|stay|come|go_home|rest|wander> [uuid]` : outil de test OP qui passe par le même service ; sans UUID, prend le compagnon chargé possédé le plus proche dans la limite de 48 blocs.
-- **[FAIT]** GUI `GuiCompanionOrders` : liste des compagnons chargés possédés par le joueur, sélection à la souris, six boutons d'ordre, pied de page affichant le dernier acquittement, rafraîchissement toutes les 20 ticks, ne met pas le jeu en pause.
-- **[FAIT]** Keybind `M` (catégorie « Miyabi Companions »), enregistrée par `ClientProxy`, ouvre la GUI depuis le HUD uniquement.
-- **[FAIT]** Textes `en_US` et `fr_FR` : touche, catégorie, titres, ordres et états des dix codes `AckCode`.
-- **[FAIT]** `./gradlew build --offline` : `BUILD SUCCESSFUL`, **266 tests, 30 suites, 0 échec** ; jar `miyabicompanions-71091aa-master+71091aa409-dirty.jar`, **187373 octets**, SHA-256 `af5fbff9bf3571b5634f71f86d66644be1ca53bd70640107fefe2d11147adf04`, bytecode major **52**.
-- **[FAIT]** Aucun test unitaire ajouté : les classes client exigent Minecraft et `CompanionOrderService` exige un `EntityPlayerMP`. Les preuves en jeu relèvent de P4a-05 (session solo).
+- **[FAIT]** Toutes les traces étaient côté serveur (`Server thread`) ; aucune classe cliente n'a été ajoutée ou référencée par le code commun.
+- **[FAIT]** Aucun paquet, aucune validation réseau, aucune sauvegarde de profil et aucune décision de propriété n'ont été modifiés.
+- **[FAIT]** Aucun appel réseau sortant, aucune dépendance et aucun fichier du pack GTNH n'ont été touchés.
 
-## C. Modifications du code
+### E. Tests et vérifications
 
-| Fichier | Nature |
-|---|---|
-| `network/CompanionOrderService.java` | nouveau ; validation, arbitrage et cooldown partagés |
-| `network/MessageCompanionCommand.java` | handler allégé ; appelle le service ; refus d'arbitre non `BUSY` → `DENIED` |
-| `command/CommandMiyabi.java` | sous-commande `order`, compagnon le plus proche, complétion |
-| `client/gui/GuiCompanionOrders.java` | nouveau ; liste, sélection, six boutons, pied de page |
-| `client/input/CompanionKeyHandler.java` | nouveau ; touche et ouverture de la GUI |
-| `ClientProxy.java` | enregistrement de la touche et de l'écouteur |
-| `lang/en_US.lang`, `lang/fr_FR.lang` | textes de la GUI, des ordres et des acquittements |
-
-## D. Architecture et sécurité
-
-- **[FAIT]** Le client reste passif : la GUI lit `loadedEntityList` et envoie `MessageCompanionCommand` ; elle n'installe aucune intention et n'écrit aucun état.
-- **[FAIT]** La liste ne contient que des entités déjà connues du client, dont le propriétaire et l'UUID de profil viennent des données de spawn (`writeSpawnData`, 32 octets). Aucune donnée serveur supplémentaire n'est demandée.
-- **[FAIT]** Le serveur reste seul juge : validation inchangée (`INVALID` → `LIMIT_REACHED` → `NOT_FOUND` → `NOT_OWNER` → `OUT_OF_RANGE` → `UNLOADED` → `COOLDOWN` → `OK`), cooldown marqué uniquement sur `OK`.
-- **[FAIT]** Un seul chemin de validation : réseau et commande passent par `CompanionOrderService`. La commande ne peut pas accepter ce que le paquet refuse.
-- **[FAIT]** Aucune classe cliente dans le code commun : `GuiCompanionOrders` et `CompanionKeyHandler` ne sont référencés que par `ClientProxy`. Un serveur dédié ne les charge pas.
-- **[FAIT]** Aucun chunk n'est chargé : la GUI et `nearestOwned` parcourent `loadedEntityList` ; la commande réutilise les contrôles existants (`chunkLoaded` seulement pour un ordre avec position).
-- **[FAIT]** La commande reste de niveau OP 2 : c'est un outil de test, pas le chemin joueur. Le chemin joueur est la GUI, dont l'ordre est validé côté serveur.
-- **[FAIT]** Portée de la liste : le suivi d'entité est de 80 blocs, la commande de 48 ; tout compagnon commandable est donc affichable s'il est chargé.
-
-## E. Tests et vérifications
-
-| Commande | Résultat | Ce que cela prouve | Ce que cela ne prouve pas |
+| Commande | Résultat | Prouve | Ne prouve pas |
 |---|---|---|---|
-| `./gradlew spotlessApply --offline` | exit 0 | formatage conforme | rien sur le comportement |
-| `./gradlew build --offline` | `BUILD SUCCESSFUL`, 25 s | compilation, checkstyle, tests, assemblage | rendu, touche, commande, réseau |
-| `:test` | **266 tests, 30 suites, 0 échec** | non-régression du domaine et du réseau | aucune classe cliente testée |
-| lecture du jar | `miyabicompanions-71091aa-master+71091aa409-dirty.jar`, 187373 octets, major 52 | artefact reconstruit, Java 8 | chargement en jeu |
+| `./gradlew spotlessApply build --offline` | `BUILD SUCCESSFUL` (9 s), exit 0 | compilation, checkstyle, assemblage du jar après retrait des traces | comportement en jeu |
+| `./gradlew test --rerun-tasks --offline --console=plain` | `BUILD SUCCESSFUL` (58 s), exit 0 ; **344 tests, 344 réussis, 0 échec, 0 erreur, 0 ignoré** | non-régression des tests unitaires | scénario solo |
+| lecture de `run/client/logs/fml-client-latest.log` | `zombie_apparu` tick 196, `senseur_danger distance2=3.2617893417441977`, aucun `FLEE_pose` | détection du danger et absence d'installation de `FLEE` | délai réel, retour d'ordre |
+| lecture des traces de passes | `runs=3→18`, `differes=0→9`, `quarantaine=aucune` puis `besoins` ; `FULL=1` | famine de `DECISION`, pas une quarantaine de `DECISION` | cause exacte de l'estimation |
 
-- **[FAIT]** Le build couvre `compileJava` (client compris), `spotlessCheck`, `checkstyleMain/Test`, `:test` et `:assemble`.
-- **[INCONNU]** Aucune GUI affichée, aucune touche pressée, aucun ordre envoyé depuis l'interface, aucune commande exécutée en jeu. Les textes ne sont pas rendus.
-- **[INCONNU]** Aucun test à deux joueurs, aucun test de permission non-OP, aucun test de conflit de touche.
+- **[FAIT]** La session a été arrêtée proprement (`taskkill` sur le PID client identifié), puis le wrapper Gradle arrêté ; aucun serveur dédié n'a été lancé.
+- **[INCONNU]** Aucune vérification en jeu n'a été refaite après le retrait des traces ; les 344 tests ne prouvent pas le scénario solo.
+- **[FAIT]** Les traces temporaires pouvaient elles-mêmes modifier les mesures de coût (journalisation dans `runWork`) ; les chiffres de performance de cette session ne sont pas une mesure propre.
 
-## F. Problèmes et limites
+### F. Problèmes et limites
 
-- **[FAIT]** La GUI n'affiche que les compagnons chargés et connus du client ; un compagnon non suivi n'apparaît pas, même s'il existe côté serveur.
-- **[FAIT]** `/miyabi order` reste réservé aux OP (niveau 2) ; un joueur non-OP doit passer par la GUI.
-- **[FAIT]** Le cooldown de 20 ticks par compagnon s'applique aussi à la commande : six ordres sur le même compagnon en moins d'une seconde donnent `COOLDOWN`. Espacer les essais.
-- **[FAIT]** Les messages de chat existants de `/miyabi` restent en français codé en dur ; seuls la GUI, la touche et les acquittements sont localisés. Dette documentée, non corrigée ici.
-- **[HYPOTHÈSE]** La touche `M` peut entrer en conflit avec un autre mod ; elle est modifiable dans Options → Commandes.
-- **[PROPOSITION]** Ajouter en P4a-05 un test de la sélection (plus proche compagnon possédé) sous forme de fonction pure, et une session solo de bout en bout.
+- **[FAIT]** Le scénario demandé n'est pas validé : `FLEE` ne s'installe pas dans les 10 secondes observées, le délai d'apparition est non mesuré, et le retour de l'ordre après retrait du zombie n'a pas été testé.
+- **[FAIT]** Le senseur n'est pas en cause dans cette session : il a produit `senseur_danger` à ~1,8 bloc, avec `SAFE` initial puis `DANGER` détecté ; le blocage est en aval, dans l'admission de `DECISION`.
+- **[HYPOTHÈSE]** La première `DECISION` à froid a un coût très supérieur au budget et gonfle l'estimation ; la starvation différée à 100 tentatives explique l'absence de nouvelle décision pendant la fenêtre.
+- **[PROPOSITION]** Avant toute correction : instrumenter `estimateMicros` et `remainingMicros` pour `DECISION`, ou ajouter une période de chauffe/plafonnement de l'estimation ; puis rejouer le scénario avec le zombie maintenu et mesurer `DANGER → FLEE` et `retrait → SAFE → ordre restauré`.
+- **[DÉCISION]** Aucun correctif n'est appliqué : il modifierait le comportement de l'ordonnanceur et n'a pas été autorisé.
 
-## G. Git
+### G. Git
 
-- **[FAIT]** Branche `master`, HEAD `71091aa` avant l'intervention ; arbre non propre.
-- **[FAIT]** Fichiers modifiés : `ClientProxy`, `CommandMiyabi`, `MessageCompanionCommand`, `en_US.lang`, `fr_FR.lang`. Nouveaux : `client/gui/`, `client/input/`, `CompanionOrderService`.
-- **[FAIT]** Aucun commit, push, fetch, merge, rebase ou staging. État distant **[INCONNU]** sans `fetch`.
+- **[FAIT]** Branche `master`, HEAD `b109f09` ; arbre modifié, rien de stagé.
+- **[FAIT]** Fichiers modifiés au moment du rapport : `PERFORMANCE.md`, `RAPPORT.md`, `SimulationHandler.java`, `CostEstimator.java`, `WorkKind.java`, `CompanionSchedulerTest.java`, `CostEstimatorTest.java` ; non suivis : `reports/INT-20261203-04.md`, `src/main/java/com/miyabi/companions/sim/danger/`, `src/test/java/com/miyabi/companions/sim/danger/`.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge, rebase, tag ou changement de branche.
+- **[INCONNU]** État de `origin/master` : aucun `fetch` effectué.
 
-## H. Revue externe ou décision de l'utilisateur
+### H. Revue externe ou décision de l'utilisateur
 
-- **[DÉCISION]** L'utilisateur autorise P4a-04 sans Prism ni serveur de test.
-- **[INCONNU]** Aucune revue externe ni auto-revue demandée pour cette entrée.
-- **[PROPOSITION]** Commit de P4a-04 après validation ; aucune opération Git n'est faite sans ordre explicite.
+- **[FAIT]** Aucune revue externe sollicitée ni reçue ; l'auto-revue de l'agent ne vaut pas validation indépendante.
+- **[DÉCISION]** L'utilisateur a demandé une session de vérification sans commit ; le résultat est un blocage documenté, pas une validation du retour d'ordre.
+- **[PROPOSITION]** Demander l'autorisation d'instrumenter l'admission de `DECISION`, puis de rejouer le scénario avant toute correction de comportement.
 
-## Addendum A1 — 2026-12-03 — Pied de page sur l'acquittement réel et défilement de la liste
+## Addendum A21 — 2026-12-08 — Admission de `DECISION` : estimation froide mesurée, famine de 100 tentatives, `FLEE` posé puis levé
 
-- **[DÉCISION]** Demande utilisateur : « Corrige le pied de page de la GUI pour afficher la vraie réponse du serveur et ajoute un défilement au-delà de six compagnons, puis relance le build et commite P4a-04 avec son entrée RAPPORT. »
-- **[FAIT] Défaut corrigé** : après un clic, le pied de page affichait indéfiniment `miyabi.gui.sent` (« Ordre envoyé : %s ») — un texte composé par le client, qui présentait l'ordre comme parti et masquait l'acquittement. Le serveur répondait bien, mais sa réponse n'était jamais affichée.
-- **[FAIT]** `GuiCompanionOrders` mémorise désormais `sentType` et `sentAtMillis` à l'envoi. Tant qu'aucun acquittement postérieur à cet envoi n'est arrivé, la ligne affiche `miyabi.gui.pending` (« Ordre envoyé : X (en attente du serveur) ») ; dès qu'il arrive, elle affiche `miyabi.gui.ack` avec le type d'ordre lu dans `MessageAck.getCommandId()` et le code `AckCode` reçu, soit « Réponse du serveur : Suivre — trop loin ». Aucun texte d'acceptation n'est produit par le client.
-- **[FAIT]** Le type acquitté vient du paquet (`CompanionCommandType.fromId(byte)`), jamais de la sélection courante : changer de compagnon entre l'envoi et la réponse ne peut pas attribuer la réponse au mauvais ordre. Identifiant inconnu → `miyabi.gui.ack_code` (code seul).
-- **[FAIT] Défilement** : `visibleRows = (listBottom - listTop) / 22` est calculé à l'ouverture (`listBottom = height - 58`, au-dessus du pied de page et du bouton Fermer) ; `scrollIndex` décale l'affichage et `handleMouseInput` fait défiler d'une ligne par cran de molette (`Mouse.getDWheel()`), sans dépasser la dernière ligne. Une barre fine n'apparaît que si la liste déborde. La sélection au clic passe par le rang affiché (`scrollIndex + row`).
-- **[FAIT] Textes** : `miyabi.gui.sent` et `miyabi.gui.ack` (un argument) remplacés dans `en_US.lang` et `fr_FR.lang` par `miyabi.gui.pending`, `miyabi.gui.ack` (deux arguments) et `miyabi.gui.ack_code`.
-- **[FAIT]** `./gradlew spotlessApply --offline` → exit 0 ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (11 s), **266 tests, 30 suites, 0 échec** (inchangé : aucune classe cliente n'est testable sans Minecraft). Jar `miyabicompanions-71091aa-master+71091aa409-dirty.jar`, **188408 octets**, SHA-256 `299640b62fff4b4d321e06eb5cd155a18f000b49050f60a48dd513445e8acc4b`, bytecode 52.
-- **[FAIT] Commit** : P4a-04 commité avec cette entrée.
-- **[INCONNU]** Toujours aucun test en jeu : le pied de page, l'attente, l'affichage d'un refus et le défilement n'ont pas été vus à l'écran.
-- **[HYPOTHÈSE]** À six compagnons chargés la liste tient sans barre ; au septième, elle défile. Non observé.
+### A. Informations générales
 
+- **[FAIT]** Session solo de développement lancée par `./gradlew runClient --offline --username=Developer`, monde `New World--`, profil `68359add-0fd0-4409-80e7-2673d3504c51`, un seul compagnon suivi.
+- **[FAIT]** Budget nominal mesuré : `tickBudgetMicros=2000` µs (configuration du client) ; `CoûtEstimator` initialise `DECISION` à `max(1, 200/4) = 50` µs.
+- **[FAIT]** Branche `master`, HEAD `b109f09`, arbre modifié et non stagé ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche.
+- **[DÉCISION]** L'utilisateur a autorisé l'instrumentation temporaire de l'admission de `DECISION`, puis une session avec zombie maintenu ; il a interdit tout changement de comportement et tout commit.
 
-## Addendum A2 — 2026-12-03 — Relecture à froid de P4a-04 : corrélation envoi/acquittement, clic hors liste
+### B. Mesures brutes
 
-- **[DÉCISION]** Demande utilisateur : « Relis P4a-04 avec un œil neuf : le pied de page de GuiCompanionOrders, la corrélation envoi/acquittement et le défilement de la liste. Simplifie et corrige ce qui mérite de l'être, puis relance le build. » Aucun commit demandé ; l'arbre reste modifié.
-- **[FAIT] Défaut 1 — la réponse d'un autre ordre clôt l'attente.** A1 comparait seulement `ClientCommandFeedback.getLastUpdateMillis()` à `sentAtMillis`. Un acquittement venu d'un autre compagnon, ou d'un ordre envoyé par `/miyabi order`, satisfaisait ce test : l'attente s'arrêtait et le pied de page affichait une réponse qui ne correspondait pas à la demande en cours.
-- **[FAIT] Correction 1** : `syncAck()` ne clôt l'attente que si la réponse désigne **le même profil** (`getLastProfileUuid()`), **le même type** (`CompanionCommandType.fromId(getLastCommandId())`) et qu'elle est postérieure à l'envoi. Sinon elle est seulement conservée pour l'affichage. La réponse est désormais mémorisée dans la GUI (`replyType`, `replyCode`) au lieu d'être relue du singleton à chaque image.
-- **[FAIT] Défaut 2 — acquittements perdus à l'écran.** L'état exposé est un singleton écrasé à chaque réception : une lecture par image pouvait manquer une réponse suivie d'une autre. La GUI lit maintenant chaque acquittement une seule fois, repérée par le couple (horodatage, compteur), ce qui couvre aussi la remise à zéro du compteur à la déconnexion.
-- **[FAIT] Défaut 3 — attente sans fin.** Un acquittement perdu (déconnexion entre l'envoi et la réponse) laissait « en attente » indéfiniment. Après `ACK_TIMEOUT_MILLIS` (5 000 ms), la ligne affiche la nouvelle clé `miyabi.gui.timeout` (« Pas de réponse pour l'ordre : X ») au lieu de prétendre attendre encore.
-- **[FAIT] Défaut 4 — clic sous la dernière ligne.** `selectAt` acceptait toute la marge sous la dernière ligne visible ; quand la liste déborde, `scrollIndex + row` désignait alors une ligne **non affichée** et la sélectionnait. La ligne calculée est maintenant bornée à `visibleRows` et à la taille de la liste.
-- **[FAIT] Simplifications** : `maxScroll()` extrait et réutilisé par `clampScroll` et `drawScrollBar` ; `find(UUID)` et `firstProfile()` remplacent la double boucle de `refreshCompanions` ; `drawCompanions()` sorti de `drawScreen` ; `handleMouseInput` réduit à un `if` ; champs `sentType`/`sentAtMillis` remplacés par la demande explicite (`pendingType`, `pendingProfileUuid`, `pendingSinceMillis`).
-- **[FAIT] Inchangé volontairement** : envoi par paquet, `doesGuiPauseGame() == false`, rafraîchissement 20 ticks, molette d'une ligne par cran, barre dessinée seulement si la liste déborde, pas de Page↑/↓ ni de glisser de barre, type acquitté lu dans le paquet.
-- **[FAIT] Fichiers** : `client/gui/GuiCompanionOrders.java` (réécrit, +132/−74 au diff), `en_US.lang` et `fr_FR.lang` (`miyabi.gui.timeout`).
-- **[FAIT] Vérifications** : `./gradlew spotlessApply --offline` → exit 0 ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (14 s) ; **266 tests, 30 suites, 0 échec, 0 erreur, 0 ignoré** ; `git diff --check` → exit 0. Jar `miyabicompanions-bdb33ba-master+bdb33ba53f-dirty.jar`, **188868 octets**, SHA-256 `964e1dc64c98d982c6b537b15025e4f24c2352bf7e5fb79cc2780c8289f07959`, `GuiCompanionOrders.class` en `major version: 52`.
-- **[INCONNU]** Toujours aucun test en jeu : l'attente, la réponse corrélée, l'expiration et le défilement n'ont pas été observés à l'écran. Aucune classe cliente n'est couverte par les tests unitaires ; les 266 tests ne prouvent que l'absence de régression du domaine et du réseau.
-- **[INCONNU]** Le texte du pied de page peut dépasser la largeur du panneau avec un libellé de refus long en français ; non mesuré, non corrigé.
-- **[HYPOTHÈSE]** Le cooldown de 20 ticks par profil rend improbable la présence simultanée de deux demandes ; deux ordres sur deux compagnons différents restent corrélés séparément par (profil, type).
-- **[FAIT] Git** : branche `master`, HEAD `bdb33ba`, arbre modifié (3 fichiers), aucun staging ni commit. État distant **[INCONNU]** sans `fetch`.
+- **[FAIT]** Première admission : `worldTick=18769`, `estimation=50`, `restantAvant=517`, `admis=true`, `famine=0`.
+- **[FAIT]** Première exécution : `statut=SAFE courant=null tick=20` ; `cout=26128` µs ; `estimationApres=26128` ; `restantApres=-25611`. Le coût est **13,06 fois** le budget nominal (26 128 / 2 000) et **522,56 fois** l'estimation initiale (26 128 / 50).
+- **[FAIT]** Refus : **100** tentatives, de `worldTick=18809` à `worldTick=20789`, toutes avec `estimation=26128` et `restantAvant` entre **1 888 et 1 961** µs ; `famine` passe de 1/100 à 100/100.
+- **[FAIT]** Aucune quarantaine de `DECISION` n'a été observée ; le refus vient bien de `tryAdmit` (estimation supérieure au restant), pas de l'échéancier `nextTicks` : une tentative a lieu toutes les 20 ticks.
+- **[FAIT]** Famine forcée à `worldTick=20789`, `estimation=26128`, `restantAvant=1961` : coût réel **146 µs**, estimation après **19 633 µs**. Dix exécutions forcées suivent (famine 100 à 109) ; à `worldTick=21009`, `estimation=1669`, `restantAvant=1957`, `admis=true`, famine remise à 0.
+- **[FAIT]** Le compteur de famine n'est pas remis à zéro lors d'une exécution forcée : les traces montrent `famine=101`, `102`, …, `109` après le premier forçage. Dix décisions ont donc été forcées avant que l'estimation ne redescende sous le budget.
+- **[FAIT]** Danger : premier `DANGER` à `tick=1085` (22:33:39), `distance2=142.21189746936537`, soit **11,92 blocs** ; le zombie s'est ensuite rapproché. Au forçage, `tick=2040` (22:37:34), `distance2=4.598969470973694`, soit **2,14 blocs**.
+- **[FAIT]** `FLEE_pose` à `tick=2040`, avec `statut=DANGER courant=REST`. Délai depuis le premier `DANGER` : **955 ticks**, soit **47,75 s** (mesure en temps de jeu, hors pauses de la fenêtre).
+- **[FAIT]** `FLEE` reste actif de `tick=2040` à `tick=2100`, soit **60 ticks (3 s)**. Dernier `DANGER` observé à `tick=2095` ; à `tick=2100`, `statut=SAFE courant=FLEE`, puis `FLEE_termine` avec `ordre=null`. La libération survient donc au plus 5 ticks après la dernière trace de danger ; l'instant exact du retrait du zombie n'est pas instrumenté.
+- **[FAIT]** Aucun ordre explicite (`ORDER_STAY` ou autre) n'était actif : l'intention avant `FLEE` était `REST`, et après libération `null` puis `REST`. Le retour à un ordre du gardien n'a donc pas été démontré ; seul le retour à `SAFE` et la levée de `FLEE` le sont.
+- **[FAIT]** Le zombie est resté détecté pendant plus de 300 ticks : les traces `DANGER` couvrent les ticks 1085 à 2095, soit **1 010 ticks (50,5 s)**.
 
-### Périmètre de revue (A2)
+### C. Conclusion sur la cause
 
-- Corrélation : la réponse affichée correspond-elle toujours à la demande retenue ? Un acquittement d'un autre ordre peut-il clore l'attente ?
-- Affichage : les trois cas (`pending`, `timeout`, réponse) sont-ils mutuellement exclusifs et sans texte inventé ?
-- Défilement : le clic ne peut-il sélectionner qu'une ligne réellement dessinée ? Les bornes de `scrollIndex` tiennent-elles après un rafraîchissement qui réduit la liste ?
-- Architecture : aucune classe cliente référencée depuis `network/` ou le code commun ? Aucun état de jeu modifié côté client ?
+- **[FAIT]** La `DECISION` est refusée à l'admission à cause d'une **estimation trop haute** : 26 128 µs contre environ 1 950 µs disponibles. Ce n'est ni le senseur (danger détecté), ni la quarantaine (aucune), ni un échéancier absent (refus toutes les 20 ticks).
+- **[FAIT]** Cette estimation vient de la **première mesure à froid** : le premier `decide(...)` coûte 26 128 µs (chargement de classes et interprétation), alors que les exécutions suivantes coûtent 146, 54, 167, 139 et 89 µs. `CoûtEstimator.record` remplace l'estimation initiale par cette première mesure ; l'EWMA ne peut plus redescendre tant que le travail n'est pas admis.
+- **[HYPOTHÈSE]** Le coût de 26 128 µs est dominé par le chargement des classes de `IntentDirector`, `IntentArbiter`, `DangerDecision` et `DecisionInput` à la première décision ; la mesure ne permet pas de séparer ces coûts.
+- **[FAIT]** Le forçage prouve que le travail lui-même est sain : une fois exécuté, il coûte 146 µs et l'estimation redescend. Le problème est donc bien l'admission, pas `decide`.
+- **[FAIT]** Un second défaut est visible : après un forçage, `entry.starved` n'est pas remis à zéro. La décision reste forcée à chaque échéance (famine 101 à 109) jusqu'à ce que l'estimation passe sous le budget.
 
+### D. Correction recommandée, non appliquée
 
-## Addendum A3 — 2026-12-03 — Pied de page borné à la largeur du panneau, commit de la relecture
+- **[PROPOSITION] Priorité 1 — période de chauffe sur l'estimation d'admission** : pendant les `WARMUP_SAMPLES = 3` premières mesures, ne pas remplacer l'estimation par la mesure brute ; garder l'estimation prudente (50 µs) ou la borne `worstCaseMicros = 200` µs, puis démarrer l'EWMA sur les mesures suivantes. Avec 200 µs contre 1 961 µs disponibles, la décision serait admise immédiatement ; avec 50 µs, elle le serait aussi. Le premier travail dépasserait encore le budget une fois (26 ms), mais la dette serait absorbée au tick suivant et la famine de 100 tentatives disparaîtrait.
+- **[PROPOSITION] Priorité 2 — plafond d'admission** : utiliser `min(estimation, worstCaseMicros)` pour `tryAdmit`, tout en gardant l'EWMA complète pour le diagnostic et la quarantaine. Cela protège aussi contre un pic tardif : après la reprise, une estimation de 3 393 µs a de nouveau bloqué les décisions à partir de `worldTick=21989`. Un plafond à 200 µs ne masque pas une pathologie durable : la quarantaine reste fondée sur les mesures réelles.
+- **[PROPOSITION] Priorité 3 — remise à zéro de la famine après forçage** : après une exécution forcée, remettre `entry.starved[kind]` à 0. Sans cela, les dix exécutions suivantes sont forcées et le budget subit une rafale de dépassements.
+- **[PROPOSITION] Test de non-régression** : injecter une première mesure de 26 128 µs, puis des mesures de 146 µs, et vérifier que la décision est admise au tick suivant avec 1 961 µs restants, que le premier dépassement est borné à un travail et que la famine ne compte pas 100 tentatives.
+- **[DÉCISION]** Aucune de ces corrections n'a été appliquée : elles modifieraient le comportement de jeu, ce que l'utilisateur a interdit dans cette session.
 
-- **[DÉCISION]** Demande utilisateur : « Corrige le débordement possible du pied de page avec un libellé de refus long, puis commit la relecture de P4a-04 avec l'addendum A2 et indique l'état Git. »
-- **[FAIT] Défaut** : A2 signalait en limite que la ligne « Réponse du serveur : X — Y » était dessinée à `panelLeft + 6` sans borne de largeur. Un nom d'ordre long plus un motif de refus long (français) pouvaient dépasser le bord droit du panneau, sur un fond qui s'arrête là.
-- **[FAIT] Correction en trois niveaux** :
-  1. `footerWidth()` = `panelRight - panelLeft - 12` : largeur utile, marges intérieures comprises.
-  2. `statusLine()` ne renvoie la ligne complète (`miyabi.gui.ack`) que si `getStringWidth(full) <= footerWidth()` ; sinon elle retombe sur `miyabi.gui.ack_code`, qui donne le motif sans le nom de l'ordre — le motif est l'information utile, le nom vient d'être cliqué, et la clé existait déjà (aucun texte nouveau).
-  3. `drawStatusLine()` : dernier filet, si même cette variante dépasse (très petite fenêtre), `trimStringToWidth(text, footerWidth() - 6)` suivi de « … ». Une coupure visible vaut mieux qu'un débordement silencieux.
-- **[FAIT] Inchangé** : hauteur et position de la ligne (`height - 52`), `listBottom`, `visibleRows`, aucune clé de langue ajoutée, aucun changement de mise en page.
-- **[FAIT] Vérifications** : `./gradlew spotlessApply --offline` → exit 0 ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (11 s) ; **266 tests, 30 suites, 0 échec, 0 erreur, 0 ignoré**. Jar `miyabicompanions-bdb33ba-master+bdb33ba53f-dirty.jar`, **189105 octets**, SHA-256 `8146fd965d92ae2d843d29f67d2a1fc4e7f2dd12d09dc5f077e32b1bb6740293`.
-- **[FAIT]** La compilation prouve que `FontRenderer.getStringWidth(String)` et `trimStringToWidth(String, int)` existent dans la distribution 1.7.10 utilisée ; elle ne prouve pas le rendu.
-- **[HYPOTHÈSE]** En français, la ligne complète la plus longue (« Réponse du serveur : Se reposer — ce n'est pas votre compagnon ») dépasse la largeur utile du panneau et prend donc le repli sur le motif seul. Non mesuré à l'écran.
-- **[INCONNU]** Aucun test en jeu : le repli, la troncature et l'absence de débordement n'ont pas été observés.
-- **[FAIT] Git** : branche `master`, HEAD `bdb33ba` avant le commit ; commit de relecture créé avec cette entrée et les fichiers de A2/A3, sans `push` ni `fetch`. État distant **[INCONNU]**.
+### E. Tests et vérifications
 
+| Commande | Résultat | Prouve | Ne prouve pas |
+|---|---|---|---|
+| `./gradlew spotlessApply build --offline` | `BUILD SUCCESSFUL` (22 s), exit 0 | compilation, checkstyle, assemblage après retrait des traces | comportement en jeu |
+| `./gradlew test --rerun-tasks --offline --console=plain` | `BUILD SUCCESSFUL` (1 min 35 s), exit 0 ; **344 tests, 0 échec, 0 erreur, 0 ignoré** | non-régression unitaire | scénario solo |
+| lecture de `run/client/logs/fml-client-latest.log` | `cout=26128`, `estimation=26128`, `restantAvant=1953` à la première tentative refusée ; `famine_forcee` à 100/100 ; `FLEE_pose` tick 2040 ; `FLEE_termine` tick 2100 | cause de l'admission et séquence `FLEE` | délai exact du retrait du zombie |
 
-## Addendum A4 — 2026-12-03 — Retrait de la troncature du pied de page, devenue inatteignable
+- **[FAIT]** Toutes les traces `[TRACE-DECISION]` et `TRACE TEMPORAIRE` ont été retirées ; le contrôle sur `CompanionScheduler.java` et `SimulationHandler.java` ne renvoie aucune ligne.
+- **[FAIT]** Le client a été arrêté (PID `15660`) ; aucun serveur dédié n'a été lancé.
+- **[FAIT]** `git diff --check` est propre (exit 0).
+- **[INCONNU]** Aucune vérification en jeu n'a été refaite après le retrait des traces ; les 344 tests ne prouvent pas le scénario solo.
 
-- **[DÉCISION]** Demande utilisateur du 2026-12-03 : « Relis le repli du pied de page : si la troncature avec « … » ne peut pas se déclencher une fois le motif seul retenu, supprime ce niveau. »
-- **[FAIT] Constat** : A3 avait ajouté trois niveaux. Le troisième (`trimStringToWidth` + « … ») ne protégeait plus rien : le repli sur `miyabi.gui.ack_code` s'applique dès que la ligne complète dépasse la largeur, et cette variante est la plus longue possible du pied de page.
-- **[FAIT] Bornes** : motif parmi 10, ordre parmi 6, ensembles fermés des fichiers de langue. Plus longues variantes en `fr_FR` : `ack_code` 48 caractères, `pending` 48, `timeout` 41, `no_ack` 28. Largeur utile : `panelWidth - 12`, soit **288 px** à la largeur GUI de référence (320 px).
-- **[FAIT] Correction** : `drawStatusLine()` supprimée ; `drawScreen` appelle directement `drawString(this.statusLine(), …)`. `footerWidth()` est conservée, elle sert à la mesure du repli. Deux commentaires expliquent l'invariant et renvoient à `statusLine()` si un texte s'allonge.
-- **[HYPOTHÈSE]** 48 caractères tiennent dans 288 px ; non mesuré avec `FontRenderer`. La suppression repose sur ce comptage, pas sur une mesure.
-- **[INCONNU]** Aucun test en jeu : le pied de page n'a pas été observé après le changement. Aucune classe cliente n'est couverte par les tests.
-- **[FAIT]** Vérifications et valeurs de build : voir `INT-20261203-05` §E (même build, 274 tests, jar 189 863 octets, bytecode 52).
-- **[FAIT]** Git : aucun commit pour ce retrait ; l'arbre est décrit dans `INT-20261203-05` §G.
+### F. Problèmes et limites
 
+- **[FAIT]** La mesure `DANGER → FLEE` de 47,75 s inclut une phase où le zombie était à 11,9 blocs, puis s'est rapproché ; elle ne représente pas un zombie maintenu à 3 blocs dès le départ.
+- **[FAIT]** Le retrait du zombie n'a pas d'horodatage explicite ; la levée de `FLEE` est prouvée à `tick=2100`, cinq ticks après le dernier `DANGER`, mais l'instant exact du retrait est inconnu.
+- **[FAIT]** Aucun ordre explicite n'était actif : `ordre=null` après `FLEE_termine`. Le « retour de l'ordre » n'est pas validé.
+- **[FAIT]** Les traces `System.err` et `MiyabiCompanions.LOG` ajoutaient du travail de journalisation ; les coûts mesurés restent utiles pour l'ordre de grandeur, pas pour une mesure de performance propre.
+- **[INCONNU]** La cause exacte du pic tardif de 3 393 µs après la reprise n'est pas isolée.
 
-## Addendum A12 — 2026-12-07 — P4b-02 : ordonnanceur branché, LOD corrigé, preuve de transmission
+### G. Git
 
-- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Corrige le LOD : un compagnon éloigné mais chargé ne doit pas cesser de vieillir, et évite la double recherche d'entité par tick. Ajoute un test qui prouve que les événements drainés par tickNeeds arrivent bien à tickEmotions, puis committe le lot P4b-02 avec un addendum, sans push. »
-- **[FAIT] Défaut LOD** : `LodTier.forDistanceSq` rendait `DORMANT` au-delà de `lodNearDistance` (256 blocs par défaut). Un compagnon chargé mais éloigné cessait alors toute simulation : satiété figée pendant l'absence, puis chute d'un seul coup au retour — exactement le « tick fantôme » que la 4a refusait. Correction : la méthode ne rend plus que `FULL` ou `NEAR` ; `DORMANT` n'est décidé que par `SimulationHandler.resolveLod`, quand aucune entité n'est chargée. `NEAR` garde les besoins à 20 ticks, donc le vieillissement continue.
-- **[FAIT] Sans joueur dans la dimension** : une entité chargée sans joueur de sa dimension passe `NEAR`, pas `DORMANT`, pour la même raison.
-- **[FAIT] Double recherche** : `SimulationHandler` appelait `findClaimedEntity` dans `resolveLod` puis dans `runWork` pour le même profil au même tick. Un cache `Map<UUID, EntityCompanion>` vidé à chaque passe et au déchargement rend la recherche unique. `containsKey` distingue « pas encore cherché » de « cherché, absent » : sans cela, un profil sans entité était recherché deux fois.
-- **[FAIT] Test de transmission** : `SimulationPilotTest.eventsDrainedByTheNeedsPassReachTheEmotionsPass` publie un `DANGER`, vérifie que `tickNeeds` rend un événement et ne touche pas à la peur, puis que `tickEmotions` avec cette liste fait monter la peur. Contrôle : même scénario sans transmettre la liste → peur inchangée. Sans ce contrôle, l'égalité aurait pu être vraie simplement parce que `DANGER` ne touche aucune émotion.
-- **[HYPOTHÈSE]** La première version du test comparait deux profils identiques ; elle a échoué (peur 17 contre 18) sur un écart d'un point. L'explication la plus probable est une personnalité tirée par profil, non vérifiée. Le test retenu est auto-contrôlé, il ne dépend plus de cette hypothèse.
-- **[FAIT] `LodTierTest`** : 5 tests — `NEAR` à toute distance, aucun `DORMANT` produit par la distance (2 000 blocs), cadences 20/20 pour les besoins en `FULL` et `NEAR`, 20/40 pour les émotions et 20/100 pour les décisions, `DORMANT` sans aucun travail.
-- **[FAIT] Vérifications** : `./gradlew spotlessApply test --offline` → `BUILD SUCCESSFUL` (12 s), **313 tests, 0 échec** ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (27 s), `checkstyleMain` et `checkstyleTest` verts. Jar `miyabicompanions-0225bd9-master+0225bd9f62-dirty.jar`, **217 419 octets**, SHA-256 `d7f8218bd46d76737ebc8a3df1e2943acfb0be505cf5f628db70fdf6bc5a41d8`, bytecode `major version: 52`.
-- **[INCONNU]** Aucun test en jeu : le LOD, le cache d'entité et `/miyabi debug perf` n'ont pas été observés sur un serveur. V4-04 et V4-06 restent non mesurées ; aucun serveur n'a été lancé, conformément à la consigne.
-- **[INCONNU]** Le type `DECISION` porte un intervalle mais rien ne le planifie encore : l'arbitre ne contient que des ordres, la boucle autonome n'est pas branchée. Le scheduler ordonnance besoins et émotions seulement.
-- **[FAIT] Périmètre du lot** : `sim/scheduler/` (6 classes, 4 tests), `SimulationPilot`, `Config`, `SimulationHandler`, `CommandMiyabi`.
-- **[FAIT] Git** : deux commits sans `push` ni `fetch` — le code du lot d'abord, puis cet addendum. État distant **[INCONNU]**.
+- **[FAIT]** Branche `master`, HEAD `b109f09` ; arbre modifié, rien de stagé.
+- **[FAIT]** Fichiers modifiés : `PERFORMANCE.md`, `RAPPORT.md`, `SimulationHandler.java`, `CostEstimator.java`, `WorkKind.java`, `CompanionSchedulerTest.java`, `CostEstimatorTest.java` ; non suivis : `reports/INT-20261203-04.md`, `src/main/java/com/miyabi/companions/sim/danger/`, `src/test/java/com/miyabi/companions/sim/danger/`.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge, rebase, tag ou changement de branche.
+- **[INCONNU]** État de `origin/master` : aucun `fetch` effectué.
 
+### H. Revue externe ou décision de l'utilisateur
 
-## Addendum A13 — 2026-12-07 — Retrait du rayon NEAR et branchement de la passe de décision
+- **[FAIT]** Aucune revue externe sollicitée ni reçue ; l'auto-revue de l'agent ne vaut pas validation indépendante.
+- **[DÉCISION]** L'utilisateur a autorisé l'instrumentation et la session, sans changement de comportement et sans commit.
+- **[PROPOSITION]** Appliquer la chauffe de l'estimation et le plafond d'admission après autorisation explicite, puis rejouer le scénario avec un ordre explicite pour vérifier la restauration de l'ordre.
 
-- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Supprime le rayon NEAR devenu inutile : LodTier.forDistanceSq ne l'utilise plus et Config.lodNearDistance n'a plus d'effet, donc retire-les proprement partout (code, config, tests, docs). Ensuite, branche la passe de décisions pour que le type DECISION soit réellement ordonnancé. »
-- **[FAIT] Rayon NEAR supprimé** : `LodTier.forDistanceSq(double, double)` ne prend plus que la distance au carré et le rayon `FULL` ; les constantes `DEFAULT_LOD_NEAR_DISTANCE`, `MIN_LOD_NEAR_DISTANCE`, `MAX_LOD_NEAR_DISTANCE`, le champ `Config.lodNearDistance`, son entrée `getInt` et la normalisation `lodNearDistance ≥ lodFullDistance + 1` sont retirés. `SimulationHandler.resolveLod` et `LodTierTest` suivent. Le `getInt` disparu laisse au pire une clé orpheline dans un `.cfg` existant ; aucun fichier d'instance n'a été touché.
-- **[FAIT] Documentation alignée** : `PERFORMANCE.md` §4 (`NEAR` = chunk chargé, joueur au-delà de `simulationDistance`, aucun rayon propre) et `PHASE4_PREPARATION.md` item 32. Aucune autre mention du rayon dans les documents techniques.
-- **[FAIT] DECISION réellement ordonnancé** : `CompanionScheduler.SCHEDULED` ne contenait que `NEEDS` et `EMOTIONS` ; il contient les trois types, et `makeDue` remet à zéro les trois échéances. `SimulationHandler.runWork` traite `WorkKind.DECISION` par `decide(profile, entity)`.
-- **[FAIT] `decide`** : construit `DecisionInput` avec les quatre besoins normalisés (`/ 1000`), la personnalité du profil, la distance au gardien, `danger = sécurité ≤ 200` et `night = !world.isDaytime()`, appelle `IntentDirector.decide` puis `IntentArbiter.INSTANCE.offer`. L'arbitre conserve ses règles : un ordre ou un réflexe n'est jamais remplacé par une intention autonome. La décision n'écrit rien dans la sauvegarde, donc ne marque pas les données modifiées.
-- **[FAIT] Tests** : `decisionsRunEveryTwentyTicksInFull` (6 décisions sur 101 ticks) et `decisionsSlowToEveryHundredTicksInNear` (2 sur 101 ticks) ; `quarantineDecisions` ajouté pour isoler les tests de budget et d'émotions, qui comptaient leurs passes. **315 tests, 0 échec**.
-- **[FAIT] Vérifications** : `./gradlew spotlessApply test --offline` → `BUILD SUCCESSFUL` (9 s), 315 tests, 0 échec ; `./gradlew jar reobfJar --offline --rerun-tasks` → `BUILD SUCCESSFUL` (1 min 27 s) ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (3 s, `jar`/`reobfJar` UP-TO-DATE). Jar `miyabicompanions-2bb91f7-master+2bb91f7eb8-dirty.jar`, **218 235 octets**, SHA-256 `e06735a882e281e1bd22754effaec9269b22c8f158ee053b5e1cbbb888a30fb1`, `SimulationHandler` en `major version: 52` avec la méthode `decide`.
-- **[FAIT] Incident de build** : le nom du jar suit le `git describe` ; après les deux commits, le fichier `…0225bd9…jar` n'était plus produit. Un `./gradlew jar` a répondu `UP-TO-DATE` alors que sa sortie avait été supprimée. `--rerun-tasks` a régénéré l'artefact sous le nom `…2bb91f7…`. **[HYPOTHÈSE]** cache de configuration Gradle qui ne voit pas la suppression d'une sortie renommée. Aucun réglage de build modifié.
-- **[INCONNU]** Aucun test en jeu : la décision est ordonnancée et compilée, mais `BehaviorExecutor` n'a pas été observé installant une tâche à partir d'une intention autonome. Aucun serveur lancé, conformément aux consignes.
-- **[INCONNU]** Les poids du directeur restent la calibration de 4a ; la décision en `NEAR` toutes les 100 ticks (1 / 5 s) est conforme à `PERFORMANCE.md` §4 mais non mesurée en jeu.
-- **[FAIT] Git** : `master`, HEAD `2bb91f7`, arbre modifié (9 fichiers hors cet addendum : 2 documents, 5 sources, 2 tests), **aucun staging ni commit**, aucun `push` ni `fetch`. État distant **[INCONNU]**.
+## Addendum A22 — 2026-12-08 — Chauffe, plafond d'admission et remise à zéro de la famine : correctifs appliqués et session `STAY`
 
+### A. Informations générales
 
-## Addendum A14 — 2026-12-07 — P4b-04 ouvert : fuite autonome (`FLEE`) seule
+- **[FAIT]** Branche `master`, HEAD `b109f09`, arbre modifié et non stagé ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche.
+- **[DÉCISION]** L'utilisateur a autorisé les trois correctifs de A21 et une nouvelle session solo, avec ordre `STAY`, sans autre changement de comportement et sans commit.
+- **[FAIT]** Le client de développement a été lancé par `./gradlew runClient --offline --username=Developer` ; monde `New World--`, profil `68359add-0fd0-4409-80e7-2673d3504c51`.
 
-- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Commite le lot P4b-02 avec l'addendum A13, sans push. Ensuite, ouvre P4b-04 par la fuite autonome (FLEE) seule, sans EAT. »
-- **[FAIT] Commits** : `3c89b5f` (retrait du rayon NEAR + ordonnancement des décisions, 9 fichiers) et `3897816` (addendum A13). `master` **ahead 9**, aucun `push`, aucun `fetch`, arbre propre après ces commits. État distant **[INCONNU]**.
-- **[FAIT] `BehaviorAction.FLEE`** ajouté et mappé depuis `IntentKind.FLEE` ; `EAT` et `IDLE` restent `NONE`. `BehaviorActionTest` distingue désormais les deux cas.
-- **[FAIT] `EntityAIFleeDanger`** (nouveau, `entity/ai`) : détecte la créature `IMob` vivante la plus proche dans **12 blocs**, fuit de **10 blocs** dans la direction opposée, s'arrête au-delà de **20 blocs**, recalcule le chemin toutes les **10 ticks**. Le point de fuite est vérifié par `blockExists` avant `tryMoveToXYZ` : aucun chunk n'est chargé. Seules les créatures `IMob` comptent, un mouton ne fait pas fuir.
-- **[FAIT] `BehaviorExecutor`** instancie la tâche et l'installe sur `case FLEE`. Le cycle habituel s'applique : `shouldExecute` peut échouer (aucune menace), la tentative est refaite au tick suivant.
-- **[FAIT] `SimulationHandler.decide`** : le danger n'est plus déduit de `sécurité ≤ 200` mais d'une **créature hostile réelle** dans 12 blocs (`getEntitiesWithinAABB(IMob.class, …)`). Le réflexe s'installe par `offerReflex`, car `offer` refuse de remplacer un ordre — un danger doit toujours passer.
-- **[FAIT] `IntentArbiter.releaseReflex`** : quand la menace disparaît, le réflexe est retiré. Sans cela, `submitOrder` aurait répondu `REFUSED_BUSY` indéfiniment et le compagnon serait resté bloqué dans un réflexe sans objet. La méthode n'agit que sur un réflexe ; un ordre ou une autonomie n'est jamais retiré par cette voie.
-- **[FAIT] `DecisionInput.danger`** est désormais toujours `false` en production : le danger est traité avant l'appel au directeur. La branche `isDanger` du directeur reste couverte par ses tests unitaires mais n'est plus atteinte en jeu.
-- **[FAIT] Tests** : `IntentArbiterTest` +2 (`releasedReflexFreesTheNextOrder`, `releaseReflexLeavesAnOrderAlone`) ; `BehaviorActionTest` +1 net. **318 tests, 0 échec**.
-- **[FAIT] Vérifications** : `./gradlew spotlessApply test --offline` → `BUILD SUCCESSFUL` (40 s) ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (33 s), checkstyle vert. Jar `miyabicompanions-3897816-master+389781693a-dirty.jar`, **221 156 octets**, SHA-256 `490c60c0deef35a4c01d93e199a8d40d8c1ae504d7d1db99ca6460c939f2bf7f`, `EntityAIFleeDanger` présent, bytecode `major version: 52`.
-- **[INCONNU]** Aucun test en jeu : aucune fuite observée devant un zombie, aucune mesure du coût de `getEntitiesWithinAABB` par décision. Aucun serveur lancé.
-- **[HYPOTHÈSE]** `IMob` couvre les monstres hostiles usuels (zombie, squelette, araignée, creeper, slime). Non vérifié en 1.7.10 pour chaque classe.
-- **[INCONNU]** La détection n'a lieu qu'à chaque passe de décision (20 ticks en `FULL`, 100 en `NEAR`) : une créature apparue juste après une passe peut être ignorée jusqu'à 5 s en `NEAR`. La tâche, elle, ne s'installe que sur intention `FLEE` déjà posée.
-- **[FAIT] Git** : HEAD `3897816`, arbre modifié (6 fichiers suivis + `EntityAIFleeDanger.java` non suivi + cet addendum), **aucun staging ni commit**, aucun `push`.
+### B. Correctifs appliqués
 
+- **[FAIT]** `CostEstimator.record` ne remplace plus l'estimation par la première mesure. Pendant les `WARMUP_SAMPLES = 3` premières mesures, l'estimation prudente (`worstCaseMicros / 4`) reste inchangée et la quarantaine est ignorée ; la moyenne mobile et la quarantaine ne démarrent qu'à partir de la quatrième mesure. Le cas spécial `observed == 0` a été supprimé.
+- **[FAIT]** `CompanionScheduler` plafonne l'estimation d'admission à `kind.worstCaseMicros()` : `estimate = min(estimator.estimateMicros(kind), kind.worstCaseMicros())`. Pour `DECISION`, le plafond est **200 µs**.
+- **[FAIT]** `CompanionScheduler` remet `entry.starved[kind]` à zéro après une exécution forcée, comme après une admission normale. Une famine consommée ne reste donc plus collée à l'échéance suivante.
+- **[FAIT]** Aucun autre comportement n'a été modifié : pas de changement de rayon, de seuil de danger, d'intervalle, de priorité, de réseau, de persistance ou de valeurs de configuration.
+- **[FAIT]** Les traces temporaires de la session (`statut`, `danger`, `FLEE_pose`, `FLEE_termine`) ont été retirées ; `grep` sur `src/main/java` et `src/test/java` ne renvoie aucune trace.
 
-## Addendum A15 — 2026-12-07 — Auto-revue à froid du lot FLEE et corrections
+### C. Tests ajoutés ou adaptés
 
-- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Relis à froid le lot FLEE (dont DecisionInput.danger devenu inatteignable), corrige ce qui doit l'être, puis committe-le avec l'addendum A14, sans push. »
-- **[FAIT] Constat 1 — paramètre mort** : `DecisionInput.danger` valait toujours `false` en production depuis A14, et la branche `isDanger()` du directeur n'était plus atteinte que par ses tests. Elle contredisait la Javadoc d'`IntentKind` (« FLEE est un réflexe : il ne passe pas par la fonction d'utilité ») et la règle de `ARCHITECTURE.md` §5.2 (réflexe évalué avant l'utilité). **Correction** : le paramètre, le champ, le getter et la branche sont supprimés ; `DecisionInput` passe à sept paramètres ; le directeur ne produit plus jamais `FLEE`. `SimulationHandler` n'envoie plus de `false` de complaisance.
-- **[FAIT] Constat 2 — rayon dupliqué** : `SimulationHandler` et `EntityAIFleeDanger` portaient chacun `12.0`. Deux constantes peuvent diverger : intention installée sans menace trouvée, ou menace vue sans intention. **Correction** : une seule source, `EntityAIFleeDanger.DANGER_RADIUS_BLOCKS`, utilisée par le gestionnaire.
-- **[FAIT] Test remplacé** : `dangerForcesFleeWithoutScoring` devient `reflexIsNeverProducedByTheUtilityFunction` (besoins nuls, aucune intention `FLEE`, aucune raison `danger`). Le test ne dépend plus d'une entrée supprimée.
-- **[FAIT] Constat 3 — non corrigé, assumé** : pendant un réflexe, `IntentArbiter.lastDecision` n'est pas mis à jour ; le diagnostic peut afficher une décision antérieure alors que `FLEE` est actif. Corriger demanderait une API dédiée pour un affichage non encore branché.
-- **[FAIT] Constat 4 — non corrigé, assumé** : la tâche de fuite scanne les entités à chaque tick où l'intention `FLEE` est active sans tâche installée (au plus la durée d'un réflexe orphelin, bornée par la passe de décision suivante). Aucune mesure ne justifie une temporisation pour l'instant.
-- **[FAIT] Vérifications** : `./gradlew spotlessApply test --offline` → `BUILD SUCCESSFUL` (27 s) ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (34 s), checkstyle vert ; **318 tests, 0 échec**. Jar construit depuis l'arbre de travail avant ces deux addenda : `miyabicompanions-3897816-master+389781693a-dirty.jar`, **221 049 octets**, SHA-256 `f508d5986743db4f0dc294169819468e4925e5e0844639071d31f28a745de1a4`.
-- **[INCONNU]** Toujours aucun test en jeu : la fuite n'a pas été observée, le coût du scan n'est pas mesuré.
-- **[FAIT] Git** : commit du lot FLEE corrigé puis commit des addenda A14 et A15, sans `push` ni `fetch`. État distant **[INCONNU]**.
+- **[FAIT]** `CostEstimatorTest.warmupKeepsThePrudentEstimate` : une mesure froide de 20 µs ne remplace pas l'estimation de 15 µs.
+- **[FAIT]** `CostEstimatorTest.coldMeasurementsDoNotPoisonTheDecisionEstimate` : trois mesures de **26 128 µs** laissent l'estimation de `DECISION` à **50 µs** ; la quatrième mesure de 146 µs donne **74 µs**. C'est la preuve directe de la chauffe.
+- **[FAIT]** `CostEstimatorTest.ewmaMovesGraduallyAfterTheWarmup` : la moyenne ne bouge qu'après les trois mesures de chauffe ; quatrième mesure 100 µs sur une base de 15 µs → **37 µs**.
+- **[FAIT]** `CompanionSchedulerTest.admissionEstimateIsCappedAtTheWorstCase` : une estimation de **288 µs** est plafonnée à **200 µs** ; avec un budget de **250 µs**, `DECISION` est admise. Sans plafond, elle serait refusée.
+- **[FAIT]** `CompanionSchedulerTest.forcedWorkResetsTheStarvationCounter` : après le forçage à 100/100, la tentative suivante est refusée normalement ; `forced` reste à **1** au lieu de passer à 2.
+- **[FAIT]** Le test existant `starvationForcesTheWorkAfterTheLimit` a été adapté pour produire une estimation au-dessus du budget après la chauffe ; il continue de vérifier le forçage à 100/100.
 
+### D. Session solo `STAY`
 
-## Addendum A16 — 2026-12-07 — Vérification de FLEE : test en jeu impossible, sonde d'arbitre exécutée
+- **[FAIT]** Ordre installé : `[INTENT] ORDER_STAY installe a 23007 (profil 68359add-…)` à 23:05:29 ; les décisions suivantes affichent `courant=ORDER_STAY`.
+- **[FAIT]** Cycle représentatif : premier `DANGER` au tick **905**, `distance2=1.1141136578267035` (**1,06 bloc**), puis `FLEE_pose` au tick **920**, soit **15 ticks (0,75 s)**.
+- **[FAIT]** Retrait du zombie : dernier `DANGER` au tick **985** ; `SAFE` et `FLEE_termine` au tick **1000**, avec `ordre=ORDER_STAY`. L'ordre du gardien est donc restauré.
+- **[FAIT]** Autres cycles : `DANGER` tick 1275 → `FLEE` tick 1280 = **5 ticks (0,25 s)** ; `DANGER` tick 745 → `FLEE` tick 760 = **15 ticks**. La plage mesurée est **5 à 15 ticks (0,25 à 0,75 s)**.
+- **[FAIT]** Avant correction, le délai mesuré était de **955 ticks (47,75 s)**, avec un premier `DANGER` à 11,92 blocs et un `FLEE` à 2,14 blocs. La réduction est de **940 ticks (98,4 %)** pour le cycle à 15 ticks, et de **950 ticks (99,5 %)** pour le cycle à 5 ticks.
+- **[FAIT]** Chaque cycle après `STAY` s'est terminé par `SAFE`, `FLEE_termine` et `ordre=ORDER_STAY` ; aucun cycle n'est resté bloqué en `FLEE`.
+- **[INCONNU]** Le scénario exact demandé — un seul zombie maintenu à **3 blocs pendant au moins 300 ticks** — n'a pas été reproduit. Les premiers `DANGER` des cycles propres étaient à **1,0–1,25 bloc**, et aucun cycle unique n'a été maintenu 300 ticks. La mesure de 5–15 ticks reste valable pour ces distances, mais elle ne remplace pas la mesure exacte à 3 blocs.
 
-- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Lance un monde solo avec un compagnon et vérifie qu'il fuit bien un zombie proche, sans casser un ordre STAY en cours ; consigne le résultat dans un addendum, sans commit. »
-- **[INCONNU] Le volet « monde solo » n'a pas été exécuté.** Le client Minecraft est une fenêtre native : les outils disponibles inspectent le navigateur, pas une application graphique, et aucune automatisation de la souris ou du clavier n'est autorisée sur cette machine. Sans saisie (création du monde, `/miyabi spawn`, `/summon`, ordre `STAY`) ni observation, un lancement ne produirait aucune preuve de gameplay — seulement un client ouvert. Le client n'a donc pas été lancé. Aucun serveur, aucun monde, aucune EULA.
-- **[FAIT] Sonde de composant exécutée** : programme Java 8 hors dépôt, compilé contre `build/classes/java/main`, exécuté sur `IntentArbiter` seul (aucune dépendance Minecraft). Séquence : ordre `ORDER_STAY`, réflexe `FLEE`, nouvel ordre pendant le réflexe, `releaseReflex`, puis offre autonome `WANDER`. Sortie exacte :
-  ```
-  1 ordre STAY accepte   : ACCEPTED
-  2 courant              : ORDER_STAY
-  3 courant apres FLEE   : FLEE
-  4 ordre pendant FLEE   : REFUSED_BUSY
-  5 releaseReflex        : true
-  6 courant apres release: null
-  7 offre autonome       : true
-  8 courant final        : WANDER
-  ```
-- **[FAIT] Ce que la sonde prouve** : le réflexe `FLEE` remplace bien un ordre `STAY` (lignes 2–3) ; l'ordre est refusé pendant la fuite, donc le joueur ne peut pas casser le réflexe (ligne 4) ; après la disparition de la menace, **l'ordre `STAY` n'est pas restauré** (ligne 6 : plus aucune intention) et la décision suivante installe `WANDER` (lignes 7–8).
-- **[FAIT] Conséquence** : l'exigence « sans casser un ordre STAY en cours » **n'est pas satisfaite** au niveau du composant. La fuite protège le compagnon, mais l'ordre du gardien est perdu : au retour au calme, il flâne au lieu de rester. C'est un défaut de conception de `releaseReflex`, pas de la tâche de fuite.
-- **[HYPOTHÈSE]** En jeu, le même enchaînement produirait une fuite visible puis un compagnon qui repart en autonomie ; le `STAY` serait à redonner. Non observé.
-- **[PROPOSITION]** Mémoriser l'intention d'ordre remplacée par un réflexe dans `ActiveIntent` (ou une pile d'une entrée) et la restaurer dans `releaseReflex`. Cela demande un test d'arbitre dédié et une revue de la règle « un ordre réémis après la fuite gagne ».
-- **[FAIT] Git** : aucun fichier de code modifié, aucun commit ; cet addendum est la seule écriture. HEAD `747499d`, arbre modifié par ce seul ajout documentaire. État distant **[INCONNU]**.
+### E. Tests et vérifications
 
-### Mise à jour du 2026-12-07 — restauration de l'ordre préempté
+| Commande | Résultat | Prouve | Ne prouve pas |
+|---|---|---|---|
+| `./gradlew spotlessApply build --offline` | `BUILD SUCCESSFUL` (16 s), exit 0 | compilation, checkstyle, assemblage après retrait des traces | comportement en jeu |
+| `./gradlew test --rerun-tasks --offline --console=plain` | `BUILD SUCCESSFUL` (47 s), exit 0 ; **347 tests, 0 échec, 0 erreur, 0 ignoré** | non-régression complète et nouveaux tests | serveur dédié, rendu visuel |
+| lecture de `run/client/logs/fml-client-latest.log` | `ORDER_STAY installe`, `DANGER` → `FLEE_pose` en 5–15 ticks, `FLEE_termine ordre=ORDER_STAY` | comportement corrigé en solo, sur les cycles observés | scénario exact à 3 blocs / 300 ticks |
 
-- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Restaure l'ordre préempté par le réflexe FLEE quand la menace disparaît, sans écraser un ordre réémis pendant la fuite, avec les tests d'arbitre et l'addendum A16 mis à jour, sans commit. »
-- **[FAIT] `IntentArbiter`** mémorise désormais deux choses par profil : l'ordre **préempté** par le réflexe (`preempted`) et l'ordre **émis pendant le réflexe** (`pending`, le dernier émis gagne). `releaseReflex` restaure `pending` s'il existe, sinon `preempted`, sinon rien ; `forget` et `clear` purgent les deux maps. L'ordre restauré conserve son `sinceTick` et son `orderSequence` d'origine, donc l'exécuteur ne redémarre pas une tâche identique.
-- **[FAIT] Ordre pendant la fuite** : `submitOrder` continue de répondre `REFUSED_BUSY` — rien n'est installé tant que le danger dure — mais l'ordre est mémorisé et s'appliquera à la fin. La Javadoc d'`ArbitrationResult` et le commentaire de `CompanionOrderService` disent maintenant que le gardien n'a pas besoin de répéter l'ordre.
-- **[FAIT] Effet sur `SimulationHandler`** : la restauration a lieu avant la décision suivante ; celle-ci est refusée par l'arbitre tant qu'un ordre est actif, donc l'autonomie n'écrase jamais l'ordre restauré.
-- **[FAIT] Tests d'arbitre +5** : `preemptedOrderIsRestoredAfterTheFlee`, `anOrderEmittedDuringTheFleeWinsOverThePreemptedOne`, `theLastOrderEmittedDuringTheFleeWins`, `reflexWithoutAPreemptedOrderRestoresNothing`, `forgottenProfileDropsPendingOrders`. **323 tests, 0 échec.**
-- **[FAIT] Sonde d'arbitre rejouée** (Java 8, classes compilées, sans Minecraft) :
-  ```
-  A preempte : release=true courant=ORDER_STAY
-  B ordre pendant FLEE = REFUSED_BUSY
-  B apres release     : courant=ORDER_FOLLOW since=13
-  C sans ordre        : courant=null
-  ```
-  A : l'ordre préempté revient ; B : l'ordre émis pendant la fuite prime ; C : sans ordre, aucune intention n'est inventée.
-- **[FAIT] Vérifications** : `./gradlew spotlessApply test --offline` → `BUILD SUCCESSFUL` (31 s) ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (37 s), checkstyle vert. Jar : `miyabicompanions-747499d-master+747499d22b-dirty.jar`, **221 251 octets**, SHA-256 `687fd993327071da06aca81edebfcdec190c5805a537ba2eaff6f1a05f83b273`.
-- **[INCONNU]** Toujours aucun test en jeu : la fuite et le retour de l'ordre n'ont pas été observés devant un zombie. Le volet « monde solo » de cet addendum reste non exécuté.
-- **[HYPOTHÈSE]** Le joueur qui reçoit `BUSY` puis voit l'ordre s'appliquer après la fuite peut être surpris ; le message d'acquittement n'a pas été modifié, faute de décision sur ce point.
-- **[FAIT] Git** : aucun commit ; HEAD `747499d`. Fichiers modifiés : `IntentArbiter`, `ArbitrationResult`, `CompanionOrderService`, `IntentArbiterTest`, `RAPPORT.md`. Aucun `push` ni `fetch` ; état distant **[INCONNU]**.
+- **[FAIT]** `git diff --check` est propre (exit 0).
+- **[FAIT]** Le client a été arrêté (PID `18244`) ; aucun serveur dédié n'a été lancé.
+- **[INCONNU]** Aucune vérification visuelle de l'écran n'a été faite ; les preuves sont les lignes de log.
 
-### Mise à jour du 2026-12-07 — auto-revue du code de restauration
+### F. Limites restantes
 
-- **[DÉCISION]** Demande utilisateur du 2026-12-07 : « Relis à froid le code de restauration d'ordre de cette intervention et corrige ce qui doit l'être, puis commite le lot avec la mise à jour de A16, sans push. »
-- **[FAIT] Constat 1 — Javadoc fausse** : `submitOrder` annonçait `ACCEPTED` seulement quand l'ordre devient courant, sans dire que `REFUSED_BUSY` le mémorise désormais. Corrigé : le `@return` décrit les deux issues et la règle « dernier émis gagne ».
-- **[FAIT] Constat 2 — état courant forcé** : après `releaseReflex`, `SimulationHandler.decide` mettait `currentKind = null` au lieu de relire l'intention réellement restaurée. Sans effet observable aujourd'hui (une décision autonome est de toute façon refusée si un ordre est actif), mais faux si l'hystérésis lisait cet état. Corrigé : relecture de `arbiter.current(...)` et commentaire.
-- **[FAIT] Constat 3 — trace manquante** : un ordre mémorisé n'était journalisé nulle part, alors que `CompanionOrderService` trace les ordres acceptés. Ajout d'une ligne `debug` « mémorisé pendant un réflexe ».
-- **[FAIT] Constat 4 — test manquant** : le cas « ordre émis pendant la fuite sans ordre préempté » n'était pas couvert. Ajout de `anOrderDuringTheFleeAppliesWithoutAPreemptedOrder`. **324 tests, 0 échec.**
-- **[FAIT] Constat 5 — non corrigé, hors périmètre** : `IntentArbiter.forget` n'est appelé nulle part en production ; la purge à la suppression d'un profil relève de P4b-05 (R3-07), comme pour `active` et `lastDecisions`. Les deux nouvelles maps héritent du même trou, sans effet supplémentaire tant que les entrées restent inertes.
-- **[HYPOTHÈSE] Constat 6 — tension assumée** : `REFUSED_BUSY` signifie « pas installé maintenant » et non « oublié ». Le code d'acquittement n'a pas changé ; un joueur peut voir « occupé » puis son ordre s'appliquer. Corriger demanderait un code de protocole dédié, non décidé.
-- **[FAIT] Vérifications** : `./gradlew spotlessApply test --offline` → `BUILD SUCCESSFUL` (13 s) ; `./gradlew build --offline` → `BUILD SUCCESSFUL` (22 s), checkstyle vert. Jar `miyabicompanions-747499d-master+747499d22b-dirty.jar`, **221 319 octets**, SHA-256 `cd9fc03c114e944bc005e9feb5ac665189c68f65e07dd0e8ab1a1fbd98ac9d23`.
-- **[INCONNU]** Toujours aucun test en jeu : ni la fuite, ni le retour du `STAY`, ni le cas « ordre pendant la fuite » n'ont été observés devant un zombie.
-- **[FAIT] Git** : commit du code corrigé, puis commit de cette mise à jour, sans `push` ni `fetch`. État distant **[INCONNU]**.
+- **[FAIT]** La mesure exacte à 3 blocs et 300 ticks reste à faire ; les cycles observés étaient à 1,0–1,25 bloc.
+- **[INCONNU]** La stabilité sur une longue session et sur un serveur dédié n'est pas testée ; les 347 tests sont unitaires.
+- **[INCONNU]** Le délai de 5–15 ticks dépend du quota de scan du `DangerSensor` et de l'échéance de `DECISION` à 20 ticks ; la mesure ne sépare pas ces deux composantes.
+- **[FAIT]** La chauffe ignore les trois premières mesures ; si un travail est lent au-delà de la chauffe, la quarantaine reste le filet prévu.
+- **[PROPOSITION]** Rejouer un cycle unique à 3 blocs, avec un seul zombie bloqué ou sans déplacement, pour obtenir la comparaison stricte demandée.
+
+### G. Git
+
+- **[FAIT]** Branche `master`, HEAD `b109f09` ; arbre modifié, rien de stagé.
+- **[FAIT]** Fichiers modifiés : `PERFORMANCE.md`, `RAPPORT.md`, `SimulationHandler.java`, `CompanionScheduler.java`, `CostEstimator.java`, `WorkKind.java`, `CompanionSchedulerTest.java`, `CostEstimatorTest.java` ; non suivis : `reports/INT-20261203-04.md`, `src/main/java/com/miyabi/companions/sim/danger/`, `src/test/java/com/miyabi/companions/sim/danger/`.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge, rebase, tag ou changement de branche.
+- **[INCONNU]** État de `origin/master` : aucun `fetch` effectué.
+
+### H. Revue externe ou décision de l'utilisateur
+
+- **[FAIT]** Aucune revue externe sollicitée ni reçue ; l'auto-revue de l'agent ne vaut pas validation indépendante.
+- **[DÉCISION]** L'utilisateur a autorisé les trois correctifs et la session, avec interdiction de commit et de changement de comportement hors périmètre.
+- **[PROPOSITION]** Refaire la mesure exacte à 3 blocs / 300 ticks avant de considérer la vérification en jeu comme complète.
+
+## Addendum A23 — 2026-12-08 — Observation utilisateur à 3 blocs : fuite correcte, délai non chiffré
+
+### A. Informations générales
+
+- **[FAIT]** Addendum documentaire : aucun code, aucun test et aucune session en jeu n'ont été exécutés par l'agent pour cette entrée.
+- **[FAIT]** L'utilisateur a effectué lui-même un test en jeu pendant la session, avec un zombie à **3 blocs** ; il rapporte que le compagnon fuit correctement.
+- **[DÉCISION]** L'utilisateur déclare que son observation vaut vérification en conditions réelles. Elle est enregistrée comme telle, avec sa source distincte des logs instrumentés.
+- **[FAIT]** Branche `master`, HEAD `b109f09` ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche.
+
+### B. Observation de l'utilisateur
+
+- **[FAIT — témoignage utilisateur, non instrumenté]** Distance du zombie : **3 blocs**, valeur **rapportée par l'utilisateur**, pas mesurée par l'agent.
+- **[FAIT — témoignage utilisateur, non instrumenté]** Comportement observé : le compagnon fuit correctement.
+- **[FAIT — témoignage utilisateur, non instrumenté]** Aucun délai chiffré n'a été fourni ; l'agent n'en déduit aucun.
+- **[FAIT]** Cette observation clôt le point « test à 3 blocs » qui restait ouvert dans A21/A22. Elle ne fournit pas la latence exacte à cette distance.
+- **[FAIT]** A22 n'est pas réécrit : A23 le complète et précise la portée de la vérification.
+
+### C. Mesures instrumentées de l'agent
+
+- **[FAIT]** Les logs de la session instrumentée donnent **5 à 15 ticks (0,25 à 0,75 s)** entre le premier `DANGER` et `FLEE`, mais pour des distances initiales de **1,0 à 1,25 bloc**, pas 3 blocs.
+- **[FAIT]** Avant correction, la mesure instrumentée était de **955 ticks (47,75 s)** ; la comparaison avec 5–15 ticks reste indicative et n'est pas une mesure à 3 blocs.
+- **[FAIT]** Les logs instrumentés montrent `FLEE_termine` avec `ordre=ORDER_STAY` ; l'utilisateur n'a pas rapporté ce détail pour son test à 3 blocs.
+- **[INCONNU]** Le délai exact `DANGER → FLEE` à 3 blocs n'a pas été mesuré ; aucun horodatage instrumenté à cette distance n'existe.
+
+### D. Points non vérifiés après A23
+
+- **[FAIT]** Le test fonctionnel à 3 blocs n'est **plus ouvert** : il est couvert par l'observation de l'utilisateur.
+- **[INCONNU]** Le **délai exact à 3 blocs** reste non mesuré ; seule la fuite correcte est rapportée.
+- **[INCONNU]** Le test sur serveur dédié, une session longue et plusieurs compagnons n'est pas couvert par cette observation solo.
+- **[INCONNU]** La restauration de `ORDER_STAY` dans le test à 3 blocs de l'utilisateur n'est pas explicitement rapportée ; elle est prouvée dans les logs à 1,0–1,25 bloc.
+- **[INCONNU]** Aucune vérification visuelle n'a été faite par l'agent ; l'observation visuelle vient de l'utilisateur.
+
+### E. Tests et vérifications
+
+- **[FAIT]** Aucune commande de build ou de test n'a été lancée pour A23 : c'est une mise à jour documentaire uniquement.
+- **[FAIT]** Les résultats de A22 restent valides : **347 tests, 0 échec, 0 erreur, 0 ignoré** après les trois correctifs.
+- **[FAIT]** Aucune trace temporaire n'a été ajoutée ou retirée par A23.
+
+### F. Limites
+
+- **[FAIT]** Le témoignage utilisateur ne contient ni tick, ni horodatage, ni distance mesurée : la valeur de 3 blocs est déclarative.
+- **[HYPOTHÈSE]** La fuite observée correspond au chemin `DangerDecision.INSTALL_FLEE` déjà vérifié dans les logs ; l'utilisateur n'a pas fourni de trace permettant de l'affirmer.
+- **[FAIT]** Aucun changement de code n'est associé à A23.
+
+### G. Git
+
+- **[FAIT]** Branche `master`, HEAD `b109f09` ; arbre modifié, rien de stagé.
+- **[FAIT]** A23 ne modifie que `RAPPORT.md` ; les autres fichiers modifiés et non suivis sont ceux de A22.
+- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge, rebase, tag ou changement de branche.
+- **[INCONNU]** État de `origin/master` : aucun `fetch` effectué.
+
+### H. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** L'utilisateur demande d'enregistrer son observation à 3 blocs comme vérification en conditions réelles et de la distinguer des mesures instrumentées.
+- **[FAIT]** Cette observation est acceptée pour le comportement fonctionnel, sans chiffre de délai et sans mesure de distance par l'agent.
+- **[PROPOSITION]** Si un chiffre à 3 blocs est requis, refaire une session instrumentée avec un zombie maintenu à 3 blocs et relever les ticks ; aucune session n'a été relancée pour A23.

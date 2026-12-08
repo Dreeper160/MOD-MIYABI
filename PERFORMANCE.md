@@ -72,11 +72,11 @@ Propriétés recherchées :
 
 1. **Dépassement borné par le pire cas d'un seul item.** L'admission n'entame un item que si son coût estimé tient dans le temps restant, donc le dépassement maximal vaut `pireCas(item) − coutEstime(item)` — jamais la somme de plusieurs items.
 2. **Dette repayée au tick suivant.** Le dépassement mesuré est retiré du budget du tick suivant, avec un plancher (25 % du budget nominal) pour éviter la famine : la moyenne reste sous la cible même si un tick dépasse.
-3. **Quarantaine automatique.** Un item qui dépasse `2 × pireCas` déclaré voit son type mis en quarantaine (ignoré, `WARN` unique) jusqu'à investigation. Une régression de coût ne s'installe pas silencieusement.
+3. **Quarantaine automatique.** Un type dont cinq mesures consécutives dépassent `2 × pireCas` déclaré — après trois mesures de chauffe — est mis en quarantaine : il n'est plus ordonné jusqu'à investigation. L'état est visible dans `/miyabi debug perf` (`quarantinedSkips` et liste des types) ; une régression durable ne s'installe pas silencieusement.
 4. **Sous-budgets séparés** : décisions 70 %, social 20 %, marge 10 %. Un poste ne peut pas manger les autres.
 5. **Observabilité obligatoire** : `overruns`, `maxOvershootMicros`, `budgetDebt`, `itemsParTick`. Objectifs mesurés : **dépassement ≤ 0,3 ms** et **dette nulle en régime stable**.
 
-**Les opérations coûteuses ne sont pas dans la boucle.** Sont interdits dans un item budgété : pathfinding, `getBlock`/`getTileEntity`, chargement de chunk, I/O disque, allocation de collection, parcours complet d'inventaire, recherche d'entité dans le monde. Elles passent par des files dédiées avec leur propre quota (§3.4 pour le pathfinding). C'est cette séparation — et non la précision d'une horloge — qui rend le budget crédible.
+**Les opérations coûteuses ne sont pas dans la boucle.** Sont interdits dans un item budgété : pathfinding, `getBlock`/`getTileEntity`, chargement de chunk, I/O disque, allocation de collection, parcours complet d'inventaire, recherche d'entité dans le monde. Elles passent par des files dédiées avec leur propre quota (§3.4 pour le pathfinding, §3.5 pour le danger). C'est cette séparation — et non la précision d'une horloge — qui rend le budget crédible.
 
 **Cas des priorités réflexes** : un item de priorité 0 (danger immédiat) ignore le sous-budget des décisions mais pas la marge, et reste borné par le petit nombre de compagnons réellement en danger. Au-delà de `maxReflexPerTick` (4), les suivants passent au tick suivant : un compagnon qui fuit une seconde plus tard reste préférable à un serveur qui s'effondre.
 
@@ -110,6 +110,18 @@ Avec 64 compagnons, « un recalcul par compagnon toutes les 20 ticks » ne signi
 - ❓ Le nombre de nœuds maximal de `PathFinder` en 1.7.10 n'a pas été relevé ici ; il borne le pire cas par calcul et sera vérifié en Phase 4.
 
 **Mesures** : `pathRequests/s`, `pathComputes/s`, `pathComputeMaxMicros`, `pathQueueDepth`, `pathFailRate`. Hypothèses de travail : ≤ 1 recalcul/tick en moyenne, ≤ 2 sur le pire tick, ≤ 0,2 ms par calcul, file vide 95 % du temps.
+
+### 3.5 Danger : senseur dédié, snapshot lu par la décision
+
+La détection de danger (`getEntitiesWithinAABB` sur 12 blocs) ne peut pas vivre dans `DECISION` : son coût dépend du nombre d'entités chargées, pas du budget. Elle est portée par `DangerSensor`, un service séquentiel hors `CompanionScheduler`, sur le modèle du pathfinding.
+
+**a) Service plafonné.** Chaque tick, le senseur parcourt au plus `MAX_SCANS_PER_TICK = 4` compagnons et s'arrête dès que `BUDGET_MICROS = 100` µs est atteint. Un scan commencé n'est jamais interrompu : le quota borne le tick suivant, pas le travail en cours. Le curseur tourne sur la liste des profils pour qu'aucun ne soit affamé.
+
+**b) Intervalles et péremption.** Un compagnon `FULL` est scanné tous les `FULL_INTERVAL_TICKS = 5` ticks, un `NEAR` tous les `NEAR_INTERVAL_TICKS = 20`. Le snapshot reste valide `intervalle + EXPIRY_SLACK_TICKS`, soit cinq ticks de marge ; au-delà, un `SAFE` devient `UNKNOWN`, mais un `DANGER` **reste `DANGER`** jusqu'à un scan frais : le plafond de scans peut retarder la confirmation, et l'absence de scan ne prouve pas la fin du danger. La décision ne libère jamais un réflexe sur `UNKNOWN` ni sur un `DANGER` périmé ; elle attend un `SAFE` frais. Le premier passage couvre au plus 4 compagnons par tick, donc 16 compagnons en 4 ticks.
+
+**c) La décision ne parcourt plus les entités.** `SimulationHandler.decide` lit `DangerSensor.status(uuid, tick)` : `DANGER` installe `FLEE`, `SAFE` permet de le libérer, `UNKNOWN` conserve l'état courant. La recherche d'entité ne subsiste que dans `SimulationHandler.scanDanger`, appelée par le senseur ; la décision lit encore le jour du monde et la distance du gardien, comme avant. `EntityAIFleeDanger` garde son propre scan à l'exécution ; il pourra consommer le même snapshot dans une étape ultérieure.
+
+**Limites connues** : la latence d'installation de `FLEE` peut atteindre un intervalle de scan plus l'attente dans la file (quota ou plafond) ; `DECISION` conserve un pire cas déclaré de 200 µs par prudence, à re-mesurer une fois le senseur observé en jeu. Les compteurs du senseur ne sont pas encore exposés dans `/miyabi debug perf`.
 
 ## 4. Niveaux de simulation (LOD)
 
