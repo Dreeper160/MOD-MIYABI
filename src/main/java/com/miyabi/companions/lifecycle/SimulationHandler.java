@@ -31,6 +31,8 @@ import com.miyabi.companions.sim.EmotionSystem;
 import com.miyabi.companions.sim.NeedNotificationService;
 import com.miyabi.companions.sim.NeedsSystem;
 import com.miyabi.companions.sim.SimulationPilot;
+import com.miyabi.companions.sim.danger.DangerDecision;
+import com.miyabi.companions.sim.danger.DangerSensor;
 import com.miyabi.companions.sim.intent.ActiveIntent;
 import com.miyabi.companions.sim.intent.DecisionInput;
 import com.miyabi.companions.sim.intent.IntentArbiter;
@@ -97,6 +99,16 @@ public final class SimulationHandler {
      * </p>
      */
     private final Map<UUID, EntityCompanion> entityCache = new HashMap<>();
+    /**
+     * Profils connus, dans l'ordre de la dernière passe : le senseur de danger y fait son tour.
+     * Vidé au déchargement du monde.
+     */
+    private final List<UUID> activeProfiles = new ArrayList<>();
+    /**
+     * Senseur de danger hors budget : il balaie les entités à la place de la décision, qui ne lit
+     * plus qu'un snapshot. Voir {@code PERFORMANCE.md} §3.5.
+     */
+    private final DangerSensor dangerSensor = new DangerSensor();
     /** Directeur d'intentions, sans état : il ne lit que l'entrée aplatie qu'on lui passe. */
     private final IntentDirector intentDirector = new IntentDirector();
 
@@ -154,6 +166,8 @@ public final class SimulationHandler {
             this.notifications.clear();
             this.pilot.reset();
             this.pendingEmotions.clear();
+            this.activeProfiles.clear();
+            this.dangerSensor.clear();
             // Budget recréé à chaque monde : une valeur de configuration modifiée entre deux
             // parties doit s'appliquer sans redémarrer la JVM.
             this.scheduler = new CompanionScheduler(
@@ -184,6 +198,8 @@ public final class SimulationHandler {
             this.notifications.clear();
             this.pendingEmotions.clear();
             this.entityCache.clear();
+            this.activeProfiles.clear();
+            this.dangerSensor.clear();
             this.pilot.reset();
         }
     }
@@ -197,12 +213,15 @@ public final class SimulationHandler {
             return;
         }
         this.ticks++;
-        if (this.ticks % PASS_INTERVAL_TICKS != 0) {
-            return;
-        }
         MinecraftServer server = MinecraftServer.getServer();
-        if (server != null) {
-            pass(server);
+        if (this.ticks % PASS_INTERVAL_TICKS == 0) {
+            if (server != null) {
+                pass(server);
+            }
+        } else if (server != null) {
+            // Hors passe, le senseur continue son service : scans plafonnés et quota séparé.
+            this.dangerSensor
+                .tick(this.ticks, this.activeProfiles, this::resolveLod, this::scanDanger, System::nanoTime);
         }
     }
 
@@ -317,6 +336,8 @@ public final class SimulationHandler {
         long now = overworld.getTotalWorldTime();
         List<CompanionProfile> snapshot = new ArrayList<>(this.data.all());
         if (snapshot.isEmpty()) {
+            this.activeProfiles.clear();
+            this.dangerSensor.clear();
             return;
         }
 
@@ -328,10 +349,15 @@ public final class SimulationHandler {
         for (UUID profileUuid : known) {
             this.scheduler.register(profileUuid);
         }
+        this.activeProfiles.clear();
+        this.activeProfiles.addAll(known);
+        this.dangerSensor.retain(this.activeProfiles);
 
         this.worldTick = now;
         this.currentServer = server;
         this.entityCache.clear();
+        // Avant l'ordonnanceur : les décisions de cette passe lisent les snapshots frais.
+        this.dangerSensor.tick(this.ticks, this.activeProfiles, this::resolveLod, this::scanDanger, System::nanoTime);
         try {
             this.scheduler.tick(now, this::runWork, this::resolveLod);
         } catch (RuntimeException e) {
@@ -433,15 +459,20 @@ public final class SimulationHandler {
         ActiveIntent current = arbiter.current(profile.getUuid());
         IntentKind currentKind = current == null ? null : current.getKind();
 
-        if (isDangerNearby(entity)) {
+        DangerSensor.Status danger = this.dangerSensor.status(profile.getUuid(), this.ticks);
+        DangerDecision.Action action = DangerDecision.choose(danger, currentKind == IntentKind.FLEE);
+        if (action == DangerDecision.Action.INSTALL_FLEE) {
             // Un réflexe s'installe par offerReflex : offer() refuserait de remplacer un ordre,
             // alors qu'un danger doit toujours passer (règle de l'arbitre).
-            if (currentKind != IntentKind.FLEE) {
-                arbiter.offerReflex(profile.getUuid(), IntentKind.FLEE, this.worldTick);
-            }
+            arbiter.offerReflex(profile.getUuid(), IntentKind.FLEE, this.worldTick);
             return;
         }
-        if (currentKind == IntentKind.FLEE) {
+        if (action == DangerDecision.Action.KEEP_FLEE) {
+            // Danger encore présent, ou snapshot manquant/périmé : conserver le réflexe. Le
+            // senseur reprendra au prochain scan, dans son quota.
+            return;
+        }
+        if (action == DangerDecision.Action.RELEASE_FLEE) {
             // Danger terminé : sans cette libération, l'arbitre refuserait tout ordre ensuite
             // (REFUSED_BUSY) et le compagnon resterait bloqué dans un réflexe sans objet. La
             // libération peut restaurer un ordre : on relit l'intention réelle avant de décider,
@@ -463,21 +494,45 @@ public final class SimulationHandler {
         arbiter.offer(profile.getUuid(), decision, this.worldTick);
     }
 
-    /** Vrai si une créature hostile vivante se trouve dans le rayon de danger. */
+    /**
+     * Scanne le danger d'un profil pour le senseur ; {@code null} si l'entité n'est pas chargée.
+     *
+     * <p>
+     * Cette méthode est le seul chemin de recherche d'entité du danger. Elle est appelée par
+     * {@link DangerSensor}, hors du budget de décision.
+     * </p>
+     */
+    private DangerSensor.ScanResult scanDanger(UUID profileUuid) {
+        EntityCompanion entity = cachedEntity(profileUuid);
+        if (entity == null || entity.isDead) {
+            return null;
+        }
+        double distanceSq = nearestHostileDistanceSq(entity);
+        double radius = EntityAIFleeDanger.DANGER_RADIUS_BLOCKS;
+        return new DangerSensor.ScanResult(distanceSq >= 0.0D && distanceSq <= radius * radius, distanceSq);
+    }
+
+    /** Distance au carré de la créature hostile vivante la plus proche, ou valeur négative. */
     @SuppressWarnings("unchecked")
-    private static boolean isDangerNearby(EntityCompanion entity) {
+    private static double nearestHostileDistanceSq(EntityCompanion entity) {
         // Un seul rayon fait foi : celui de la tâche qui devra fuir. Deux constantes séparées
         // pourraient diverger, et l'intention serait alors installée sans qu'aucune tâche ne trouve
         // la menace — ou l'inverse.
         AxisAlignedBB box = entity.boundingBox
             .expand(EntityAIFleeDanger.DANGER_RADIUS_BLOCKS, 4.0D, EntityAIFleeDanger.DANGER_RADIUS_BLOCKS);
         List<IMob> mobs = entity.worldObj.getEntitiesWithinAABB(IMob.class, box);
+        double best = Double.MAX_VALUE;
         for (IMob mob : mobs) {
-            if (mob instanceof EntityLivingBase && ((EntityLivingBase) mob).isEntityAlive()) {
-                return true;
+            if (!(mob instanceof EntityLivingBase)) {
+                continue;
             }
+            EntityLivingBase living = (EntityLivingBase) mob;
+            if (!living.isEntityAlive()) {
+                continue;
+            }
+            best = Math.min(best, entity.getDistanceSqToEntity(living));
         }
-        return false;
+        return best == Double.MAX_VALUE ? -1.0D : best;
     }
 
     /** Besoin normalisé en 0–1, la seule échelle que le directeur connaisse. */

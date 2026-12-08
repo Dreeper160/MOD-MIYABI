@@ -24,8 +24,16 @@ public enum WorkKind {
     /** Passe d'émotions d'un profil : intensités, valence, humeur dominante. */
     EMOTIONS("émotions", 40L),
 
-    /** Réévaluation de l'intention autonome d'un profil, proposée ensuite à l'arbitre. */
-    DECISION("décision", 80L);
+    /**
+     * Réévaluation de l'intention autonome d'un profil, proposée ensuite à l'arbitre.
+     *
+     * <p>
+     * La décision ne balaie plus les entités : le danger est détecté par le senseur dédié
+     * ({@code DangerSensor}) et lu sous forme de snapshot. La borne de 200 µs est conservée par
+     * prudence jusqu'à une nouvelle mesure ; elle n'est plus justifiée par un parcours du monde.
+     * </p>
+     */
+    DECISION("décision", 200L);
 
     private final String label;
     private final long worstCaseMicros;
