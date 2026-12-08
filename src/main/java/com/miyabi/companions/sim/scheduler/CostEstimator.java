@@ -11,9 +11,18 @@ package com.miyabi.companions.sim.scheduler;
  * </p>
  *
  * <p>
- * Un type dont une mesure dépasse <b>deux fois</b> son pire cas déclaré est mis en quarantaine : il
- * n'est plus ordonnancé, un seul avertissement est émis par l'appelant. Une régression de coût ne
- * s'installe donc pas silencieusement.
+ * Un type dont {@value #QUARANTINE_STREAK} mesures <b>consécutives</b> dépassent <b>deux fois</b>
+ * son pire cas déclaré est mis en quarantaine : il n'est plus ordonné jusqu'à investigation. La
+ * moyenne mobile ne sert qu'à l'admission, jamais à cette décision : elle garderait le souvenir d'un
+ * pic pendant plusieurs passages et couperait un travail sain.
+ * </p>
+ *
+ * <p>
+ * La fenêtre de chauffe ({@value #WARMUP_SAMPLES} mesures ignorées par l'estimation et par la
+ * quarantaine) et la série consécutive existent parce que le premier appel d'un type — chargement
+ * de classes, interprétation, allocations de démarrage — dépassait à lui seul le seuil et
+ * condamnait le type pour toute la session. Un pic isolé (GC, sauvegarde, changement de dimension)
+ * ne suffit pas non plus : seule une dérive durable coupe le travail.
  * </p>
  *
  * <p>
@@ -25,14 +34,22 @@ public final class CostEstimator {
     /** Poids de la dernière mesure dans la moyenne mobile. */
     public static final double ALPHA = 0.25D;
 
+    /** Mesures ignorées par l'estimation et la quarantaine : démarrage à froid et interprétation. */
+    public static final int WARMUP_SAMPLES = 3;
+
+    /** Mesures consécutives au-dessus du seuil avant de couper un travail. */
+    public static final int QUARANTINE_STREAK = 5;
+
     private final long[] estimatesMicros;
     private final int[] samples;
+    private final int[] overThreshold;
     private final boolean[] quarantined;
 
     public CostEstimator() {
         WorkKind[] kinds = WorkKind.values();
         this.estimatesMicros = new long[kinds.length];
         this.samples = new int[kinds.length];
+        this.overThreshold = new int[kinds.length];
         this.quarantined = new boolean[kinds.length];
         for (WorkKind kind : kinds) {
             // Départ prudent : le quart du pire cas. Trop haut, il refuserait à tort ; trop bas, il
@@ -55,11 +72,6 @@ public final class CostEstimator {
             throw new IllegalArgumentException("micros must not be negative");
         }
         int index = kind.ordinal();
-        if (micros > kind.quarantineThresholdMicros()) {
-            boolean first = !this.quarantined[index];
-            this.quarantined[index] = true;
-            return first;
-        }
         if (this.quarantined[index]) {
             // Une mesure redevenue normale ne lève pas la quarantaine : elle exige une décision
             // explicite, sinon la pathologie revient au tick suivant sans que personne ne le sache.
@@ -67,12 +79,22 @@ public final class CostEstimator {
         }
         int observed = this.samples[index];
         long estimate = this.estimatesMicros[index];
-        if (observed == 0) {
-            this.estimatesMicros[index] = micros;
-        } else {
-            this.estimatesMicros[index] = (long) Math.ceil((1.0D - ALPHA) * estimate + ALPHA * micros);
-        }
         this.samples[index] = observed + 1;
+
+        if (this.samples[index] > WARMUP_SAMPLES) {
+            // La moyenne ne démarre qu'après la chauffe : une mesure froide ne doit pas
+            // remplacer l'estimation prudente et bloquer durablement l'admission.
+            this.estimatesMicros[index] = (long) Math.ceil((1.0D - ALPHA) * estimate + ALPHA * micros);
+            if (micros > kind.quarantineThresholdMicros()) {
+                this.overThreshold[index]++;
+                if (this.overThreshold[index] >= QUARANTINE_STREAK) {
+                    this.quarantined[index] = true;
+                    return true;
+                }
+            } else {
+                this.overThreshold[index] = 0;
+            }
+        }
         return false;
     }
 
@@ -107,6 +129,7 @@ public final class CostEstimator {
         }
         this.quarantined[kind.ordinal()] = false;
         this.samples[kind.ordinal()] = 0;
+        this.overThreshold[kind.ordinal()] = 0;
         this.estimatesMicros[kind.ordinal()] = Math.max(1L, kind.worstCaseMicros() / 4L);
     }
 
@@ -116,6 +139,7 @@ public final class CostEstimator {
             int index = kind.ordinal();
             this.estimatesMicros[index] = Math.max(1L, kind.worstCaseMicros() / 4L);
             this.samples[index] = 0;
+            this.overThreshold[index] = 0;
             this.quarantined[index] = false;
         }
     }

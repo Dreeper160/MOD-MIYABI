@@ -216,7 +216,7 @@ public final class CompanionScheduler {
                     continue;
                 }
 
-                long estimate = this.estimator.estimateMicros(kind);
+                long estimate = Math.min(this.estimator.estimateMicros(kind), kind.worstCaseMicros());
                 boolean admitted = this.budget.tryAdmit(estimate);
                 if (!admitted) {
                     entry.starved[kind.ordinal()]++;
@@ -228,6 +228,9 @@ public final class CompanionScheduler {
                         break;
                     }
                     this.forced++;
+                    // Une exécution forcée consomme la famine : la tentative suivante repart d'une
+                    // série neuve, sinon chaque échéance resterait forcée.
+                    entry.starved[kind.ordinal()] = 0;
                 } else {
                     entry.starved[kind.ordinal()] = 0;
                 }

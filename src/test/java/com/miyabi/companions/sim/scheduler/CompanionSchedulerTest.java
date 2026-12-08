@@ -35,7 +35,7 @@ public class CompanionSchedulerTest {
         FakeClock clock = new FakeClock();
         TickBudget budget = new TickBudget(100L);
         CostEstimator estimator = new CostEstimator();
-        estimator.record(WorkKind.NEEDS, 60L);
+        recordSamples(estimator, WorkKind.NEEDS, 60L, 6);
         quarantineEmotions(estimator);
         quarantineDecisions(estimator);
         CompanionScheduler scheduler = new CompanionScheduler(budget, estimator, clock);
@@ -81,7 +81,7 @@ public class CompanionSchedulerTest {
         // Budget trop petit pour l'estimation : chaque tick refuse, jusqu'à la limite de famine.
         TickBudget budget = new TickBudget(50L);
         CostEstimator estimator = new CostEstimator();
-        estimator.record(WorkKind.NEEDS, 60L);
+        recordSamples(estimator, WorkKind.NEEDS, 1000L, 4);
         quarantineEmotions(estimator);
         CompanionScheduler scheduler = new CompanionScheduler(budget, estimator, clock);
         scheduler.register(A);
@@ -96,6 +96,69 @@ public class CompanionSchedulerTest {
         assertTrue(
             "la famine doit être visible",
             snapshot.deferred() >= CompanionScheduler.STARVATION_LIMIT_TICKS - 1L);
+    }
+
+    @Test
+    public void forcedWorkResetsTheStarvationCounter() {
+        FakeClock clock = new FakeClock();
+        TickBudget budget = new TickBudget(50L);
+        CostEstimator estimator = new CostEstimator();
+        recordSamples(estimator, WorkKind.NEEDS, 1000L, 4);
+        quarantineEmotions(estimator);
+        quarantineDecisions(estimator);
+        CompanionScheduler scheduler = new CompanionScheduler(budget, estimator, clock);
+        scheduler.register(A);
+
+        for (long tick = 1L; tick <= CompanionScheduler.STARVATION_LIMIT_TICKS; tick++) {
+            scheduler.tick(tick, costing(clock, 60L), full());
+        }
+        assertEquals(
+            1L,
+            scheduler.snapshot()
+                .forced());
+
+        // Le travail forcé remet la série à zéro. La tentative suivante (tick 120) doit être
+        // refusée normalement, pas forcée une seconde fois.
+        for (long tick = CompanionScheduler.STARVATION_LIMIT_TICKS + 1L; tick <= 121L; tick++) {
+            scheduler.tick(tick, costing(clock, 60L), full());
+        }
+
+        assertEquals(
+            1L,
+            scheduler.snapshot()
+                .forced());
+    }
+
+    @Test
+    public void admissionEstimateIsCappedAtTheWorstCase() {
+        FakeClock clock = new FakeClock();
+        TickBudget budget = new TickBudget(250L);
+        CostEstimator estimator = new CostEstimator();
+        recordSamples(estimator, WorkKind.DECISION, 1000L, 4);
+        assertTrue(estimator.estimateMicros(WorkKind.DECISION) > WorkKind.DECISION.worstCaseMicros());
+        quarantineNeeds(estimator);
+        quarantineEmotions(estimator);
+        CompanionScheduler scheduler = new CompanionScheduler(budget, estimator, clock);
+        scheduler.register(A);
+        int[] decisions = new int[1];
+
+        scheduler.tick(1L, new CompanionScheduler.Work() {
+
+            @Override
+            public void run(UUID profileUuid, WorkKind kind) {
+                clock.advanceMicros(10L);
+                if (kind == WorkKind.DECISION) {
+                    decisions[0]++;
+                }
+            }
+        }, full());
+
+        // Sans le plafond, 288 µs ne tiendraient pas dans 250 µs. Le plafond à 200 µs admet.
+        assertEquals(1, decisions[0]);
+        assertEquals(
+            0L,
+            scheduler.snapshot()
+                .deferred());
     }
 
     @Test
@@ -280,16 +343,30 @@ public class CompanionSchedulerTest {
         }
     }
 
+    private static void recordSamples(CostEstimator estimator, WorkKind kind, long micros, int count) {
+        for (int i = 0; i < count; i++) {
+            estimator.record(kind, micros);
+        }
+    }
+
     private static void quarantineEmotions(CostEstimator estimator) {
-        estimator.record(WorkKind.EMOTIONS, WorkKind.EMOTIONS.quarantineThresholdMicros() + 1L);
+        quarantine(estimator, WorkKind.EMOTIONS);
     }
 
     private static void quarantineNeeds(CostEstimator estimator) {
-        estimator.record(WorkKind.NEEDS, WorkKind.NEEDS.quarantineThresholdMicros() + 1L);
+        quarantine(estimator, WorkKind.NEEDS);
     }
 
     private static void quarantineDecisions(CostEstimator estimator) {
-        estimator.record(WorkKind.DECISION, WorkKind.DECISION.quarantineThresholdMicros() + 1L);
+        quarantine(estimator, WorkKind.DECISION);
+    }
+
+    /** Le seuil doit être dépassé sur une série consécutive, pas sur une seule mesure. */
+    private static void quarantine(CostEstimator estimator, WorkKind kind) {
+        for (int i = 0; i < CostEstimator.WARMUP_SAMPLES + CostEstimator.QUARANTINE_STREAK; i++) {
+            estimator.record(kind, kind.quarantineThresholdMicros() + 1L);
+        }
+        assertTrue("quarantaine attendue pour " + kind, estimator.isQuarantined(kind));
     }
 
     private static CompanionScheduler.Work costing(final FakeClock clock, final long micros) {
