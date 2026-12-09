@@ -1,6 +1,7 @@
 package com.miyabi.companions.sim.danger;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -64,21 +65,148 @@ public class DangerSensorTest {
     }
 
     @Test
-    public void dangerSnapshotCarriesTheNearestDistance() {
+    public void dangerSnapshotCarriesTheNearestDistanceAndPosition() {
         DangerSensor sensor = new DangerSensor();
         int[] scans = new int[1];
 
-        sensor.tick(1L, Collections.singletonList(A), lod(LodTier.FULL), result(scans, true, 9.0D), () -> 0L);
+        sensor.tick(1L, Collections.singletonList(A), lod(LodTier.FULL), profileUuid -> {
+            scans[0]++;
+            return new DangerSensor.ScanResult(true, 9.0D, 3.0D, 64.0D, 4.0D, 1);
+        }, () -> 0L);
 
         assertEquals(DangerSensor.Status.DANGER, sensor.status(A, 1L));
-        assertTrue(
-            sensor.snapshot(A)
-                .isDanger());
+        DangerSensor.Snapshot snapshot = sensor.snapshot(A);
+        assertTrue(snapshot.isDanger());
+        assertEquals(9.0D, snapshot.getDistanceSq(), 0.0D);
+        assertEquals(3.0D, snapshot.getThreatX(), 0.0D);
+        assertEquals(64.0D, snapshot.getThreatY(), 0.0D);
+        assertEquals(4.0D, snapshot.getThreatZ(), 0.0D);
+        assertTrue(snapshot.hasThreatPosition());
+    }
+
+    @Test
+    public void severalFleeConsumersReuseSnapshotsWithoutScanning() {
+        DangerSensor sensor = new DangerSensor();
+        int[] scans = new int[1];
+
+        sensor.tick(
+            1L,
+            Arrays.asList(A, B, C, D),
+            lod(LodTier.FULL),
+            result(scans, true, 4.0D, 4.0D, 64.0D, 5.0D),
+            () -> 0L);
         assertEquals(
-            9.0D,
-            sensor.snapshot(A)
-                .getDistanceSq(),
-            0.0D);
+            4,
+            sensor.stats()
+                .scans());
+
+        for (int i = 0; i < 100; i++) {
+            assertNotNull(sensor.readSnapshot(A));
+        }
+        for (UUID profileUuid : Arrays.asList(A, B, C, D)) {
+            assertNotNull(sensor.readSnapshot(profileUuid));
+        }
+
+        assertEquals(
+            4,
+            sensor.stats()
+                .scans());
+        assertEquals(
+            4,
+            sensor.stats()
+                .cachedResults());
+        assertEquals(
+            104,
+            sensor.stats()
+                .reusedResults());
+    }
+
+    @Test
+    public void countersReportScansEntitiesDurationCacheAndPeaks() {
+        DangerSensor sensor = new DangerSensor();
+        AtomicLong nanos = new AtomicLong();
+        DangerSensor.ScanResult result = new DangerSensor.ScanResult(
+            false,
+            100.0D,
+            Double.NaN,
+            Double.NaN,
+            Double.NaN,
+            3);
+
+        sensor.tick(1L, Arrays.asList(A, B, C, D), lod(LodTier.FULL), profileUuid -> {
+            nanos.addAndGet(2_000L);
+            return result;
+        }, nanos::get);
+
+        DangerSensor.Stats stats = sensor.stats();
+        assertEquals(4, stats.scans());
+        assertEquals(12, stats.entitiesExamined());
+        assertEquals(4, stats.cachedResults());
+        assertEquals(0, stats.reusedResults());
+        assertEquals(2, stats.lastScanMicros());
+        assertEquals(2, stats.maxScanMicros());
+        assertEquals(4, stats.maxScansPerTick());
+        assertEquals(3, stats.maxEntitiesPerScan());
+        assertEquals(12, stats.maxEntitiesPerTick());
+
+        assertNotNull(sensor.readSnapshot(A));
+        sensor.status(B, 1L);
+        assertEquals(
+            2,
+            sensor.stats()
+                .reusedResults());
+        assertEquals(
+            4,
+            sensor.stats()
+                .scans());
+
+        String[] lines = sensor.stats()
+            .lines();
+        assertEquals(3, lines.length);
+        assertTrue(lines[0].contains("scans 4"));
+        assertTrue(lines[1].contains("réutilisés 2"));
+        assertTrue(lines[2].contains("4 scan(s)/tick"));
+
+        sensor.resetCounters();
+        assertEquals(
+            0,
+            sensor.stats()
+                .scans());
+        assertEquals(
+            0,
+            sensor.stats()
+                .entitiesExamined());
+        assertEquals(
+            0,
+            sensor.stats()
+                .cachedResults());
+        assertEquals(
+            0,
+            sensor.stats()
+                .reusedResults());
+        assertEquals(
+            0,
+            sensor.stats()
+                .lastScanMicros());
+        assertEquals(
+            0,
+            sensor.stats()
+                .maxScansPerTick());
+    }
+
+    @Test
+    public void repeatedTickDoesNotScanTheSameCompanionTwice() {
+        DangerSensor sensor = new DangerSensor();
+        int[] scans = new int[1];
+
+        sensor.tick(1L, Arrays.asList(A, B, C, D), lod(LodTier.FULL), result(scans, false, 100.0D), () -> 0L);
+        sensor.tick(1L, Arrays.asList(A, B, C, D), lod(LodTier.FULL), result(scans, false, 100.0D), () -> 0L);
+
+        assertEquals(4, scans[0]);
+        assertEquals(
+            4,
+            sensor.stats()
+                .maxScansPerTick());
     }
 
     @Test
@@ -194,7 +322,12 @@ public class DangerSensorTest {
 
     private static java.util.function.Function<UUID, DangerSensor.ScanResult> result(int[] scans, boolean danger,
         double distanceSq) {
-        DangerSensor.ScanResult result = new DangerSensor.ScanResult(danger, distanceSq);
+        return result(scans, danger, distanceSq, Double.NaN, Double.NaN, Double.NaN);
+    }
+
+    private static java.util.function.Function<UUID, DangerSensor.ScanResult> result(int[] scans, boolean danger,
+        double distanceSq, double threatX, double threatY, double threatZ) {
+        DangerSensor.ScanResult result = new DangerSensor.ScanResult(danger, distanceSq, threatX, threatY, threatZ, 1);
         return profileUuid -> {
             scans[0]++;
             return result;

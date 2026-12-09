@@ -6,6 +6,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import com.miyabi.companions.entity.EntityCompanion;
 import com.miyabi.companions.lifecycle.CompanionLifecycleHandler;
 import com.miyabi.companions.lifecycle.HomeLocation;
+import com.miyabi.companions.lifecycle.SimulationHandler;
 import com.miyabi.companions.sim.behavior.BehaviorAction;
 import com.miyabi.companions.sim.intent.ActiveIntent;
 import com.miyabi.companions.sim.intent.IntentArbiter;
@@ -74,7 +75,10 @@ public final class BehaviorExecutor {
         this.goToPoint = new EntityAIGoToPoint(companion, WALK_SPEED);
         this.stay = new EntityAIStay(companion);
         this.wander = new EntityAIWanderAroundAnchor(companion, WALK_SPEED);
-        this.flee = new EntityAIFleeDanger(companion, WALK_SPEED);
+        this.flee = new EntityAIFleeDanger(
+            companion,
+            WALK_SPEED,
+            () -> SimulationHandler.INSTANCE.dangerSnapshot(companion.getProfileUuid()));
     }
 
     /** Appelé chaque tick serveur par l'entité. */

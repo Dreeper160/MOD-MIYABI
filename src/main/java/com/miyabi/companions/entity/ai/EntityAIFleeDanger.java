@@ -1,6 +1,7 @@
 package com.miyabi.companions.entity.ai;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.ai.EntityAIBase;
@@ -8,14 +9,16 @@ import net.minecraft.entity.monster.IMob;
 import net.minecraft.util.AxisAlignedBB;
 
 import com.miyabi.companions.entity.EntityCompanion;
+import com.miyabi.companions.sim.danger.DangerSensor;
 
 /**
  * Fuit la créature hostile la plus proche.
  *
  * <p>
- * Le danger est détecté <b>ici</b>, dans le monde, et non dans le directeur : celui-ci ne reçoit
- * qu'un booléen aplati. La tâche choisit donc sa cible elle-même, ce qui la rend autonome même si
- * l'intention `FLEE` a été installée pour une autre raison.
+ * En jeu, la cible vient du snapshot du {@link DangerSensor} : la tâche ne balaie pas les entités.
+ * La décision et l'IA lisent donc le même résultat, et un compagnon qui fuit ne déclenche aucun
+ * second scan. Le constructeur à deux arguments garde un scan de secours pour un appel direct hors
+ * du flux normal ; ce chemin n'est pas utilisé par {@code BehaviorExecutor}.
  * </p>
  *
  * <p>
@@ -48,28 +51,61 @@ public class EntityAIFleeDanger extends EntityAIBase {
 
     private final EntityCompanion companion;
     private final double speed;
+    private final Supplier<DangerSensor.Snapshot> snapshotSource;
 
+    /** Menace du chemin de secours ; {@code null} quand la cible vient du senseur. */
     private EntityLivingBase threat;
+    private boolean sensorBacked;
+    private double threatX;
+    private double threatY;
+    private double threatZ;
     private int repathCooldown;
 
+    /** Chemin de secours : appel direct sans senseur, avec un scan à l'installation. */
     public EntityAIFleeDanger(EntityCompanion companion, double speed) {
+        this(companion, speed, null);
+    }
+
+    EntityAIFleeDanger(EntityCompanion companion, double speed, Supplier<DangerSensor.Snapshot> snapshotSource) {
         this.companion = companion;
         this.speed = speed;
+        this.snapshotSource = snapshotSource;
         setMutexBits(1); // MOVE
     }
 
     @Override
     public boolean shouldExecute() {
+        if (this.snapshotSource != null) {
+            DangerSensor.Snapshot snapshot = this.snapshotSource.get();
+            if (snapshot == null || !snapshot.isDanger() || !snapshot.hasThreatPosition()) {
+                return false;
+            }
+            this.sensorBacked = true;
+            this.threat = null;
+            setThreatPosition(snapshot);
+            return true;
+        }
+
         EntityLivingBase found = nearestThreat();
         if (found == null) {
             return false;
         }
+        this.sensorBacked = false;
         this.threat = found;
+        setThreatPosition(found);
         return true;
     }
 
     @Override
     public boolean continueExecuting() {
+        if (this.sensorBacked) {
+            DangerSensor.Snapshot snapshot = this.snapshotSource == null ? null : this.snapshotSource.get();
+            if (snapshot == null || !snapshot.isDanger() || !snapshot.hasThreatPosition()) {
+                return false;
+            }
+            setThreatPosition(snapshot);
+            return distanceSqToThreat() <= STOP_DISTANCE_BLOCKS * STOP_DISTANCE_BLOCKS;
+        }
         if (this.threat == null || !this.threat.isEntityAlive()) {
             return false;
         }
@@ -97,17 +133,21 @@ public class EntityAIFleeDanger extends EntityAIBase {
     @Override
     public void resetTask() {
         this.threat = null;
+        this.sensorBacked = false;
+        this.threatX = 0.0D;
+        this.threatY = 0.0D;
+        this.threatZ = 0.0D;
         this.companion.getNavigator()
             .clearPathEntity();
     }
 
     /** Recalcule un point opposé à la menace et demande le chemin. */
     private void flee() {
-        if (this.threat == null) {
+        if (Double.isNaN(this.threatX) || Double.isNaN(this.threatZ)) {
             return;
         }
-        double dx = this.companion.posX - this.threat.posX;
-        double dz = this.companion.posZ - this.threat.posZ;
+        double dx = this.companion.posX - this.threatX;
+        double dz = this.companion.posZ - this.threatZ;
         double length = Math.sqrt(dx * dx + dz * dz);
         if (length < 0.01D) {
             // Menace à la même position : direction arbitraire mais déterministe.
@@ -127,7 +167,23 @@ public class EntityAIFleeDanger extends EntityAIBase {
             .tryMoveToXYZ(targetX, this.companion.posY, targetZ, this.speed);
     }
 
-    /** Créature hostile la plus proche, ou {@code null}. */
+    private void setThreatPosition(DangerSensor.Snapshot snapshot) {
+        this.threatX = snapshot.getThreatX();
+        this.threatY = snapshot.getThreatY();
+        this.threatZ = snapshot.getThreatZ();
+    }
+
+    private void setThreatPosition(EntityLivingBase living) {
+        this.threatX = living.posX;
+        this.threatY = living.posY;
+        this.threatZ = living.posZ;
+    }
+
+    private double distanceSqToThreat() {
+        return this.companion.getDistanceSq(this.threatX, this.threatY, this.threatZ);
+    }
+
+    /** Chemin de secours uniquement : aucun snapshot n'est disponible. */
     @SuppressWarnings("unchecked")
     private EntityLivingBase nearestThreat() {
         AxisAlignedBB box = this.companion.boundingBox.expand(DANGER_RADIUS_BLOCKS, 4.0D, DANGER_RADIUS_BLOCKS);

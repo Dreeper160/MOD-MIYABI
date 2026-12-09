@@ -33,6 +33,7 @@ import com.miyabi.companions.network.CompanionOrderService;
 import com.miyabi.companions.network.MessageCompanionCommand;
 import com.miyabi.companions.persistence.CompanionWorldData;
 import com.miyabi.companions.sim.CompanionEvent;
+import com.miyabi.companions.sim.danger.DangerSensor;
 import com.miyabi.companions.sim.scheduler.PerfSnapshot;
 import com.miyabi.companions.util.CompanionSpawn;
 
@@ -367,6 +368,10 @@ public class CommandMiyabi extends CommandBase {
             sender,
             "  moyenne            : " + snapshot.averageTickMicros() + " µs/tick sur " + snapshot.ticks() + " tick(s)");
         for (String line : snapshot.lines()) {
+            send(sender, line);
+        }
+        DangerSensor.Stats danger = SimulationHandler.INSTANCE.dangerStats();
+        for (String line : danger.lines()) {
             send(sender, line);
         }
     }

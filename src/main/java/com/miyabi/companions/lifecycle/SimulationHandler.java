@@ -507,20 +507,31 @@ public final class SimulationHandler {
         if (entity == null || entity.isDead) {
             return null;
         }
-        double distanceSq = nearestHostileDistanceSq(entity);
+        HostileScan scan = scanHostiles(entity);
         double radius = EntityAIFleeDanger.DANGER_RADIUS_BLOCKS;
-        return new DangerSensor.ScanResult(distanceSq >= 0.0D && distanceSq <= radius * radius, distanceSq);
+        if (scan.nearest == null) {
+            return new DangerSensor.ScanResult(false, -1.0D, Double.NaN, Double.NaN, Double.NaN, scan.examined);
+        }
+        double distanceSq = entity.getDistanceSqToEntity(scan.nearest);
+        return new DangerSensor.ScanResult(
+            distanceSq <= radius * radius,
+            distanceSq,
+            scan.nearest.posX,
+            scan.nearest.posY,
+            scan.nearest.posZ,
+            scan.examined);
     }
 
-    /** Distance au carré de la créature hostile vivante la plus proche, ou valeur négative. */
+    /** Créature hostile la plus proche et nombre d'entités parcourues. */
     @SuppressWarnings("unchecked")
-    private static double nearestHostileDistanceSq(EntityCompanion entity) {
+    private static HostileScan scanHostiles(EntityCompanion entity) {
         // Un seul rayon fait foi : celui de la tâche qui devra fuir. Deux constantes séparées
         // pourraient diverger, et l'intention serait alors installée sans qu'aucune tâche ne trouve
         // la menace — ou l'inverse.
         AxisAlignedBB box = entity.boundingBox
             .expand(EntityAIFleeDanger.DANGER_RADIUS_BLOCKS, 4.0D, EntityAIFleeDanger.DANGER_RADIUS_BLOCKS);
         List<IMob> mobs = entity.worldObj.getEntitiesWithinAABB(IMob.class, box);
+        EntityLivingBase nearest = null;
         double best = Double.MAX_VALUE;
         for (IMob mob : mobs) {
             if (!(mob instanceof EntityLivingBase)) {
@@ -530,9 +541,25 @@ public final class SimulationHandler {
             if (!living.isEntityAlive()) {
                 continue;
             }
-            best = Math.min(best, entity.getDistanceSqToEntity(living));
+            double distanceSq = entity.getDistanceSqToEntity(living);
+            if (distanceSq < best) {
+                best = distanceSq;
+                nearest = living;
+            }
         }
-        return best == Double.MAX_VALUE ? -1.0D : best;
+        return new HostileScan(nearest, mobs.size());
+    }
+
+    /** Résultat interne d'un parcours d'entités, sans dépendance au senseur. */
+    private static final class HostileScan {
+
+        private final EntityLivingBase nearest;
+        private final int examined;
+
+        private HostileScan(EntityLivingBase nearest, int examined) {
+            this.nearest = nearest;
+            this.examined = examined;
+        }
     }
 
     /** Besoin normalisé en 0–1, la seule échelle que le directeur connaisse. */
@@ -566,6 +593,16 @@ public final class SimulationHandler {
         return entity;
     }
 
+    /** Snapshot du senseur lu par l'IA de fuite, sans nouveau scan. */
+    public DangerSensor.Snapshot dangerSnapshot(UUID profileUuid) {
+        return this.dangerSensor.readSnapshot(profileUuid);
+    }
+
+    /** Compteurs du senseur pour le diagnostic. */
+    public DangerSensor.Stats dangerStats() {
+        return this.dangerSensor.stats();
+    }
+
     /** Photographie des compteurs de l'ordonnanceur ; vide s'il n'est pas encore actif. */
     public PerfSnapshot perfSnapshot() {
         return this.scheduler == null ? PerfSnapshot.empty() : this.scheduler.snapshot();
@@ -576,6 +613,7 @@ public final class SimulationHandler {
         if (this.scheduler != null) {
             this.scheduler.resetCounters();
         }
+        this.dangerSensor.resetCounters();
     }
 
     private EntityCompanion findClaimedEntity(MinecraftServer server, UUID profileUuid) {

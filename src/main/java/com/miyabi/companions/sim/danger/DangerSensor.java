@@ -69,10 +69,24 @@ public final class DangerSensor {
 
         private final boolean danger;
         private final double distanceSq;
+        private final double threatX;
+        private final double threatY;
+        private final double threatZ;
+        private final int entitiesExamined;
 
+        /** Résultat sans position de menace, pour les tests qui ne consomment pas la cible. */
         public ScanResult(boolean danger, double distanceSq) {
+            this(danger, distanceSq, Double.NaN, Double.NaN, Double.NaN, 0);
+        }
+
+        public ScanResult(boolean danger, double distanceSq, double threatX, double threatY, double threatZ,
+            int entitiesExamined) {
             this.danger = danger;
             this.distanceSq = distanceSq;
+            this.threatX = threatX;
+            this.threatY = threatY;
+            this.threatZ = threatZ;
+            this.entitiesExamined = entitiesExamined;
         }
 
         public boolean isDanger() {
@@ -83,6 +97,23 @@ public final class DangerSensor {
         public double getDistanceSq() {
             return this.distanceSq;
         }
+
+        public double getThreatX() {
+            return this.threatX;
+        }
+
+        public double getThreatY() {
+            return this.threatY;
+        }
+
+        public double getThreatZ() {
+            return this.threatZ;
+        }
+
+        /** Nombre d'entités parcourues par ce scan. */
+        public int getEntitiesExamined() {
+            return this.entitiesExamined;
+        }
     }
 
     /** Résultat daté, conservé jusqu'à expiration. */
@@ -90,11 +121,17 @@ public final class DangerSensor {
 
         private final boolean danger;
         private final double distanceSq;
+        private final double threatX;
+        private final double threatY;
+        private final double threatZ;
         private final long validUntilTick;
 
         private Snapshot(ScanResult result, long validUntilTick) {
             this.danger = result.isDanger();
             this.distanceSq = result.getDistanceSq();
+            this.threatX = result.getThreatX();
+            this.threatY = result.getThreatY();
+            this.threatZ = result.getThreatZ();
             this.validUntilTick = validUntilTick;
         }
 
@@ -106,8 +143,108 @@ public final class DangerSensor {
             return this.distanceSq;
         }
 
+        public double getThreatX() {
+            return this.threatX;
+        }
+
+        public double getThreatY() {
+            return this.threatY;
+        }
+
+        public double getThreatZ() {
+            return this.threatZ;
+        }
+
+        /** Vrai si le scan a mémorisé une position de menace exploitable. */
+        public boolean hasThreatPosition() {
+            return !Double.isNaN(this.threatX) && !Double.isNaN(this.threatY) && !Double.isNaN(this.threatZ);
+        }
+
         public long getValidUntilTick() {
             return this.validUntilTick;
+        }
+    }
+
+    /** Compteurs cumulés du senseur, sans état mutable. */
+    public static final class Stats {
+
+        private final long scans;
+        private final long entitiesExamined;
+        private final long cachedResults;
+        private final long reusedResults;
+        private final long lastScanMicros;
+        private final long maxScanMicros;
+        private final int maxScansPerTick;
+        private final int maxEntitiesPerScan;
+        private final int maxEntitiesPerTick;
+
+        Stats(long scans, long entitiesExamined, long cachedResults, long reusedResults, long lastScanMicros,
+            long maxScanMicros, int maxScansPerTick, int maxEntitiesPerScan, int maxEntitiesPerTick) {
+            this.scans = scans;
+            this.entitiesExamined = entitiesExamined;
+            this.cachedResults = cachedResults;
+            this.reusedResults = reusedResults;
+            this.lastScanMicros = lastScanMicros;
+            this.maxScanMicros = maxScanMicros;
+            this.maxScansPerTick = maxScansPerTick;
+            this.maxEntitiesPerScan = maxEntitiesPerScan;
+            this.maxEntitiesPerTick = maxEntitiesPerTick;
+        }
+
+        public long scans() {
+            return this.scans;
+        }
+
+        public long entitiesExamined() {
+            return this.entitiesExamined;
+        }
+
+        public long cachedResults() {
+            return this.cachedResults;
+        }
+
+        public long reusedResults() {
+            return this.reusedResults;
+        }
+
+        public long lastScanMicros() {
+            return this.lastScanMicros;
+        }
+
+        public long maxScanMicros() {
+            return this.maxScanMicros;
+        }
+
+        public int maxScansPerTick() {
+            return this.maxScansPerTick;
+        }
+
+        public int maxEntitiesPerScan() {
+            return this.maxEntitiesPerScan;
+        }
+
+        public int maxEntitiesPerTick() {
+            return this.maxEntitiesPerTick;
+        }
+
+        /** Lignes stables pour {@code /miyabi debug perf}. */
+        public String[] lines() {
+            return new String[] {
+                "  danger             : scans " + this.scans
+                    + " | entités "
+                    + this.entitiesExamined
+                    + " | dernier "
+                    + this.lastScanMicros
+                    + " µs | pic "
+                    + this.maxScanMicros
+                    + " µs",
+                "  danger cache       : stockés " + this.cachedResults + " | réutilisés " + this.reusedResults,
+                "  danger pics        : " + this.maxScansPerTick
+                    + " scan(s)/tick | "
+                    + this.maxEntitiesPerScan
+                    + " entité(s)/scan | "
+                    + this.maxEntitiesPerTick
+                    + " entité(s)/tick" };
         }
     }
 
@@ -115,6 +252,19 @@ public final class DangerSensor {
     private final Map<UUID, Snapshot> snapshots = new HashMap<>();
     /** Position de départ du prochain tick : évite qu'un profil affamé attende indéfiniment. */
     private int cursor;
+
+    private long statsTick = Long.MIN_VALUE;
+    private int scansThisTick;
+    private int entitiesThisTick;
+    private long scans;
+    private long entitiesExamined;
+    private long cachedResults;
+    private long reusedResults;
+    private long lastScanMicros;
+    private long maxScanMicros;
+    private int maxScansPerTick;
+    private int maxEntitiesPerScan;
+    private int maxEntitiesPerTick;
 
     /**
      * Traite les profils éligibles pour ce tick.
@@ -129,6 +279,11 @@ public final class DangerSensor {
         Function<UUID, ScanResult> scanner, LongSupplier clock) {
         if (subjects == null || subjects.isEmpty() || lodSource == null || scanner == null || clock == null) {
             return;
+        }
+        if (tick != this.statsTick) {
+            this.statsTick = tick;
+            this.scansThisTick = 0;
+            this.entitiesThisTick = 0;
         }
         int size = subjects.size();
         if (this.cursor >= size) {
@@ -151,14 +306,26 @@ public final class DangerSensor {
             }
             long start = clock.getAsLong();
             ScanResult result = scanner.apply(profileUuid);
-            spentMicros += Math.max(0L, (clock.getAsLong() - start) / 1000L);
+            long elapsedMicros = Math.max(0L, (clock.getAsLong() - start) / 1000L);
+            spentMicros += elapsedMicros;
             scanned++;
+            this.scans++;
+            this.lastScanMicros = elapsedMicros;
+            this.maxScanMicros = Math.max(this.maxScanMicros, elapsedMicros);
+            int entities = result == null ? 0 : result.getEntitiesExamined();
+            this.entitiesExamined += entities;
+            this.maxEntitiesPerScan = Math.max(this.maxEntitiesPerScan, entities);
+            this.scansThisTick++;
+            this.entitiesThisTick += entities;
+            this.maxScansPerTick = Math.max(this.maxScansPerTick, this.scansThisTick);
+            this.maxEntitiesPerTick = Math.max(this.maxEntitiesPerTick, this.entitiesThisTick);
             int interval = intervalTicks(lod);
             this.nextScans.put(profileUuid, tick + interval);
             if (result == null) {
                 this.snapshots.remove(profileUuid);
             } else {
                 this.snapshots.put(profileUuid, new Snapshot(result, tick + interval + EXPIRY_SLACK_TICKS));
+                this.cachedResults++;
             }
         }
     }
@@ -172,6 +339,7 @@ public final class DangerSensor {
         if (snapshot == null) {
             return Status.UNKNOWN;
         }
+        this.reusedResults++;
         if (tick > snapshot.getValidUntilTick()) {
             return snapshot.isDanger() ? Status.DANGER : Status.UNKNOWN;
         }
@@ -181,6 +349,48 @@ public final class DangerSensor {
     /** Dernier snapshot, même périmé, pour le diagnostic ; {@code null} si aucun scan. */
     public Snapshot snapshot(UUID profileUuid) {
         return this.snapshots.get(profileUuid);
+    }
+
+    /**
+     * Snapshot lu par l'IA de fuite. Une lecture réussie compte comme une réutilisation ; elle ne
+     * déclenche aucun scan et ne touche pas au monde.
+     */
+    public Snapshot readSnapshot(UUID profileUuid) {
+        Snapshot snapshot = this.snapshots.get(profileUuid);
+        if (snapshot != null) {
+            this.reusedResults++;
+        }
+        return snapshot;
+    }
+
+    /** Photographie des compteurs, sans remise à zéro. */
+    public Stats stats() {
+        return new Stats(
+            this.scans,
+            this.entitiesExamined,
+            this.cachedResults,
+            this.reusedResults,
+            this.lastScanMicros,
+            this.maxScanMicros,
+            this.maxScansPerTick,
+            this.maxEntitiesPerScan,
+            this.maxEntitiesPerTick);
+    }
+
+    /** Remet les compteurs à zéro sans toucher aux snapshots ni aux échéanciers. */
+    public void resetCounters() {
+        this.scans = 0L;
+        this.entitiesExamined = 0L;
+        this.cachedResults = 0L;
+        this.reusedResults = 0L;
+        this.lastScanMicros = 0L;
+        this.maxScanMicros = 0L;
+        this.maxScansPerTick = 0;
+        this.maxEntitiesPerScan = 0;
+        this.maxEntitiesPerTick = 0;
+        this.scansThisTick = 0;
+        this.entitiesThisTick = 0;
+        this.statsTick = Long.MIN_VALUE;
     }
 
     /** Oublie les profils qui ne sont plus connus. */
@@ -206,6 +416,7 @@ public final class DangerSensor {
         this.nextScans.clear();
         this.snapshots.clear();
         this.cursor = 0;
+        this.resetCounters();
     }
 
     private static int intervalTicks(LodTier lod) {
