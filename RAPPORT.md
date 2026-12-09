@@ -2473,4 +2473,48 @@ Aucune de ces propositions n'est appliquée ; aucune n'autorise un commit.
 
 - **[DÉCISION]** L'utilisateur exécutera lui-même le test en jeu s'il le souhaite ; l'agent n'a pas lancé de session.
 - **[PROPOSITION]** Lire `/miyabi debug perf` avant et après une fuite pour comparer les scans, les entités et la durée réelle, puis vérifier `FLEE` et le retour à `ORDER_STAY`.
-- **[FAIT]** Aucun commit ne sera fait sans autorisation explicite.
+- **[FAIT]** Aucun commit n'a été fait sans autorisation explicite.
+
+## Addendum A25 — 2026-12-09 — C11 : péremption du danger consommé par l'IA de fuite
+
+### A. Informations générales
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-09 : borner la durée de vie du danger, invalider une menace morte, retirée ou sortie d'un rayon, sans autre changement de comportement et sans commit ni push.
+- **[FAIT]** Branche `master`, HEAD `038a955`, arbre propre au départ. Le client de développement n'a été ni relancé ni arrêté ; aucune tâche Gradle n'a échoué sur un fichier verrouillé.
+- **[FAIT]** Périmètre modifié : `DangerSensor`, `EntityAIFleeDanger`, `BehaviorExecutor`, `SimulationHandler`, `DangerSensorTest` et cet addendum.
+
+### B. Règle retenue
+
+- **[FAIT] Règle.** Un snapshot est utilisable par l'IA de fuite si et seulement si les quatre conditions tiennent : c'est un `DANGER` avec position de menace, la menace est encore vivante et chargée, l'âge du scan est d'au plus `MAX_DANGER_AGE_TICKS`, et la menace est à `MAX_DANGER_DISTANCE_BLOCKS` blocs au plus du compagnon. La règle est la méthode pure `DangerSensor.isUsable`.
+- **[FAIT] Âge maximal : `MAX_DANGER_AGE_TICKS = 50` ticks (2,5 s).** Deux cycles `NEAR` complets avec leur marge (2 × (20 + 5)) : un scan retardé par le quota ne périme pas un danger réel, et une fuite qui ne se confirme plus s'arrête au plus tard après 2,5 s.
+- **[FAIT] Distance maximale : `MAX_DANGER_DISTANCE_BLOCKS = 24,0` blocs.** Le double du rayon de détection (12) ; c'est aussi plus que la distance d'arrêt de la fuite (20), donc une fuite normale ne se coupe pas elle-même, et une menace vraiment partie n'est plus suivie.
+- **[FAIT] Menace morte ou retirée.** `ScanResult` et `Snapshot` portent `threatEntityId`. L'IA lit `worldObj.getEntityByID(id)` et refuse si l'entité est absente, morte ou `isDead`. C'est une lecture par identifiant, sans parcours d'entités : aucun scan ajouté.
+- **[FAIT] Horloge commune.** Le snapshot mémorise son tick de scan (`scannedAtTick`), daté par `SimulationHandler.ticks`. `BehaviorExecutor` fournit `SimulationHandler.currentTicks()` comme source de tick : les deux valeurs viennent du même compteur. Un âge négatif (horloge remise en arrière) est refusé.
+- **[FAIT] Application.** `EntityAIFleeDanger.shouldExecute` et `continueExecuting` passent par `usable(snapshot)` : un danger périmé ne démarre pas et arrête la fuite. Quand le danger est frais, la position mémorisée, la distance de fuite et le recalcul de chemin sont inchangés.
+- **[FAIT] Pas d'autre changement.** `DangerSensor.status`, `DangerDecision` et l'arbitre ne changent pas : l'état `DANGER` reste conservateur pour la décision. Le plafond de 4 scans/tick et les intervalles 5/20 ticks sont inchangés.
+
+### C. Tests
+
+- **[FAIT]** Six tests ajoutés à `DangerSensorTest` : danger frais accepté (y compris à l'âge limite exact), danger trop vieux rejeté (un tick après la limite), menace morte rejetée avec un tick frais, menace hors rayon rejetée (bord à 24 blocs accepté, 25 rejeté), snapshot rafraîchi juste à temps accepté au tick qui rejette l'ancien, snapshot absent rejeté et identifiant de menace conservé.
+- **[FAIT]** `./gradlew spotlessApply build --offline` → `BUILD SUCCESSFUL` (1 min 22 s), checkstyle `Main` et `Test` verts.
+- **[FAIT]** `./gradlew test --rerun-tasks --offline --console=plain` → `BUILD SUCCESSFUL` (1 min 23 s), **356 tests, 0 échec, 0 erreur, 0 ignoré** (350 avant, +6).
+
+### D. Limites et points non vérifiés
+
+- **[INCONNU] Jeu** : aucune fuite et aucun retour d'ordre n'ont été observés après C11. Le test en jeu de C12/C15 reste la seule vérification réelle, et il précède ce correctif.
+- **[FAIT] Fenêtre d'intention.** `DangerDecision` n'est pas modifié : après péremption, le réflexe `FLEE` peut rester dans l'arbitre jusqu'au prochain `SAFE` frais, alors que la tâche ne s'installe plus. La fenêtre est bornée par un intervalle de scan (5 ou 20 ticks plus marge), mais elle n'est pas mesurée en jeu. La libérer demanderait de changer la politique, hors périmètre de C11.
+- **[INCONNU] Snapshot sans identifiant** : un scan sans `threatEntityId` (constructeur de secours, tests) n'est pas filtré par le contrôle de vivacité ; seuls l'âge et la distance s'appliquent. Aucun test ne couvre ce mélange.
+- **[INCONNU]** Aucune vérification sur serveur dédié, avec plusieurs compagnons ou sur une longue session.
+- **[FAIT]** La distance et l'âge sont vérifiés par calcul pur ; aucune mesure de temps réel n'est ajoutée.
+
+### E. Git
+
+- **[FAIT]** Branche `master`, HEAD `038a955` avant les modifications ; aucun staging, fetch, pull, merge, rebase ou changement de branche avant l'accord de l'utilisateur.
+- **[FAIT]** Fichiers du commit : `DangerSensor.java`, `EntityAIFleeDanger.java`, `BehaviorExecutor.java`, `SimulationHandler.java`, `DangerSensorTest.java`, `RAPPORT.md`.
+- **[FAIT]** Aucun fichier temporaire ni artefact de build ajouté au suivi : `git status` ne montre que ces six fichiers.
+- **[DÉCISION]** Commit et push autorisés le 2026-12-09 : un seul commit, message `fix(danger): périmer le snapshot de fuite`, sur `origin/master`. Le préfixe `fix` remplace `perf` : ce commit corrige une fuite sur donnée périmée, il n'accélère rien. Le hash est celui de ce commit (`git log -1`).
+
+### F. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** L'utilisateur a autorisé le commit et le push de C11 le 2026-12-09.
+- **[FAIT]** Aucun commit n'a été fait avant cette autorisation. Aucun push forcé, aucune réécriture d'historique.

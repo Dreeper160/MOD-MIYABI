@@ -519,6 +519,7 @@ public final class SimulationHandler {
             scan.nearest.posX,
             scan.nearest.posY,
             scan.nearest.posZ,
+            scan.nearest.getEntityId(),
             scan.examined);
     }
 
@@ -591,6 +592,11 @@ public final class SimulationHandler {
         EntityCompanion entity = this.currentServer == null ? null : findClaimedEntity(this.currentServer, profileUuid);
         this.entityCache.put(profileUuid, entity);
         return entity;
+    }
+
+    /** Tick courant du senseur : la même horloge que celle qui date les snapshots. */
+    public long currentTicks() {
+        return this.ticks;
     }
 
     /** Snapshot du senseur lu par l'IA de fuite, sans nouveau scan. */

@@ -36,6 +36,14 @@ import com.miyabi.companions.sim.scheduler.LodTier;
  * {@code DANGER} : l'absence de scan frais ne prouve pas la fin du danger, et un plafond de scans
  * peut retarder la confirmation. L'appelant ne libère donc un réflexe que sur un {@code SAFE} frais.
  * </p>
+ *
+ * <p>
+ * Cette conservation n'est pas sans limite. Le consommateur qui agit sur le danger, l'IA de fuite,
+ * ne s'appuie jamais sur un snapshot au-delà de {@value #MAX_DANGER_AGE_TICKS} ticks, ni sur une
+ * menace morte, retirée du monde ou située à plus de {@value #MAX_DANGER_DISTANCE_BLOCKS} blocs :
+ * la règle est portée par {@link #isUsable}. Le {@link Status} reste, lui, conservateur, pour que la
+ * décision ne libère pas un réflexe sur une simple absence de scan.
+ * </p>
  */
 public final class DangerSensor {
 
@@ -53,6 +61,20 @@ public final class DangerSensor {
 
     /** Marge de validité d'un snapshot, en ticks. */
     public static final int EXPIRY_SLACK_TICKS = 5;
+
+    /**
+     * Âge maximal d'un danger consommé par l'IA, en ticks. Deux cycles {@code NEAR} complets avec
+     * leur marge (2 × (20 + 5)) : un scan retardé par le quota ne périme pas le danger, et une
+     * fuite fondée sur une menace qui ne se confirme plus s'arrête au plus tard après 2,5 s.
+     */
+    public static final int MAX_DANGER_AGE_TICKS = 2 * (NEAR_INTERVAL_TICKS + EXPIRY_SLACK_TICKS);
+
+    /**
+     * Distance maximale entre la menace mémorisée et le compagnon, en blocs. Le double du rayon de
+     * détection (12) : une fuite normale s'arrête à 20 blocs, donc elle ne se coupe pas elle-même,
+     * et une menace qui s'éloigne vraiment n'est plus suivie.
+     */
+    public static final double MAX_DANGER_DISTANCE_BLOCKS = 24.0D;
 
     /** État de danger connu pour un profil. */
     public enum Status {
@@ -72,20 +94,27 @@ public final class DangerSensor {
         private final double threatX;
         private final double threatY;
         private final double threatZ;
+        private final int threatEntityId;
         private final int entitiesExamined;
 
         /** Résultat sans position de menace, pour les tests qui ne consomment pas la cible. */
         public ScanResult(boolean danger, double distanceSq) {
-            this(danger, distanceSq, Double.NaN, Double.NaN, Double.NaN, 0);
+            this(danger, distanceSq, Double.NaN, Double.NaN, Double.NaN, 0, 0);
         }
 
         public ScanResult(boolean danger, double distanceSq, double threatX, double threatY, double threatZ,
             int entitiesExamined) {
+            this(danger, distanceSq, threatX, threatY, threatZ, 0, entitiesExamined);
+        }
+
+        public ScanResult(boolean danger, double distanceSq, double threatX, double threatY, double threatZ,
+            int threatEntityId, int entitiesExamined) {
             this.danger = danger;
             this.distanceSq = distanceSq;
             this.threatX = threatX;
             this.threatY = threatY;
             this.threatZ = threatZ;
+            this.threatEntityId = threatEntityId;
             this.entitiesExamined = entitiesExamined;
         }
 
@@ -110,6 +139,11 @@ public final class DangerSensor {
             return this.threatZ;
         }
 
+        /** Identifiant de la menace, ou 0 si le scan ne l'a pas mémorisé. */
+        public int getThreatEntityId() {
+            return this.threatEntityId;
+        }
+
         /** Nombre d'entités parcourues par ce scan. */
         public int getEntitiesExamined() {
             return this.entitiesExamined;
@@ -124,14 +158,18 @@ public final class DangerSensor {
         private final double threatX;
         private final double threatY;
         private final double threatZ;
+        private final int threatEntityId;
+        private final long scannedAtTick;
         private final long validUntilTick;
 
-        private Snapshot(ScanResult result, long validUntilTick) {
+        private Snapshot(ScanResult result, long scannedAtTick, long validUntilTick) {
             this.danger = result.isDanger();
             this.distanceSq = result.getDistanceSq();
             this.threatX = result.getThreatX();
             this.threatY = result.getThreatY();
             this.threatZ = result.getThreatZ();
+            this.threatEntityId = result.getThreatEntityId();
+            this.scannedAtTick = scannedAtTick;
             this.validUntilTick = validUntilTick;
         }
 
@@ -153,6 +191,16 @@ public final class DangerSensor {
 
         public double getThreatZ() {
             return this.threatZ;
+        }
+
+        /** Identifiant de la menace, ou 0 si le scan ne l'a pas mémorisé. */
+        public int getThreatEntityId() {
+            return this.threatEntityId;
+        }
+
+        /** Tick du scan qui a produit ce snapshot. */
+        public long getScannedAtTick() {
+            return this.scannedAtTick;
         }
 
         /** Vrai si le scan a mémorisé une position de menace exploitable. */
@@ -324,10 +372,41 @@ public final class DangerSensor {
             if (result == null) {
                 this.snapshots.remove(profileUuid);
             } else {
-                this.snapshots.put(profileUuid, new Snapshot(result, tick + interval + EXPIRY_SLACK_TICKS));
+                this.snapshots.put(profileUuid, new Snapshot(result, tick, tick + interval + EXPIRY_SLACK_TICKS));
                 this.cachedResults++;
             }
         }
+    }
+
+    /**
+     * Règle de péremption d'un danger consommé par l'IA de fuite.
+     *
+     * <p>
+     * Un snapshot est utilisable si et seulement si : c'est un danger avec une position de menace,
+     * la menace est encore vivante et présente, l'âge est au plus {@value #MAX_DANGER_AGE_TICKS}
+     * ticks, et la menace est encore à {@value #MAX_DANGER_DISTANCE_BLOCKS} blocs au plus du
+     * compagnon. Méthode pure : testable sans monde ni entité.
+     * </p>
+     *
+     * @param snapshot    dernier scan du profil, {@code null} si aucun
+     * @param tick        tick courant, sur l'horloge qui a daté le scan
+     * @param x           position actuelle du compagnon
+     * @param y           position actuelle du compagnon
+     * @param z           position actuelle du compagnon
+     * @param threatAlive vrai si la menace mémorisée est encore vivante et chargée
+     */
+    public static boolean isUsable(Snapshot snapshot, long tick, double x, double y, double z, boolean threatAlive) {
+        if (snapshot == null || !snapshot.isDanger() || !snapshot.hasThreatPosition() || !threatAlive) {
+            return false;
+        }
+        long age = tick - snapshot.getScannedAtTick();
+        if (age < 0L || age > MAX_DANGER_AGE_TICKS) {
+            return false;
+        }
+        double dx = snapshot.getThreatX() - x;
+        double dy = snapshot.getThreatY() - y;
+        double dz = snapshot.getThreatZ() - z;
+        return dx * dx + dy * dy + dz * dz <= MAX_DANGER_DISTANCE_BLOCKS * MAX_DANGER_DISTANCE_BLOCKS;
     }
 
     /**

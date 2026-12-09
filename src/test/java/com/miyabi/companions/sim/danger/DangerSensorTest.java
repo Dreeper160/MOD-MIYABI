@@ -1,6 +1,7 @@
 package com.miyabi.companions.sim.danger;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -221,6 +222,74 @@ public class DangerSensorTest {
     }
 
     @Test
+    public void freshDangerIsUsable() {
+        DangerSensor sensor = new DangerSensor();
+        scanDanger(sensor, 1L, A, 7, 4.0D, 64.0D, 5.0D);
+
+        DangerSensor.Snapshot snapshot = sensor.snapshot(A);
+        assertTrue(DangerSensor.isUsable(snapshot, 1L, 0.0D, 64.0D, 0.0D, true));
+        assertTrue(DangerSensor.isUsable(snapshot, 1L + DangerSensor.MAX_DANGER_AGE_TICKS, 0.0D, 64.0D, 0.0D, true));
+    }
+
+    @Test
+    public void tooOldDangerIsRejected() {
+        DangerSensor sensor = new DangerSensor();
+        scanDanger(sensor, 1L, A, 7, 4.0D, 64.0D, 5.0D);
+
+        DangerSensor.Snapshot snapshot = sensor.snapshot(A);
+        assertFalse(DangerSensor.isUsable(snapshot, 2L + DangerSensor.MAX_DANGER_AGE_TICKS, 0.0D, 64.0D, 0.0D, true));
+    }
+
+    @Test
+    public void deadThreatIsRejected() {
+        DangerSensor sensor = new DangerSensor();
+        scanDanger(sensor, 1L, A, 7, 4.0D, 64.0D, 5.0D);
+
+        DangerSensor.Snapshot snapshot = sensor.snapshot(A);
+        assertTrue(DangerSensor.isUsable(snapshot, 2L, 0.0D, 64.0D, 0.0D, true));
+        assertFalse(DangerSensor.isUsable(snapshot, 2L, 0.0D, 64.0D, 0.0D, false));
+    }
+
+    @Test
+    public void threatOutsideTheRadiusIsRejected() {
+        DangerSensor sensor = new DangerSensor();
+        scanDanger(sensor, 1L, A, 7, 4.0D, 64.0D, 5.0D);
+
+        DangerSensor.Snapshot snapshot = sensor.snapshot(A);
+        // Menace à (4, 64, 5) : le compagnon s'éloigne sur X.
+        assertTrue(
+            DangerSensor.isUsable(snapshot, 2L, 4.0D + DangerSensor.MAX_DANGER_DISTANCE_BLOCKS, 64.0D, 5.0D, true));
+        assertFalse(
+            DangerSensor.isUsable(snapshot, 2L, 5.0D + DangerSensor.MAX_DANGER_DISTANCE_BLOCKS, 64.0D, 5.0D, true));
+    }
+
+    @Test
+    public void snapshotRefreshedJustInTimeStaysUsable() {
+        DangerSensor sensor = new DangerSensor();
+        scanDanger(sensor, 1L, A, 7, 4.0D, 64.0D, 5.0D);
+
+        DangerSensor.Snapshot first = sensor.snapshot(A);
+        long lastUsableTick = 1L + DangerSensor.MAX_DANGER_AGE_TICKS;
+        assertTrue(DangerSensor.isUsable(first, lastUsableTick, 0.0D, 64.0D, 0.0D, true));
+        assertFalse(DangerSensor.isUsable(first, lastUsableTick + 1L, 0.0D, 64.0D, 0.0D, true));
+
+        // Nouveau scan avant l'échéance : le même tick, qui rejetait l'ancien, accepte le frais.
+        scanDanger(sensor, lastUsableTick - 1L, A, 7, 4.0D, 64.0D, 5.0D);
+        assertTrue(DangerSensor.isUsable(sensor.snapshot(A), lastUsableTick + 1L, 0.0D, 64.0D, 0.0D, true));
+    }
+
+    @Test
+    public void snapshotWithoutThreatPositionIsRejected() {
+        DangerSensor sensor = new DangerSensor();
+        scanDanger(sensor, 1L, A, 7, 4.0D, 64.0D, 5.0D);
+
+        DangerSensor.Snapshot snapshot = sensor.snapshot(A);
+        assertTrue(snapshot.hasThreatPosition());
+        assertEquals(7, snapshot.getThreatEntityId());
+        assertFalse(DangerSensor.isUsable(null, 1L, 0.0D, 64.0D, 0.0D, true));
+    }
+
+    @Test
     public void sixtyFourProfilesKeepTheThreatVisibleDespiteTheScanCap() {
         List<UUID> subjects = new ArrayList<>(64);
         for (int i = 0; i < 64; i++) {
@@ -314,6 +383,17 @@ public class DangerSensorTest {
         assertNull(sensor.snapshot(B));
         assertEquals(DangerSensor.Status.SAFE, sensor.status(A, 1L));
         assertEquals(DangerSensor.Status.UNKNOWN, sensor.status(B, 1L));
+    }
+
+    /** Un scan de danger à position et identifiant connus. */
+    private static void scanDanger(DangerSensor sensor, long tick, UUID profileUuid, int threatEntityId, double threatX,
+        double threatY, double threatZ) {
+        sensor.tick(
+            tick,
+            Collections.singletonList(profileUuid),
+            lod(LodTier.FULL),
+            ignored -> new DangerSensor.ScanResult(true, 9.0D, threatX, threatY, threatZ, threatEntityId, 1),
+            () -> 0L);
     }
 
     private static java.util.function.Function<UUID, LodTier> lod(LodTier tier) {

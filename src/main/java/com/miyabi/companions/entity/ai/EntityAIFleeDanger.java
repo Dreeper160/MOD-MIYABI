@@ -1,6 +1,7 @@
 package com.miyabi.companions.entity.ai;
 
 import java.util.List;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 import net.minecraft.entity.EntityLivingBase;
@@ -19,6 +20,14 @@ import com.miyabi.companions.sim.danger.DangerSensor;
  * La décision et l'IA lisent donc le même résultat, et un compagnon qui fuit ne déclenche aucun
  * second scan. Le constructeur à deux arguments garde un scan de secours pour un appel direct hors
  * du flux normal ; ce chemin n'est pas utilisé par {@code BehaviorExecutor}.
+ * </p>
+ *
+ * <p>
+ * Un danger périmé n'est jamais suivi. Avant d'agir, la tâche applique la règle de
+ * {@link DangerSensor#isUsable} : âge maximal de {@value DangerSensor#MAX_DANGER_AGE_TICKS} ticks,
+ * menace encore vivante et chargée, et menace encore à
+ * {@value DangerSensor#MAX_DANGER_DISTANCE_BLOCKS} blocs au plus. La vérification de la menace se
+ * fait par identifiant, sans parcours d'entités : elle coûte une lecture.
  * </p>
  *
  * <p>
@@ -52,6 +61,8 @@ public class EntityAIFleeDanger extends EntityAIBase {
     private final EntityCompanion companion;
     private final double speed;
     private final Supplier<DangerSensor.Snapshot> snapshotSource;
+    /** Horloge du senseur, pour dater le snapshot ; {@code null} hors du flux normal. */
+    private final LongSupplier tickSource;
 
     /** Menace du chemin de secours ; {@code null} quand la cible vient du senseur. */
     private EntityLivingBase threat;
@@ -63,13 +74,15 @@ public class EntityAIFleeDanger extends EntityAIBase {
 
     /** Chemin de secours : appel direct sans senseur, avec un scan à l'installation. */
     public EntityAIFleeDanger(EntityCompanion companion, double speed) {
-        this(companion, speed, null);
+        this(companion, speed, null, null);
     }
 
-    EntityAIFleeDanger(EntityCompanion companion, double speed, Supplier<DangerSensor.Snapshot> snapshotSource) {
+    EntityAIFleeDanger(EntityCompanion companion, double speed, Supplier<DangerSensor.Snapshot> snapshotSource,
+        LongSupplier tickSource) {
         this.companion = companion;
         this.speed = speed;
         this.snapshotSource = snapshotSource;
+        this.tickSource = tickSource;
         setMutexBits(1); // MOVE
     }
 
@@ -77,7 +90,7 @@ public class EntityAIFleeDanger extends EntityAIBase {
     public boolean shouldExecute() {
         if (this.snapshotSource != null) {
             DangerSensor.Snapshot snapshot = this.snapshotSource.get();
-            if (snapshot == null || !snapshot.isDanger() || !snapshot.hasThreatPosition()) {
+            if (!usable(snapshot)) {
                 return false;
             }
             this.sensorBacked = true;
@@ -100,7 +113,7 @@ public class EntityAIFleeDanger extends EntityAIBase {
     public boolean continueExecuting() {
         if (this.sensorBacked) {
             DangerSensor.Snapshot snapshot = this.snapshotSource == null ? null : this.snapshotSource.get();
-            if (snapshot == null || !snapshot.isDanger() || !snapshot.hasThreatPosition()) {
+            if (!usable(snapshot)) {
                 return false;
             }
             setThreatPosition(snapshot);
@@ -165,6 +178,48 @@ public class EntityAIFleeDanger extends EntityAIBase {
         }
         this.companion.getNavigator()
             .tryMoveToXYZ(targetX, this.companion.posY, targetZ, this.speed);
+    }
+
+    /**
+     * Applique la règle de péremption du senseur au snapshot courant.
+     *
+     * <p>
+     * L'horloge est celle du senseur : les deux ticks viennent du même compteur. Sans horloge
+     * (chemin de secours), la tâche n'utilise pas de snapshot.
+     * </p>
+     */
+    private boolean usable(DangerSensor.Snapshot snapshot) {
+        if (this.tickSource == null) {
+            return false;
+        }
+        return DangerSensor.isUsable(
+            snapshot,
+            this.tickSource.getAsLong(),
+            this.companion.posX,
+            this.companion.posY,
+            this.companion.posZ,
+            threatStillPresent(snapshot));
+    }
+
+    /**
+     * Vrai si la menace mémorisée est encore dans le monde et vivante.
+     *
+     * <p>
+     * Lecture par identifiant, sans parcours : c'est le seul contrôle que le senseur ne peut pas
+     * faire, car il ne connaît pas le monde. Un snapshot sans identifiant (scan de secours ou test)
+     * n'est pas rejeté par ce contrôle ; l'âge et la distance s'appliquent quand même.
+     * </p>
+     */
+    private boolean threatStillPresent(DangerSensor.Snapshot snapshot) {
+        if (snapshot == null || this.companion.worldObj == null) {
+            return false;
+        }
+        int entityId = snapshot.getThreatEntityId();
+        if (entityId <= 0) {
+            return true;
+        }
+        net.minecraft.entity.Entity threat = this.companion.worldObj.getEntityByID(entityId);
+        return threat != null && threat.isEntityAlive() && !threat.isDead;
     }
 
     private void setThreatPosition(DangerSensor.Snapshot snapshot) {

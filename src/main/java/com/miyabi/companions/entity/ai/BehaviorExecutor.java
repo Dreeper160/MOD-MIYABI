@@ -78,7 +78,8 @@ public final class BehaviorExecutor {
         this.flee = new EntityAIFleeDanger(
             companion,
             WALK_SPEED,
-            () -> SimulationHandler.INSTANCE.dangerSnapshot(companion.getProfileUuid()));
+            () -> SimulationHandler.INSTANCE.dangerSnapshot(companion.getProfileUuid()),
+            SimulationHandler.INSTANCE::currentTicks);
     }
 
     /** Appelé chaque tick serveur par l'entité. */
