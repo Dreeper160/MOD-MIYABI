@@ -125,6 +125,16 @@ Règles de compte rendu :
 - Ne pas lancer de monde, de serveur, d'acceptation d'EULA, de déploiement ou de publication sans autorisation.
 - En cas de crash : conserver les logs, diagnostiquer précisément, présenter le diagnostic **avant** toute correction.
 
+## 8 bis. Recherche d'implémentations existantes
+
+- **Quand** : seulement si la conception n'est pas évidente (découpage, API, cas limite). Pas pour chaque ligne de code.
+- **Quoi** : comment le problème est découpé, les pièges documentés, l'API Forge/Minecraft utilisée.
+- **Licence** : lire la licence du dépôt consulté. GPL et « tous droits réservés » interdisent la copie. Ne jamais coller de code, même reformulé légèrement.
+- **Version** : vérifier Minecraft et Forge/NeoForge. Un code d'une autre version ne se porte pas tel quel.
+- **Compréhension** : ne garder que du code écrit par nous et compris. L'inspiration porte sur l'idée et la structure, pas sur le code.
+- **Traçabilité** : citer dans la réponse ou `RAPPORT.md` le lien, la licence, ce qui est retenu et ce qui est écarté.
+- **Limite** : la recherche ne remplace ni la mesure ni les tests du projet.
+
 ## 9. `RAPPORT.md`
 
 - Après **chaque intervention technique terminée**, créer ou mettre à jour une entrée `INT-AAAAMMJJ-NN`.

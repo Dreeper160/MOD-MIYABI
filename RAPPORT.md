@@ -2411,3 +2411,66 @@ Aucune de ces propositions n'est appliquée ; aucune n'autorise un commit.
 - **[DÉCISION]** L'utilisateur demande d'enregistrer son observation à 3 blocs comme vérification en conditions réelles et de la distinguer des mesures instrumentées.
 - **[FAIT]** Cette observation est acceptée pour le comportement fonctionnel, sans chiffre de délai et sans mesure de distance par l'agent.
 - **[PROPOSITION]** Si un chiffre à 3 blocs est requis, refaire une session instrumentée avec un zombie maintenu à 3 blocs et relever les ticks ; aucune session n'a été relancée pour A23.
+
+## Addendum A24 — 2026-12-09 — C12/C15 : l'IA de fuite lit le snapshot et le senseur expose ses compteurs
+
+### A. Informations générales
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-09 : traiter uniquement C12 (scan résiduel de `EntityAIFleeDanger`) et C15 (compteurs du senseur dans `/miyabi debug perf`), sans commit ni push.
+- **[FAIT]** Branche `master`, HEAD `508957c`, arbre propre au départ. Aucune session en jeu, aucun client ni serveur lancé par l'agent.
+- **[FAIT]** Périmètre modifié : `DangerSensor`, `EntityAIFleeDanger`, `BehaviorExecutor`, `SimulationHandler`, `CommandMiyabi`, `DangerSensorTest`, `PERFORMANCE.md` et cet addendum. Aucun autre comportement de jeu n'est modifié.
+
+### B. Changements
+
+- **[FAIT] C12 — cible partagée.** `DangerSensor.ScanResult` et `Snapshot` portent maintenant la position de la menace la plus proche (`threatX/Y/Z`) et le nombre d'entités examinées. `SimulationHandler.scanDanger` remplit ces champs pendant le seul parcours `getEntitiesWithinAABB` du danger.
+- **[FAIT] C12 — l'IA ne rescanne plus.** `EntityAIFleeDanger` reçoit une source de snapshot fournie par `BehaviorExecutor` (`SimulationHandler.dangerSnapshot`). `shouldExecute` et `continueExecuting` lisent ce snapshot ; `flee()` utilise la position mémorisée. Aucun appel à `getEntitiesWithinAABB` ne subsiste dans le chemin normal de la tâche.
+- **[FAIT] C12 — chemin de secours.** Le constructeur public à deux arguments garde l'ancien scan. Il n'est appelé nulle part dans `src/main/java` : `BehaviorExecutor` utilise le constructeur à trois arguments. Le secours sert donc à un appel direct hors du flux normal, pas au jeu courant.
+- **[FAIT] C12 — constat de lecture.** Avant le correctif, le scan de l'IA avait lieu dans `shouldExecute`, à l'installation de la tâche (ou à chaque tentative de démarrage), et non dans `updateTask`. La formulation « à chaque tick d'exécution » de C12 était donc trop large ; le doublon à l'installation était réel.
+- **[FAIT] C15 — compteurs.** `DangerSensor.Stats` expose les scans, les entités examinées, les résultats stockés, les résultats réutilisés, la durée du dernier scan, le pic de durée et les pics par tick. `resetCounters()` remet ces valeurs à zéro sans toucher aux snapshots ; `/miyabi debug perf reset` remet aussi le senseur à zéro.
+- **[FAIT] C15 — sortie.** `/miyabi debug perf` ajoute trois lignes stables, au même format que l'ordonnanceur :
+  `danger : scans N | entités N | dernier N µs | pic N µs`
+  `danger cache : stockés N | réutilisés N`
+  `danger pics : N scan(s)/tick | N entité(s)/scan | N entité(s)/tick`
+- **[FAIT] Documentation.** `PERFORMANCE.md` §3.5c décrit désormais la lecture du snapshot par l'IA et l'exposition des compteurs ; la limite « l'IA garde son scan » est retirée.
+
+### C. Résultats chiffrés
+
+| Mesure | Avant (`508957c`) | Après |
+|---|---|---|
+| Scan d'entités par l'IA de fuite | 1 à l'installation d'une tâche `FLEE` ; 0 pendant `updateTask` | 0, le snapshot est lu |
+| Scans du senseur | 0 à 4 par tick, selon l'échéance et le quota | 0 à 4 par tick, inchangé |
+| Scans IA pour 4 compagnons qui fuient | 4, un par installation | 0 |
+| Durée du dernier scan | non mesurée | exposée par `dernier ... µs` ; valeur réelle en jeu **[INCONNU]** |
+
+- **[FAIT]** Une seule passe du senseur a lieu par tick ; elle peut scanner jusqu'à 4 profils. L'IA de fuite n'ajoute aucun scan. Le nombre de 4 après correction est donc le plafond du senseur, pas un scan par compagnon en fuite.
+- **[FAIT]** Le test de compteurs utilise une horloge synthétique à **2 µs par scan** et **3 entités par scan** : 4 scans, 12 entités, pic de 4 scans/tick, pic de 3 entités/scan et 12 entités/tick. Ces valeurs prouvent le câblage des compteurs, pas une performance réelle.
+- **[INCONNU]** Aucune durée réelle de scan, avant ou après, n'a été mesurée. Aucun test en jeu n'a été exécuté.
+
+### D. Tests
+
+- **[FAIT]** `DangerSensorTest` : le test de position vérifie `threatX/Y/Z`; `severalFleeConsumersReuseSnapshotsWithoutScanning` fait 104 lectures de snapshots pour 4 profils et vérifie que le nombre de scans reste 4 ; `countersReportScansEntitiesDurationCacheAndPeaks` vérifie les totaux, les pics, les réutilisations et les lignes de sortie ; `repeatedTickDoesNotScanTheSameCompanionTwice` vérifie qu'un second appel au même tick ne rescane pas.
+- **[FAIT]** Les tests existants du senseur (plafond, quota, expiration, 64 profils, `DORMANT`, purge) passent sans modification de leurs attentes.
+- **[FAIT]** `./gradlew spotlessApply build --offline` → `BUILD SUCCESSFUL` (1 min 2 s), checkstyle `Main` et `Test` verts.
+- **[FAIT]** `./gradlew test --rerun-tasks --offline --console=plain` → `BUILD SUCCESSFUL` (1 min 30 s), **350 tests, 0 échec, 0 erreur, 0 ignoré** (347 avant, +3).
+
+### E. Limites et points non vérifiés
+
+- **[INCONNU] Jeu** : aucune fuite, aucun `FLEE` et aucune restauration de `ORDER_STAY` n'ont été observés après ce correctif. Le code de libération et de restauration n'a pas été modifié, mais il n'est pas prouvé en conditions réelles ici.
+- **[INCONNU] Durée réelle** : le compteur de durée existe et est testé avec une horloge synthétique ; aucune valeur issue de `getEntitiesWithinAABB` en jeu n'est disponible.
+- **[INCONNU] Secours** : le constructeur à deux arguments n'est pas exercé par les tests unitaires ni par le jeu ; son comportement est celui d'avant, avec un scan à l'installation.
+- **[INCONNU] Snapshot périmé** : l'IA utilise la dernière position connue, qui peut avoir jusqu'à cinq ticks de retard en `FULL` (davantage en `NEAR`). La cible est rafraîchie au scan suivant ; aucun test en jeu ne mesure l'effet visuel.
+- **[FAIT]** La borne `DECISION = 200 µs` reste provisoire ; C15 ne la resserre pas.
+- **[FAIT]** Le plafond de 4 scans/tick et les intervalles 5/20 ticks restent inchangés.
+- **[INCONNU]** Aucune vérification sur serveur dédié, longue session ou plusieurs compagnons en jeu.
+
+### F. Git
+
+- **[FAIT]** Branche `master`, HEAD `508957c` avant les modifications ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche.
+- **[FAIT]** Fichiers modifiés : `CommandMiyabi.java`, `BehaviorExecutor.java`, `EntityAIFleeDanger.java`, `SimulationHandler.java`, `DangerSensor.java`, `DangerSensorTest.java`, `PERFORMANCE.md`, `RAPPORT.md`.
+- **[FAIT]** Aucun fichier temporaire, journal, trace ou artefact de build ajouté au suivi.
+
+### G. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** L'utilisateur exécutera lui-même le test en jeu s'il le souhaite ; l'agent n'a pas lancé de session.
+- **[PROPOSITION]** Lire `/miyabi debug perf` avant et après une fuite pour comparer les scans, les entités et la durée réelle, puis vérifier `FLEE` et le retour à `ORDER_STAY`.
+- **[FAIT]** Aucun commit ne sera fait sans autorisation explicite.
