@@ -2613,3 +2613,59 @@ Aucune de ces propositions n'est appliquée ; aucune n'autorise un commit.
 
 - **[DÉCISION]** L'utilisateur a demandé C9 puis C10 sans commit le 2026-12-09.
 - **[FAIT]** Aucune revue externe sollicitée ni reçue.
+
+## Addendum A28 — 2026-12-09 — Instrumentation de mesure et protocole de session unique
+
+### A. Informations générales
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-09 : exposer par type le p95 et la plus longue série au-dessus du seuil, compter les `WARN` de quarantaine, écrire une session de test unique couvrant les points non vérifiés (serveur dédié, 4 compagnons, quarantaine, délai à 3 blocs), sans commit.
+- **[FAIT]** Branche `master`, HEAD `2ceeefb`, arbre propre au départ. Aucune session en jeu, aucun serveur ni client lancé. État distant **[INCONNU]** sans `fetch`.
+- **[FAIT]** Fichiers touchés : `CostEstimator.java`, `CompanionScheduler.java`, `PerfSnapshot.java`, `SimulationHandler.java`, `CommandMiyabi.java`, `CostEstimatorTest.java`, `CompanionSchedulerTest.java`, `PERFORMANCE.md`, `docs/TEST_SESSION.md` (nouveau), `RAPPORT.md`.
+
+### B. Nouveaux compteurs
+
+- **[FAIT] p95 par type.** `CostEstimator` tient un histogramme borné, 128 seaux de 16 µs plus un seau de débordement, par type. Seules les mesures **après la chauffe** et **après un reset explicite** sont comptées. `p95Micros` rend la borne haute du seau du 95e percentile ; au-delà de 2 048 µs, l'affichage précède la valeur de `≥`.
+- **[FAIT] Plus longue série.** `longestStreak` retient le maximum de `consecutiveOverThreshold` observé dans la fenêtre. Une mesure sous le seuil remet la série courante à zéro, pas le maximum.
+- **[FAIT] Compteur de WARN.** `CompanionScheduler` compte les notifications effectivement émises, donc les lignes `WARN`, depuis le dernier reset. Le compteur n'augmente pas si un type est déjà en quarantaine.
+- **[FAIT] Fenêtre fermée au départ.** Tant qu'aucun `/miyabi debug perf reset` n'a eu lieu, les quatre lignes affichent `n/d (reset requis)` : aucune valeur n'est collectée ni montrée. Le reset ouvre la fenêtre, remet les compteurs à zéro **et lève les quarantaines** ; le message du chat le dit.
+- **[FAIT] Coût nul sans reset.** Hors fenêtre, `record` ne paie qu'un test de booléen ; aucune chaîne, aucun objet, aucun appel d'horloge supplémentaire. Le formatage des lignes n'a lieu qu'à l'affichage de la commande.
+- **[FAIT] Sortie stable.** Les lignes existantes (`profils suivis`, `ticks`, `plafond`, `budget`, `quarantaine`) et `quarantinedSkips` gardent leur nom. Les nouvelles lignes s'ajoutent à la suite : une par type, puis `quarantaine WARN`.
+
+### C. Diagnostic en jeu
+
+- **[FAIT] Quarantaine forcée.** `/miyabi debug quarantine <besoins|émotions|décision>` coupe un type et émet un seul `WARN`. Un second appel répond « déjà en quarantaine » et n'émet rien. Le retour à l'état sain passe par `/miyabi debug perf reset`.
+- **[FAIT] Délai de fuite au tick.** `SimulationHandler` mémorise le tick d'installation du réflexe et le tick du scan qui a vu la menace, puis le tick de levée et le tick du premier scan sûr. `/miyabi debug perf` affiche `installée au tick I (scan D, +N tick(s)) | levée au tick R (scan sûr S, +M tick(s))`. Aucune sonde temporaire, aucune horloge murale.
+- **[FAIT] Remise à zéro.** `resetPerfCounters` efface aussi ces quatre ticks : une mesure de délai commence toujours après un reset.
+
+### D. Protocole
+
+- **[FAIT]** `docs/TEST_SESSION.md` décrit une session unique, ordonnée, avec les commandes exactes et ce qu'il faut lire : état propre et verrou, quatre compagnons, quatre menaces et plafond de scans, quarantaine forcée et `WARN` unique, délai à 3 blocs au tick, p95 C8, nettoyage.
+- **[FAIT]** Durée annoncée : **10 à 12 minutes de jeu**, 15 minutes avec le démarrage. Serveur dédié `./gradlew runServer --offline`, client `./gradlew runClient --offline`, connexion `127.0.0.1`, `op <pseudo>` dans la console.
+- **[FAIT]** La famine n'est pas couverte par la session : avec quatre compagnons et 2 000 µs de budget, elle ne peut pas se produire (il faut 100 refus consécutifs). Le document le dit et renvoie au test unitaire `forcedWorkResetsTheStarvationCounter`.
+- **[FAIT]** `EULA` : `run/server/eula.txt` contient déjà `eula=true`, accepté par l'utilisateur lors d'une session antérieure ; l'agent ne l'a pas modifié.
+
+### E. Tests et vérifications
+
+- **[FAIT]** Quatre tests ajoutés : `windowStatsStayUnavailableBeforeReset`, `p95AndLongestStreakAreMeasuredInsideTheWindow`, `workStatsAreHiddenUntilReset`, `forcedQuarantineWarnsOnceAndResetClearsIt`.
+- **[FAIT]** Premier passage : deux échecs de test, causes identifiées et corrigées dans les tests, pas dans le code de production — les 100 mesures à 100 µs déclenchaient la quarantaine et coupaient la collecte ; la quarantaine forcée était lue avant l'ouverture de la fenêtre.
+- **[FAIT]** `./gradlew spotlessApply build --offline` → `BUILD SUCCESSFUL` (12 s), checkstyle `Main` et `Test` inclus.
+- **[FAIT]** `./gradlew test --rerun-tasks --offline --console=plain` → `BUILD SUCCESSFUL` (24 s), **362 tests, 0 échec, 0 erreur, 0 ignoré** (358 avant, +4).
+
+### F. Limites et points non vérifiés
+
+- **[INCONNU] Jeu** : aucun compteur, aucun `WARN`, aucun délai n'a été observé en jeu. Le protocole n'a pas été exécuté ; il est écrit pour une session à venir.
+- **[FAIT] Précision du p95.** La valeur est la borne haute d'un seau de 16 µs, pas une valeur exacte ; elle suffit à comparer 171 µs à 80 µs, pas à mesurer une différence de quelques microsecondes. Le p95 est celui de la fenêtre, pas de la session entière.
+- **[FAIT] Famine et remise après forçage** : non observables dans la session prévue ; couvertes par le test unitaire uniquement.
+- **[FAIT] Plateau de scans** : le pic de 4 scans/tick est attendu parce que quatre profils créés ensemble ont la même échéance ; le protocole demande de noter toute valeur inférieure au lieu de la supposer.
+- **[INCONNU] Serveur dédié, quatre compagnons, plusieurs joueurs, longue durée** : aucune mesure réelle avant la session.
+
+### G. Git
+
+- **[FAIT]** Branche `master`, HEAD `2ceeefb` ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche.
+- **[FAIT]** Aucun journal, monde de test ou artefact de build ajouté au suivi ; `docs/TEST_SESSION.md` est le seul fichier nouveau.
+
+### H. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** L'utilisateur a demandé l'instrumentation et le protocole le 2026-12-09, sans commit.
+- **[FAIT]** Aucune revue externe sollicitée ni reçue.
+- **[PROPOSITION]** Après la session, consigner les chiffres (p95, séries, délais) dans un addendum daté ; ne rien modifier avant lecture des résultats.
