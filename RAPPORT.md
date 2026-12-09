@@ -2501,7 +2501,7 @@ Aucune de ces propositions n'est appliquée ; aucune n'autorise un commit.
 
 ### D. Limites et points non vérifiés
 
-- **[INCONNU] Jeu** : aucune fuite et aucun retour d'ordre n'ont été observés après C11. Le test en jeu de C12/C15 reste la seule vérification réelle, et il précède ce correctif.
+- **[FAIT — témoignage utilisateur, non instrumenté] Jeu** : le scénario C11 a été testé par l'utilisateur sur le build `7d57128` (clôture en fin d'addendum). Sont couverts : fuite à environ 3 blocs, arrêt sur menace disparue, retour `ORDER_STAY`, menace à plus de 24 blocs. Ne sont pas couverts : aucun délai chiffré, aucun compteur `debug perf`, aucune mesure de la fenêtre `FLEE` ; une seule session, un seul client, pas de serveur dédié, pas de multi-compagnons.
 - **[FAIT] Fenêtre d'intention.** `DangerDecision` n'est pas modifié : après péremption, le réflexe `FLEE` peut rester dans l'arbitre jusqu'au prochain `SAFE` frais, alors que la tâche ne s'installe plus. La fenêtre est bornée par un intervalle de scan (5 ou 20 ticks plus marge), mais elle n'est pas mesurée en jeu. La libérer demanderait de changer la politique, hors périmètre de C11.
 - **[INCONNU] Snapshot sans identifiant** : un scan sans `threatEntityId` (constructeur de secours, tests) n'est pas filtré par le contrôle de vivacité ; seuls l'âge et la distance s'appliquent. Aucun test ne couvre ce mélange.
 - **[INCONNU]** Aucune vérification sur serveur dédié, avec plusieurs compagnons ou sur une longue session.
@@ -2518,3 +2518,4 @@ Aucune de ces propositions n'est appliquée ; aucune n'autorise un commit.
 
 - **[DÉCISION]** L'utilisateur a autorisé le commit et le push de C11 le 2026-12-09.
 - **[FAIT]** Aucun commit n'a été fait avant cette autorisation. Aucun push forcé, aucune réécriture d'historique.
+- **[FAIT — témoignage utilisateur, non instrumenté] Clôture C11.** Test en jeu du build `7d57128` rapporté par l'utilisateur le 2026-12-09 : avec un zombie à 3 blocs, la fuite se déclenche comme avant ; quand la menace disparaît, la fuite s'arrête et `ORDER_STAY` revient ; avec un zombie qui s'éloigne à plus de 24 blocs, même résultat. Aucun délai chiffré, aucun compteur et aucun log n'ont été fournis : l'arrêt est décrit comme rapide et sous le plafond de 2,5 s, mais il n'est pas mesuré par l'agent.
