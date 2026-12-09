@@ -87,6 +87,12 @@ public final class SimulationHandler {
     private MinecraftServer currentServer;
     /** Ordonnanceur de la 4b ; nul tant qu'aucun monde n'est chargé. */
     private CompanionScheduler scheduler;
+    /** Tick de la dernière fuite installée et du scan qui l'a vue, ou -1. */
+    private long lastFleeInstallTick = -1L;
+    private long lastFleeScanTick = -1L;
+    /** Tick de la dernière fuite levée et du premier scan sûr qui l'a permis, ou -1. */
+    private long lastFleeReleaseTick = -1L;
+    private long lastSafeScanTick = -1L;
     /** Événements drainés par la passe de besoins, à transmettre à celle des émotions. */
     private final Map<UUID, List<CompanionEvent>> pendingEmotions = new HashMap<>();
     /**
@@ -168,6 +174,7 @@ public final class SimulationHandler {
             this.pendingEmotions.clear();
             this.activeProfiles.clear();
             this.dangerSensor.clear();
+            clearFleeTiming();
             // Budget recréé à chaque monde : une valeur de configuration modifiée entre deux
             // parties doit s'appliquer sans redémarrer la JVM.
             this.scheduler = new CompanionScheduler(
@@ -201,6 +208,7 @@ public final class SimulationHandler {
             this.entityCache.clear();
             this.activeProfiles.clear();
             this.dangerSensor.clear();
+            clearFleeTiming();
             this.pilot.reset();
         }
     }
@@ -339,6 +347,7 @@ public final class SimulationHandler {
         if (snapshot.isEmpty()) {
             this.activeProfiles.clear();
             this.dangerSensor.clear();
+            clearFleeTiming();
             return;
         }
 
@@ -422,9 +431,9 @@ public final class SimulationHandler {
                 + kind.quarantineThresholdMicros()
                 + " µs (2 × pire cas "
                 + kind.worstCaseMicros()
-                + " µs, dernière "
-                + micros
-                + " µs). Il n'est plus ordonné jusqu'à investigation ; voir /miyabi debug perf.");
+                + " µs"
+                + (micros < 0L ? " ; quarantaine forcée pour le test" : ", dernière " + micros + " µs")
+                + "). Il n'est plus ordonné jusqu'à investigation ; voir /miyabi debug perf.");
     }
 
     /**
@@ -490,6 +499,9 @@ public final class SimulationHandler {
             // Un réflexe s'installe par offerReflex : offer() refuserait de remplacer un ordre,
             // alors qu'un danger doit toujours passer (règle de l'arbitre).
             arbiter.offerReflex(profile.getUuid(), IntentKind.FLEE, this.worldTick);
+            this.lastFleeInstallTick = this.worldTick;
+            DangerSensor.Snapshot dangerSnapshot = this.dangerSensor.snapshot(profile.getUuid());
+            this.lastFleeScanTick = dangerSnapshot == null ? -1L : dangerSnapshot.getScannedAtTick();
             return;
         }
         if (action == DangerDecision.Action.KEEP_FLEE) {
@@ -502,7 +514,11 @@ public final class SimulationHandler {
             // (REFUSED_BUSY) et le compagnon resterait bloqué dans un réflexe sans objet. La
             // libération peut restaurer un ordre : on relit l'intention réelle avant de décider,
             // pour que l'hystérésis du directeur parte du bon état courant.
-            arbiter.releaseReflex(profile.getUuid());
+            if (arbiter.releaseReflex(profile.getUuid())) {
+                this.lastFleeReleaseTick = this.worldTick;
+                DangerSensor.Snapshot safeSnapshot = this.dangerSensor.snapshot(profile.getUuid());
+                this.lastSafeScanTick = safeSnapshot == null ? -1L : safeSnapshot.getScannedAtTick();
+            }
             ActiveIntent restored = arbiter.current(profile.getUuid());
             currentKind = restored == null ? null : restored.getKind();
         }
@@ -645,6 +661,57 @@ public final class SimulationHandler {
             this.scheduler.resetCounters();
         }
         this.dangerSensor.resetCounters();
+        clearFleeTiming();
+    }
+
+    /** Force la quarantaine d'un type de travail, pour le diagnostic en jeu. */
+    public boolean forceQuarantine(WorkKind kind) {
+        return this.scheduler != null && this.scheduler.forceQuarantine(kind);
+    }
+
+    /**
+     * Ligne de diagnostic du délai de fuite, au tick près.
+     *
+     * <p>
+     * Le tick du scan qui a vu la menace (ou le premier scan sûr) et le tick de la décision sont
+     * exposés séparément : la différence est lisible sans sonde et sans horloge murale. Les valeurs
+     * sont remises à zéro par {@code /miyabi debug perf reset}.
+     * </p>
+     */
+    public String fleeTimingLine() {
+        if (this.lastFleeInstallTick < 0L) {
+            return "  danger fuite       : aucune fuite depuis le dernier reset";
+        }
+        StringBuilder line = new StringBuilder("  danger fuite       : installée au tick ");
+        line.append(this.lastFleeInstallTick);
+        if (this.lastFleeScanTick >= 0L) {
+            line.append(" (scan ")
+                .append(this.lastFleeScanTick)
+                .append(", +")
+                .append(this.lastFleeInstallTick - this.lastFleeScanTick)
+                .append(" tick(s))");
+        }
+        if (this.lastFleeReleaseTick < 0L) {
+            line.append(" | levée : pas encore");
+        } else {
+            line.append(" | levée au tick ")
+                .append(this.lastFleeReleaseTick);
+            if (this.lastSafeScanTick >= 0L) {
+                line.append(" (scan sûr ")
+                    .append(this.lastSafeScanTick)
+                    .append(", +")
+                    .append(this.lastFleeReleaseTick - this.lastSafeScanTick)
+                    .append(" tick(s))");
+            }
+        }
+        return line.toString();
+    }
+
+    private void clearFleeTiming() {
+        this.lastFleeInstallTick = -1L;
+        this.lastFleeScanTick = -1L;
+        this.lastFleeReleaseTick = -1L;
+        this.lastSafeScanTick = -1L;
     }
 
     private EntityCompanion findClaimedEntity(MinecraftServer server, UUID profileUuid) {

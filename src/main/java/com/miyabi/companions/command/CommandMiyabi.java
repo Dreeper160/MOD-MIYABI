@@ -35,6 +35,7 @@ import com.miyabi.companions.persistence.CompanionWorldData;
 import com.miyabi.companions.sim.CompanionEvent;
 import com.miyabi.companions.sim.danger.DangerSensor;
 import com.miyabi.companions.sim.scheduler.PerfSnapshot;
+import com.miyabi.companions.sim.scheduler.WorkKind;
 import com.miyabi.companions.util.CompanionSpawn;
 
 /**
@@ -111,6 +112,9 @@ public class CommandMiyabi extends CommandBase {
     /** Variante de {@code perf} qui remet les compteurs à zéro. */
     private static final String PERF_RESET = "reset";
 
+    /** Quarantaine forcée d'un type de travail, pour le test en jeu. */
+    private static final String SUB_QUARANTINE = "quarantine";
+
     /** Variante de {@code needs} qui applique une restauration. */
     private static final String NEEDS_RESTORE = "restore";
 
@@ -140,7 +144,7 @@ public class CommandMiyabi extends CommandBase {
     @Override
     public String getCommandUsage(ICommandSender sender) {
         return "/miyabi <spawn [joueur] | despawn [rayon] | order <ordre> [uuid] | debug "
-            + "<profile|profiles|owner|nearby|stats|scan|lifecycle|despawn|needs|event|simulate|perf> ...>";
+            + "<profile|profiles|owner|nearby|stats|scan|lifecycle|despawn|needs|event|simulate|perf|quarantine> ...>";
     }
 
     @Override
@@ -222,6 +226,8 @@ public class CommandMiyabi extends CommandBase {
             debugSimulate(sender, args);
         } else if (SUB_PERF.equalsIgnoreCase(args[1])) {
             debugPerf(sender, args);
+        } else if (SUB_QUARANTINE.equalsIgnoreCase(args[1])) {
+            debugQuarantine(sender, args);
         } else {
             throw new WrongUsageException(getCommandUsage(sender));
         }
@@ -353,7 +359,7 @@ public class CommandMiyabi extends CommandBase {
     private void debugPerf(ICommandSender sender, String[] args) {
         if (args.length >= 3 && PERF_RESET.equalsIgnoreCase(args[2])) {
             SimulationHandler.INSTANCE.resetPerfCounters();
-            send(sender, "Miyabi Companions : compteurs de performance remis à zéro.");
+            send(sender, "Miyabi Companions : compteurs remis à zéro, fenêtre de mesure ouverte, quarantaines levées.");
             return;
         }
 
@@ -374,6 +380,40 @@ public class CommandMiyabi extends CommandBase {
         for (String line : danger.lines()) {
             send(sender, line);
         }
+        send(sender, SimulationHandler.INSTANCE.fleeTimingLine());
+    }
+
+    /**
+     * {@code /miyabi debug quarantine <besoins|émotions|décision>} : coupe volontairement un type.
+     *
+     * <p>
+     * Sert à voir la ligne {@code WARN} unique et à faire bouger le compteur d'avertissements.
+     * Effet inverse : {@code /miyabi debug perf reset}, qui lève toutes les quarantaines.
+     * </p>
+     */
+    private void debugQuarantine(ICommandSender sender, String[] args) {
+        if (args.length < 3) {
+            throw new WrongUsageException("/miyabi debug quarantine <besoins|émotions|décision>");
+        }
+        WorkKind kind = parseWorkKind(args[2]);
+        boolean forced = SimulationHandler.INSTANCE.forceQuarantine(kind);
+        send(
+            sender,
+            forced
+                ? "Miyabi Companions : quarantaine forcée pour « " + kind.label() + " » ; un seul WARN doit apparaître."
+                : "Miyabi Companions : « " + kind.label() + " » est déjà en quarantaine ; aucun nouveau WARN.");
+    }
+
+    private static WorkKind parseWorkKind(String token) {
+        for (WorkKind kind : WorkKind.values()) {
+            if (kind.name()
+                .equalsIgnoreCase(token)
+                || kind.label()
+                    .equalsIgnoreCase(token)) {
+                return kind;
+            }
+        }
+        throw new WrongUsageException("/miyabi debug quarantine <besoins|émotions|décision>");
     }
 
     /** {@code /miyabi debug profile <uuid>} */

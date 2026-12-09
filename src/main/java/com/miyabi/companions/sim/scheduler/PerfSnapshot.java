@@ -29,11 +29,12 @@ public final class PerfSnapshot {
     private final int lodNear;
     private final int lodDormant;
     private final String quarantined;
+    private final String[] workStats;
 
     PerfSnapshot(long ticks, long runs, long totalMicros, long deferred, long forced, long quarantinedSkips,
         long overruns, long maxOvershootMicros, long debtMicros, long maxWorkMicros, long maxTickMicros,
         long lastTickMicros, int lastTickItems, int entries, int lodFull, int lodNear, int lodDormant,
-        String quarantined) {
+        String quarantined, String[] workStats) {
         this.ticks = ticks;
         this.runs = runs;
         this.totalMicros = totalMicros;
@@ -52,11 +53,12 @@ public final class PerfSnapshot {
         this.lodNear = lodNear;
         this.lodDormant = lodDormant;
         this.quarantined = quarantined;
+        this.workStats = workStats == null ? new String[0] : workStats;
     }
 
     /** Photographie vide, utilisée quand l'ordonnanceur n'est pas encore actif. */
     public static PerfSnapshot empty() {
-        return new PerfSnapshot(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0, 0, 0, 0, 0, "");
+        return new PerfSnapshot(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0, 0, 0, 0, 0, "", new String[0]);
     }
 
     /** Ticks ordonnancés depuis la remise à zéro. */
@@ -156,7 +158,7 @@ public final class PerfSnapshot {
 
     /** Résumé lisible pour la commande de diagnostic. */
     public String[] lines() {
-        return new String[] {
+        String[] base = new String[] {
             "  profils suivis     : " + this.entries
                 + " (FULL "
                 + this.lodFull
@@ -189,5 +191,9 @@ public final class PerfSnapshot {
                 + " | quarantaine "
                 + this.quarantinedSkips,
             "  quarantaine        : " + (this.quarantined.isEmpty() ? "aucune" : this.quarantined) };
+        String[] all = new String[base.length + this.workStats.length];
+        System.arraycopy(base, 0, all, 0, base.length);
+        System.arraycopy(this.workStats, 0, all, base.length, this.workStats.length);
+        return all;
     }
 }

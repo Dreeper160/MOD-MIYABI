@@ -75,6 +75,9 @@ public final class CompanionScheduler {
 
     private static final WorkKind[] SCHEDULED = { WorkKind.NEEDS, WorkKind.EMOTIONS, WorkKind.DECISION };
 
+    /** Borne haute affichée pour le seau de débordement de l'histogramme. */
+    private static final long STATS_MAX_MICROS = CostEstimator.STATS_BUCKETS * CostEstimator.STATS_BUCKET_MICROS;
+
     private final TickBudget budget;
     private final CostEstimator estimator;
     private final NanoClock clock;
@@ -88,6 +91,7 @@ public final class CompanionScheduler {
     private long deferred;
     private long forced;
     private long quarantinedSkips;
+    private long quarantineWarnings;
     private long totalMicros;
     private long maxWorkMicros;
     private long maxTickMicros;
@@ -276,6 +280,7 @@ public final class CompanionScheduler {
                     // record ne rend vrai qu'au passage à l'état quarantiné : un seul appel par
                     // épisode, aucun formatage ni allocation quand rien ne se passe.
                     if (this.estimator.record(kind, cost) && this.quarantineListener != null) {
+                        this.quarantineWarnings++;
                         this.quarantineListener.onQuarantine(kind, cost);
                     }
                     this.runs++;
@@ -305,6 +310,30 @@ public final class CompanionScheduler {
         }
     }
 
+    /**
+     * Force la quarantaine d'un type, pour le diagnostic en jeu.
+     *
+     * <p>
+     * Une seule notification est émise : un second appel sur un type déjà coupé ne produit ni
+     * `WARN` ni incrément du compteur d'avertissements.
+     * </p>
+     *
+     * @return vrai si cette quarantaine est nouvelle
+     */
+    public boolean forceQuarantine(WorkKind kind) {
+        if (kind == null) {
+            throw new IllegalArgumentException("kind must not be null");
+        }
+        if (!this.estimator.forceQuarantine(kind)) {
+            return false;
+        }
+        if (this.quarantineListener != null) {
+            this.quarantineWarnings++;
+            this.quarantineListener.onQuarantine(kind, -1L);
+        }
+        return true;
+    }
+
     /** Photographie des compteurs, sans remise à zéro. */
     public PerfSnapshot snapshot() {
         StringBuilder quarantined = new StringBuilder();
@@ -316,6 +345,33 @@ public final class CompanionScheduler {
                 quarantined.append(kind.label());
             }
         }
+        String[] workStats = new String[WorkKind.values().length + 1];
+        boolean window = this.estimator.windowOpen();
+        for (WorkKind kind : WorkKind.values()) {
+            String line;
+            if (!window) {
+                line = "  travail " + kind.label() + " : n/d (reset requis)";
+            } else if (this.estimator.windowSamples(kind) == 0) {
+                line = "  travail " + kind.label() + " : n/d (aucune mesure)";
+            } else {
+                long p95 = this.estimator.p95Micros(kind);
+                line = "  travail " + kind.label()
+                    + " : p95 "
+                    + (p95 >= STATS_MAX_MICROS ? "≥" : "")
+                    + p95
+                    + " µs | série max "
+                    + this.estimator.longestStreak(kind)
+                    + " | mesures "
+                    + this.estimator.windowSamples(kind)
+                    + " | seuil "
+                    + kind.quarantineThresholdMicros()
+                    + " µs";
+            }
+            workStats[kind.ordinal()] = line;
+        }
+        workStats[WorkKind.values().length] = window
+            ? "  quarantaine WARN    : " + this.quarantineWarnings + " (depuis le dernier reset)"
+            : "  quarantaine WARN    : n/d (reset requis)";
         return new PerfSnapshot(
             this.ticks,
             this.runs,
@@ -334,11 +390,22 @@ public final class CompanionScheduler {
             this.lodFull,
             this.lodNear,
             this.lodDormant,
-            quarantined.toString());
+            quarantined.toString(),
+            workStats);
     }
 
-    /** Remet tous les compteurs à zéro, sans toucher aux échéanciers ni aux estimations. */
+    /**
+     * Remet les compteurs à zéro, rouvre la fenêtre de mesure et lève les quarantaines.
+     *
+     * <p>
+     * Les échéanciers des profils sont conservés. Lever les quarantaines donne le seul chemin de
+     * retour en jeu après un faux positif ; le compteur de `WARN` repart de zéro avec la fenêtre.
+     * </p>
+     */
     public void resetCounters() {
+        this.quarantineWarnings = 0L;
+        this.estimator.reset();
+        this.estimator.beginWindow();
         this.ticks = 0L;
         this.runs = 0L;
         this.deferred = 0L;

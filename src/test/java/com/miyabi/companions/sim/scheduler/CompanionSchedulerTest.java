@@ -234,6 +234,53 @@ public class CompanionSchedulerTest {
     }
 
     @Test
+    public void workStatsAreHiddenUntilReset() {
+        FakeClock clock = new FakeClock();
+        CostEstimator estimator = new CostEstimator();
+        CompanionScheduler scheduler = new CompanionScheduler(new TickBudget(2000L), estimator, clock);
+        scheduler.register(A);
+        scheduler.tick(1L, costing(clock, 20L), full());
+
+        boolean pending = false;
+        boolean p95Shown = false;
+        for (String line : scheduler.snapshot()
+            .lines()) {
+            pending |= line.contains("reset requis");
+            p95Shown |= line.contains("p95");
+        }
+        assertTrue("valeurs cachées avant reset", pending);
+        assertFalse("aucun p95 avant reset", p95Shown);
+    }
+
+    @Test
+    public void forcedQuarantineWarnsOnceAndResetClearsIt() {
+        FakeClock clock = new FakeClock();
+        CostEstimator estimator = new CostEstimator();
+        CountingListener listener = new CountingListener();
+        CompanionScheduler scheduler = new CompanionScheduler(new TickBudget(2000L), estimator, clock, listener);
+        scheduler.register(A);
+        // La fenêtre doit être ouverte par un reset avant que le compteur soit affiché.
+        scheduler.resetCounters();
+
+        assertTrue(scheduler.forceQuarantine(WorkKind.EMOTIONS));
+        assertFalse("un second appel ne doit pas notifier", scheduler.forceQuarantine(WorkKind.EMOTIONS));
+        assertEquals(1, listener.calls);
+        assertEquals(-1L, listener.micros);
+        assertTrue(estimator.isQuarantined(WorkKind.EMOTIONS));
+        String lastLine = scheduler.snapshot()
+            .lines()[scheduler.snapshot()
+                .lines().length - 1];
+        assertTrue("compteur de WARN à 1 : " + lastLine, lastLine.contains("1 (depuis le dernier reset)"));
+
+        scheduler.resetCounters();
+        assertFalse(estimator.isQuarantined(WorkKind.EMOTIONS));
+        lastLine = scheduler.snapshot()
+            .lines()[scheduler.snapshot()
+                .lines().length - 1];
+        assertTrue("compteur remis à zéro : " + lastLine, lastLine.contains("0 (depuis le dernier reset)"));
+    }
+
+    @Test
     public void nearSlowsEmotionsButKeepsThemRunning() {
         FakeClock clock = new FakeClock();
         TickBudget budget = new TickBudget(2000L);

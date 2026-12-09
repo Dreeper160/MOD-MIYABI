@@ -49,6 +49,52 @@ public class CostEstimatorTest {
     }
 
     @Test
+    public void windowStatsStayUnavailableBeforeReset() {
+        CostEstimator estimator = new CostEstimator();
+        for (int i = 0; i < 10; i++) {
+            estimator.record(WorkKind.EMOTIONS, 20L);
+        }
+
+        // Sans beginWindow, rien n'est collecté ni affichable.
+        assertEquals(-1L, estimator.p95Micros(WorkKind.EMOTIONS));
+        assertEquals(0, estimator.longestStreak(WorkKind.EMOTIONS));
+        assertEquals(0, estimator.windowSamples(WorkKind.EMOTIONS));
+        assertFalse(estimator.windowOpen());
+    }
+
+    @Test
+    public void p95AndLongestStreakAreMeasuredInsideTheWindow() {
+        CostEstimator estimator = new CostEstimator();
+        // Chauffe consommée avant l'ouverture : les 200 mesures suivantes comptent.
+        for (int i = 0; i < CostEstimator.WARMUP_SAMPLES + 1; i++) {
+            estimator.record(WorkKind.EMOTIONS, 20L);
+        }
+        estimator.beginWindow();
+        for (int i = 0; i < 100; i++) {
+            estimator.record(WorkKind.EMOTIONS, 20L);
+        }
+        for (int i = 0; i < 100; i++) {
+            // Sous le seuil de quarantaine (80 µs) : la série ne coupe pas la collecte.
+            estimator.record(WorkKind.EMOTIONS, 60L);
+        }
+
+        // 95e percentile sur 200 mesures : 10e mesure depuis le haut, dans le seau 48–64.
+        assertEquals(64L, estimator.p95Micros(WorkKind.EMOTIONS));
+        assertEquals(200, estimator.windowSamples(WorkKind.EMOTIONS));
+
+        // Quatre dépassements (après chauffe) puis retour sous le seuil : série max 4.
+        for (int i = 0; i < CostEstimator.WARMUP_SAMPLES; i++) {
+            estimator.record(WorkKind.NEEDS, 20L);
+        }
+        for (int i = 0; i < 4; i++) {
+            estimator.record(WorkKind.NEEDS, 200L);
+        }
+        estimator.record(WorkKind.NEEDS, 20L);
+        assertEquals(4, estimator.longestStreak(WorkKind.NEEDS));
+        assertFalse(estimator.isQuarantined(WorkKind.NEEDS));
+    }
+
+    @Test
     public void aSingleColdStartMeasureIsNotEnoughToQuarantine() {
         CostEstimator estimator = new CostEstimator();
 

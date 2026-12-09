@@ -1,5 +1,7 @@
 package com.miyabi.companions.sim.scheduler;
 
+import java.util.Arrays;
+
 /**
  * Estimation du coût d'un travail par type, et quarantaine des types pathologiques.
  *
@@ -47,16 +49,29 @@ public final class CostEstimator {
      */
     public static final int QUARANTINE_STREAK = 5;
 
+    /** Largeur d'un seau de l'histogramme des mesures, en microsecondes. */
+    public static final long STATS_BUCKET_MICROS = 16L;
+
+    /** Nombre de seaux avant celui du débordement. */
+    public static final int STATS_BUCKETS = 128;
+
     private final long[] estimatesMicros;
     private final int[] samples;
     private final int[] consecutiveOverThreshold;
+    private final int[] longestStreak;
+    private final int[] histogram;
+    private final int[] windowSamples;
     private final boolean[] quarantined;
+    private boolean windowOpen;
 
     public CostEstimator() {
         WorkKind[] kinds = WorkKind.values();
         this.estimatesMicros = new long[kinds.length];
         this.samples = new int[kinds.length];
         this.consecutiveOverThreshold = new int[kinds.length];
+        this.longestStreak = new int[kinds.length];
+        this.histogram = new int[kinds.length * (STATS_BUCKETS + 1)];
+        this.windowSamples = new int[kinds.length];
         this.quarantined = new boolean[kinds.length];
         for (WorkKind kind : kinds) {
             // Départ prudent : le quart du pire cas. Trop haut, il refuserait à tort ; trop bas, il
@@ -92,8 +107,16 @@ public final class CostEstimator {
             // La moyenne ne démarre qu'après la chauffe : une mesure froide ne doit pas
             // remplacer l'estimation prudente et bloquer durablement l'admission.
             this.estimatesMicros[index] = (long) Math.ceil((1.0D - ALPHA) * estimate + ALPHA * micros);
+            if (this.windowOpen) {
+                this.windowSamples[index]++;
+                int bucket = (int) Math.min(micros / STATS_BUCKET_MICROS, STATS_BUCKETS);
+                this.histogram[index * (STATS_BUCKETS + 1) + bucket]++;
+            }
             if (micros > kind.quarantineThresholdMicros()) {
                 this.consecutiveOverThreshold[index]++;
+                if (this.windowOpen && this.consecutiveOverThreshold[index] > this.longestStreak[index]) {
+                    this.longestStreak[index] = this.consecutiveOverThreshold[index];
+                }
                 if (this.consecutiveOverThreshold[index] >= QUARANTINE_STREAK) {
                     this.quarantined[index] = true;
                     return true;
@@ -138,6 +161,85 @@ public final class CostEstimator {
         this.samples[kind.ordinal()] = 0;
         this.consecutiveOverThreshold[kind.ordinal()] = 0;
         this.estimatesMicros[kind.ordinal()] = Math.max(1L, kind.worstCaseMicros() / 4L);
+    }
+
+    /**
+     * Ouvre une fenêtre de mesure propre : vide l'histogramme et les séries maximales.
+     *
+     * <p>
+     * Aucune statistique n'est collectée avant cet appel : le chemin chaud ne paie qu'un test de
+     * booléen. La fenêtre ne se ferme pas seule ; {@link #reset()} ne la vide pas.
+     * </p>
+     */
+    public void beginWindow() {
+        Arrays.fill(this.histogram, 0);
+        Arrays.fill(this.longestStreak, 0);
+        Arrays.fill(this.windowSamples, 0);
+        this.windowOpen = true;
+    }
+
+    /** Vrai si une fenêtre de mesure a été ouverte par un reset explicite. */
+    public boolean windowOpen() {
+        return this.windowOpen;
+    }
+
+    /** Nombre de mesures retenues dans la fenêtre pour ce type. */
+    public int windowSamples(WorkKind kind) {
+        if (kind == null) {
+            throw new IllegalArgumentException("kind must not be null");
+        }
+        return this.windowSamples[kind.ordinal()];
+    }
+
+    /**
+     * 95e percentile des mesures de la fenêtre, en microsecondes, arrondi au seau supérieur.
+     *
+     * @return une valeur strictement positive, ou {@code -1} si la fenêtre est fermée ou vide
+     */
+    public long p95Micros(WorkKind kind) {
+        if (kind == null) {
+            throw new IllegalArgumentException("kind must not be null");
+        }
+        int index = kind.ordinal();
+        int total = this.windowSamples[index];
+        if (!this.windowOpen || total == 0) {
+            return -1L;
+        }
+        int target = (int) Math.ceil(total * 0.95D);
+        int seen = 0;
+        int base = index * (STATS_BUCKETS + 1);
+        for (int bucket = 0; bucket <= STATS_BUCKETS; bucket++) {
+            seen += this.histogram[base + bucket];
+            if (seen >= target) {
+                return Math.min((bucket + 1) * STATS_BUCKET_MICROS, STATS_BUCKETS * STATS_BUCKET_MICROS);
+            }
+        }
+        return -1L;
+    }
+
+    /** Plus longue série de dépassements consécutifs observée dans la fenêtre. */
+    public int longestStreak(WorkKind kind) {
+        if (kind == null) {
+            throw new IllegalArgumentException("kind must not be null");
+        }
+        return this.longestStreak[kind.ordinal()];
+    }
+
+    /**
+     * Force la quarantaine d'un type, pour le diagnostic en jeu.
+     *
+     * @return vrai si cette quarantaine est nouvelle ; faux si le type était déjà coupé
+     */
+    public boolean forceQuarantine(WorkKind kind) {
+        if (kind == null) {
+            throw new IllegalArgumentException("kind must not be null");
+        }
+        int index = kind.ordinal();
+        if (this.quarantined[index]) {
+            return false;
+        }
+        this.quarantined[index] = true;
+        return true;
     }
 
     /** Remet toutes les estimations à leur valeur prudente. */
