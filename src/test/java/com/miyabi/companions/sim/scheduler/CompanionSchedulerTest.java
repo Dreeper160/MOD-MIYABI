@@ -1,6 +1,7 @@
 package com.miyabi.companions.sim.scheduler;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.HashMap;
@@ -16,6 +17,21 @@ public class CompanionSchedulerTest {
     private static final UUID C = new UUID(0L, 3L);
 
     /** Horloge factice : le travail avance le temps, aucun appel système. */
+    /** Compte les notifications de quarantaine, sans journal ni chaîne. */
+    private static final class CountingListener implements CompanionScheduler.QuarantineListener {
+
+        private int calls;
+        private WorkKind kind;
+        private long micros = -1L;
+
+        @Override
+        public void onQuarantine(WorkKind kind, long micros) {
+            this.calls++;
+            this.kind = kind;
+            this.micros = micros;
+        }
+    }
+
     private static final class FakeClock implements CompanionScheduler.NanoClock {
 
         private long nanos;
@@ -159,6 +175,62 @@ public class CompanionSchedulerTest {
             0L,
             scheduler.snapshot()
                 .deferred());
+    }
+
+    @Test
+    public void quarantineNotifiesOncePerEpisode() {
+        FakeClock clock = new FakeClock();
+        CostEstimator estimator = new CostEstimator();
+        quarantineNeeds(estimator);
+        quarantineDecisions(estimator);
+        CountingListener listener = new CountingListener();
+        CompanionScheduler scheduler = new CompanionScheduler(new TickBudget(2000L), estimator, clock, listener);
+        scheduler.register(A);
+
+        // 8e passe d'émotions (3 de chauffe + 5 au-dessus de 80 µs) : quarantaine.
+        for (long tick = 1L; tick <= 200L; tick++) {
+            scheduler.tick(tick, costing(clock, 100L), full());
+        }
+
+        assertEquals(1, listener.calls);
+        assertEquals(WorkKind.EMOTIONS, listener.kind);
+        assertEquals(100L, listener.micros);
+        assertTrue(estimator.isQuarantined(WorkKind.EMOTIONS));
+        // La liste de /miyabi debug perf garde son nom de type.
+        assertTrue(
+            scheduler.snapshot()
+                .quarantined()
+                .contains(WorkKind.EMOTIONS.label()));
+    }
+
+    @Test
+    public void anIsolatedOvershootDoesNotNotify() {
+        FakeClock clock = new FakeClock();
+        CostEstimator estimator = new CostEstimator();
+        CountingListener listener = new CountingListener();
+        CompanionScheduler scheduler = new CompanionScheduler(new TickBudget(2000L), estimator, clock, listener);
+        scheduler.register(A);
+        int[] emotions = new int[1];
+
+        CompanionScheduler.Work work = new CompanionScheduler.Work() {
+
+            @Override
+            public void run(UUID profileUuid, WorkKind kind) {
+                // Chauffe à 20 µs, un seul dépassement juste après, puis retour à la normale.
+                long micros = kind == WorkKind.EMOTIONS && emotions[0]++ == CostEstimator.WARMUP_SAMPLES ? 100L : 20L;
+                clock.advanceMicros(micros);
+            }
+        };
+        for (long tick = 1L; tick <= 200L; tick++) {
+            scheduler.tick(tick, work, full());
+        }
+
+        assertEquals(0, listener.calls);
+        assertEquals(
+            0L,
+            scheduler.snapshot()
+                .quarantinedSkips());
+        assertFalse(estimator.isQuarantined(WorkKind.EMOTIONS));
     }
 
     @Test

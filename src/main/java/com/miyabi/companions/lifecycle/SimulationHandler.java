@@ -173,7 +173,8 @@ public final class SimulationHandler {
             this.scheduler = new CompanionScheduler(
                 new TickBudget(Math.max(Config.MIN_TICK_BUDGET_MICROS, Config.tickBudgetMicros)),
                 new CostEstimator(),
-                System::nanoTime);
+                System::nanoTime,
+                this::warnQuarantine);
             if (!this.data.isSafeToWrite()) {
                 MiyabiCompanions.LOG.error(
                     "Miyabi Companions : fichier de profils illisible ; simulation désactivée pour ne pas l'écraser.");
@@ -400,6 +401,30 @@ public final class SimulationHandler {
             MiyabiCompanions.LOG
                 .error("Miyabi Companions : travail " + kind.label() + " en échec pour " + profileUuid, e);
         }
+    }
+
+    /**
+     * Signale une quarantaine une seule fois par épisode, avec son type et sa raison.
+     *
+     * <p>
+     * La mise en forme n'a lieu qu'au passage à l'état quarantiné : un tick ordinaire ne paie ni
+     * concaténation ni allocation. Le type reste coupé jusqu'à l'investigation, donc la ligne ne se
+     * répète pas ; une relance du monde réarme le compteur avec une nouvelle instance de
+     * l'ordonnanceur.
+     * </p>
+     */
+    private void warnQuarantine(WorkKind kind, long micros) {
+        MiyabiCompanions.LOG.warn(
+            "Miyabi Companions : travail « " + kind.label()
+                + " » en quarantaine : "
+                + CostEstimator.QUARANTINE_STREAK
+                + " mesures consécutives au-dessus de "
+                + kind.quarantineThresholdMicros()
+                + " µs (2 × pire cas "
+                + kind.worstCaseMicros()
+                + " µs, dernière "
+                + micros
+                + " µs). Il n'est plus ordonné jusqu'à investigation ; voir /miyabi debug perf.");
     }
 
     /**

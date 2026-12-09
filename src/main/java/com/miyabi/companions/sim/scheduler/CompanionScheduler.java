@@ -53,11 +53,32 @@ public final class CompanionScheduler {
         LodTier resolve(UUID profileUuid);
     }
 
+    /**
+     * Notification d'une mise en quarantaine.
+     *
+     * <p>
+     * Elle n'est appelée qu'une fois par épisode : au passage à l'état quarantiné, jamais à chaque
+     * tick ni à chaque mesure au-dessus du seuil. L'appelant peut donc y écrire une ligne de
+     * journal sans bruit. Le coût de la mise en forme reste hors du chemin chaud.
+     * </p>
+     */
+    public interface QuarantineListener {
+
+        /**
+         * Un type vient d'être mis en quarantaine.
+         *
+         * @param kind   type de travail coupé
+         * @param micros dernière mesure qui a déclenché la quarantaine
+         */
+        void onQuarantine(WorkKind kind, long micros);
+    }
+
     private static final WorkKind[] SCHEDULED = { WorkKind.NEEDS, WorkKind.EMOTIONS, WorkKind.DECISION };
 
     private final TickBudget budget;
     private final CostEstimator estimator;
     private final NanoClock clock;
+    private final QuarantineListener quarantineListener;
     private final Map<UUID, Entry> entries = new LinkedHashMap<>();
     private final List<UUID> order = new ArrayList<>();
 
@@ -82,6 +103,15 @@ public final class CompanionScheduler {
      * @throws IllegalArgumentException si un collaborateur est nul
      */
     public CompanionScheduler(TickBudget budget, CostEstimator estimator, NanoClock clock) {
+        this(budget, estimator, clock, null);
+    }
+
+    /**
+     * @param quarantineListener receveur de la notification unique par épisode, ou {@code null}
+     * @throws IllegalArgumentException si un collaborateur est nul
+     */
+    public CompanionScheduler(TickBudget budget, CostEstimator estimator, NanoClock clock,
+        QuarantineListener quarantineListener) {
         if (budget == null) {
             throw new IllegalArgumentException("budget must not be null");
         }
@@ -94,6 +124,7 @@ public final class CompanionScheduler {
         this.budget = budget;
         this.estimator = estimator;
         this.clock = clock;
+        this.quarantineListener = quarantineListener;
     }
 
     /** Déclare un profil ; un profil déjà connu conserve son échéancier. */
@@ -242,7 +273,11 @@ public final class CompanionScheduler {
                     // L'horloge est en nanosecondes, les compteurs en microsecondes.
                     long cost = Math.max(0L, (this.clock.nanoTime() - start) / 1000L);
                     this.budget.settle(admitted ? estimate : 0L, cost);
-                    this.estimator.record(kind, cost);
+                    // record ne rend vrai qu'au passage à l'état quarantiné : un seul appel par
+                    // épisode, aucun formatage ni allocation quand rien ne se passe.
+                    if (this.estimator.record(kind, cost) && this.quarantineListener != null) {
+                        this.quarantineListener.onQuarantine(kind, cost);
+                    }
                     this.runs++;
                     items++;
                     this.totalMicros += cost;
