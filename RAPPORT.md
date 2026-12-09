@@ -2570,3 +2570,46 @@ Aucune de ces propositions n'est appliquée ; aucune n'autorise un commit.
 - **[DÉCISION]** L'utilisateur a demandé C4 puis C8 le 2026-12-09, sans commit.
 - **[FAIT]** Aucune revue externe sollicitée ni reçue.
 - **[PROPOSITION]** Pour C8, si l'utilisateur veut trancher : soit conserver le seuil actuel et collecter d'abord les données listées dans `PERFORMANCE.md` §9, soit relever le seuil de `EMOTIONS` — cette seconde option est une décision de performance, pas une correction démontrée.
+
+## Addendum A27 — 2026-12-09 — C9 : renommage du compteur de série ; C10 : règle des huit exécutions écrite
+
+### A. Informations générales
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-09 : traiter C9 (nommage) puis C10 (règle non écrite), sans changement de comportement et sans commit.
+- **[FAIT]** Branche `master`, HEAD `8a49967`, arbre propre au départ. Aucune session en jeu, aucun client ni serveur lancé. État distant **[INCONNU]** sans `fetch`.
+- **[FAIT]** Périmètre modifié : `CostEstimator.java`, `PERFORMANCE.md`, `RAPPORT.md`. Aucun test modifié, aucune constante modifiée.
+
+### B. Changements
+
+- **[FAIT] C9 — ce que la valeur compte.** `overThreshold` comptait les mesures **consécutives** au-dessus du seuil de quarantaine, remises à zéro par toute mesure sous le seuil ; le nom ne disait ni « consécutives » ni « compteur ». Il devient `consecutiveOverThreshold`, champ privé de `CostEstimator`, dans les six usages du fichier.
+- **[FAIT] C9 — rien d'autre renommé.** Aucune constante, méthode, commande ou clé de configuration ne change. Le champ est privé, non sérialisé, absent de `/miyabi debug perf` (qui expose `quarantinedSkips` et la liste des types) et absent des tests : aucune compatibilité n'est cassée.
+- **[FAIT] C10 — règle écrite près de la constante.** La Javadoc de `QUARANTINE_STREAK` dit maintenant qu'avec les `WARMUP_SAMPLES` mesures de chauffe, un type pathologique s'exécute au plus huit fois (3 + 5) avant la quarantaine, puis n'est plus ordonné.
+- **[FAIT] C10 — règle écrite dans `PERFORMANCE.md`.** §3.2 point 3 ajoute que l'épisode s'exécute au plus huit fois, puis que le type est coupé, plus mesuré, et le reste jusqu'à investigation. La valeur `5` et la valeur `3` ne changent pas.
+
+### C. Explication du code
+
+- **[FAIT] Série, pas total.** Le compteur repart de zéro dès qu'une mesure repasse sous le seuil : c'est une série consécutive, pas un cumul. Le renommage rend cette propriété lisible sans changer l'algorithme.
+- **[FAIT] Champ privé.** `consecutiveOverThreshold` n'est lu que dans `record`, `clearQuarantine` et `reset`. Un renommage de champ privé ne touche ni le bytecode public, ni la sauvegarde NBT, ni les paquets.
+- **[FAIT] Huit, d'où vient le chiffre.** Trois mesures sont ignorées (chauffe), puis cinq dépassements consécutifs déclenchent la quarantaine : 3 + 5 = 8 exécutions au plus. La neuvième n'a pas lieu : le type est déjà coupé et le scheduler le saute avant de l'exécuter.
+
+### D. Tests et vérifications
+
+- **[FAIT]** `grep -rn "\boverThreshold\b" --include=*.java .` → aucune occurrence hors `RAPPORT.md` historique.
+- **[FAIT]** `./gradlew test --rerun-tasks --offline --console=plain` → `BUILD SUCCESSFUL` (29 s), **358 tests, 0 échec, 0 erreur, 0 ignoré** (aucun test ajouté ni modifié).
+- **[FAIT]** `git diff --stat` : `CostEstimator.java` (+16/−9, renommage et Javadoc) et `PERFORMANCE.md` (+2/−1). Aucun autre changement.
+
+### E. Limites et points non vérifiés
+
+- **[FAIT]** Aucun changement de comportement : le renommage est interne et la règle documentée décrit le code existant.
+- **[INCONNU] Jeu** : aucune session lancée ; la règle des huit exécutions n'a pas été observée en conditions réelles.
+- **[FAIT]** Les mentions de `overThreshold` dans l'entrée `INT-20261207-02` (section C et addendum A3) restent telles quelles : le rapport est immuable, le nouveau nom vaut pour le code courant.
+
+### F. Git
+
+- **[FAIT]** Branche `master`, HEAD `8a49967` ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche.
+- **[FAIT]** Fichiers modifiés : `CostEstimator.java`, `PERFORMANCE.md`, `RAPPORT.md`. Aucun fichier non suivi, aucun journal ni artefact de build.
+
+### G. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** L'utilisateur a demandé C9 puis C10 sans commit le 2026-12-09.
+- **[FAIT]** Aucune revue externe sollicitée ni reçue.
