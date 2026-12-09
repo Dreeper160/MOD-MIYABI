@@ -2519,3 +2519,54 @@ Aucune de ces propositions n'est appliquée ; aucune n'autorise un commit.
 - **[DÉCISION]** L'utilisateur a autorisé le commit et le push de C11 le 2026-12-09.
 - **[FAIT]** Aucun commit n'a été fait avant cette autorisation. Aucun push forcé, aucune réécriture d'historique.
 - **[FAIT — témoignage utilisateur, non instrumenté] Clôture C11.** Test en jeu du build `7d57128` rapporté par l'utilisateur le 2026-12-09 : avec un zombie à 3 blocs, la fuite se déclenche comme avant ; quand la menace disparaît, la fuite s'arrête et `ORDER_STAY` revient ; avec un zombie qui s'éloigne à plus de 24 blocs, même résultat. Aucun délai chiffré, aucun compteur et aucun log n'ont été fournis : l'arrêt est décrit comme rapide et sous le plafond de 2,5 s, mais il n'est pas mesuré par l'agent.
+
+## Addendum A26 — 2026-12-09 — C4 : WARN unique à la quarantaine ; C8 : risque de faux positif `EMOTIONS` examiné
+
+### A. Informations générales
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-09 : traiter C4 (quarantaine silencieuse) puis C8 (faux positif `EMOTIONS`), un seul chantier à la fois, avec tests complets et documentation, sans commit.
+- **[FAIT]** Branche `master`, HEAD `d48a26e`, arbre propre au départ. Aucune session en jeu, aucun client ni serveur lancé par l'agent. État distant **[INCONNU]** sans `fetch`.
+- **[FAIT]** Périmètre modifié : `CompanionScheduler.java`, `SimulationHandler.java`, `CompanionSchedulerTest.java`, `PERFORMANCE.md`, `RAPPORT.md`. Aucun autre fichier, aucun test existant modifié, aucun commit.
+
+### B. Changements
+
+- **[FAIT] C4 — notification à la source.** `CompanionScheduler` expose une interface `QuarantineListener` et un constructeur à quatre arguments. `CostEstimator.record` ne rend vrai qu'au **passage** à l'état quarantiné ; l'ordonnanceur appelle le receveur à ce moment seulement. Un épisode produit donc une notification, pas une par tick ni une par mesure au-dessus du seuil.
+- **[FAIT] C4 — constructeur compatible.** Le constructeur à trois arguments est conservé et délègue avec un receveur nul : les tests et les appelants existants restent valides, et l'ordonnanceur reste sans dépendance Minecraft.
+- **[FAIT] C4 — ligne de journal.** `SimulationHandler` passe `this::warnQuarantine` et écrit un `WARN` unique par épisode : type de travail, nombre de mesures consécutives, seuil (2 × pire cas), dernière mesure, et rappel de `/miyabi debug perf`. Le texte n'est construit qu'à cet instant : aucun formatage ni allocation quand la quarantaine ne change pas.
+- **[FAIT] C4 — compteurs inchangés.** `quarantinedSkips`, la liste des types de `snapshot()` et les lignes de `/miyabi debug perf` gardent leur sens et leur nom. Aucun compteur n'est ajouté ni retiré.
+- **[FAIT] C4 — épisode et relance.** Un type quarantiné n'est plus exécuté, donc plus mesuré ; il ne peut pas notifier une seconde fois. `clearQuarantine` (non appelé en jeu) ouvre un nouvel épisode ; une relance du monde recrée l'ordonnanceur et réarme le premier `WARN`.
+- **[FAIT] C8 — risque examiné, non corrigé.** Le seuil de quarantaine d'`EMOTIONS` est 80 µs, sous le p95 mesuré de 171 µs (addendum A2, 206 mesures). Le déclencheur réel est une série de **cinq mesures consécutives** après trois mesures de chauffe, et cette série n'a jamais été observée. Aucune mesure par type ni compteur de série n'existe aujourd'hui : relever le seuil ou changer la politique sans données serait un réglage à l'aveugle. Le risque et les données manquantes sont documentés dans `PERFORMANCE.md` §3.2 point 3 et §9 ; aucun code de C8 n'est modifié.
+
+### C. Explication du code
+
+- **[FAIT] Interface et rappel.** `QuarantineListener` est un contrat : une méthode `onQuarantine(WorkKind, long)`. Java appelle l'implémentation fournie (`this::warnQuarantine`, une référence de méthode) au moment du passage en quarantaine. C'est l'équivalent d'un pointeur de fonction en C ou d'un `callback` en Python, mais vérifié par le compilateur.
+- **[FAIT] Booléen de transition.** `record` rend `true` uniquement quand cette mesure met le type en quarantaine. L'ordonnanceur teste ce booléen ; la comparaison `&&` évite tout travail quand rien ne change. Le coût en régime normal est un test de booléen, sans chaîne ni objet.
+- **[FAIT] Pourquoi pas le journal dans l'ordonnanceur.** La classe reste pure et testable sans monde ; le journal du mod (`MiyabiCompanions.LOG`, log4j/Forge) est utilisé là où il existe déjà, côté serveur (`SimulationHandler`).
+
+### D. Tests et vérifications
+
+- **[FAIT]** `CompanionSchedulerTest.quarantineNotifiesOncePerEpisode` : 200 ticks, 10 passes d'émotions à 100 µs ; le receveur est appelé **une** fois, avec `EMOTIONS` et 100 µs ; la liste de `snapshot()` contient `émotions`. Les besoins et décisions sont pré-quarantinés pour isoler le type observé.
+- **[FAIT]** `CompanionSchedulerTest.anIsolatedOvershootDoesNotNotify` : trois mesures à 20 µs, une à 100 µs, puis retour à 20 µs ; aucune notification, aucun saut compté, aucune quarantaine.
+- **[FAIT]** `./gradlew test --tests 'com.miyabi.companions.sim.scheduler.CompanionSchedulerTest' --offline` → `BUILD SUCCESSFUL`.
+- **[FAIT]** `./gradlew spotlessApply build --offline` → `BUILD SUCCESSFUL` (9 s), checkstyle `Main` et `Test` inclus.
+- **[FAIT]** `./gradlew test --rerun-tasks --offline --console=plain` → `BUILD SUCCESSFUL` (29 s), **358 tests, 0 échec, 0 erreur, 0 ignoré** (356 avant, +2).
+- **[FAIT]** Le premier passage a échoué sur une attente trop large du test isolé (`quarantinedSkips` lisait aussi les deux types pré-quarantinés) ; le test a été corrigé, pas le code de production.
+
+### E. Limites et points non vérifiés
+
+- **[INCONNU] Jeu** : aucun `WARN` réel n'a été observé, aucune session lancée. Le test vérifie la notification unique ; `SimulationHandler` la traduit en une ligne `WARN`, mais la ligne de journal elle-même n'est pas capturée par un test.
+- **[INCONNU] C8** : la fréquence réelle des séries de cinq mesures au-dessus de 80 µs, la part de GC et le comportement sur serveur dédié ou avec plusieurs compagnons ne sont pas mesurés. `/miyabi debug perf` n'expose ni coût par type ni série courante ; l'instrumentation nécessaire n'est pas ajoutée.
+- **[FAIT]** Aucune commande en jeu ne lève une quarantaine : une relance du monde est le seul réarmement. Une quarantaine à tort coupe le type jusqu'à cette relance, mais le `WARN` la rend visible.
+- **[FAIT]** Le receveur est appelé depuis le fil serveur, dans le bloc `finally` de la mesure ; une exception du receveur remonterait au `catch` de `pass()` et interromprait le tick. Le journal ne lève pas en pratique.
+
+### F. Git
+
+- **[FAIT]** Branche `master`, HEAD `d48a26e` ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche.
+- **[FAIT]** Fichiers modifiés : `CompanionScheduler.java`, `SimulationHandler.java`, `CompanionSchedulerTest.java`, `PERFORMANCE.md`, `RAPPORT.md`.
+- **[FAIT]** Aucun fichier temporaire, journal ou artefact de build ajouté au suivi.
+
+### G. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** L'utilisateur a demandé C4 puis C8 le 2026-12-09, sans commit.
+- **[FAIT]** Aucune revue externe sollicitée ni reçue.
+- **[PROPOSITION]** Pour C8, si l'utilisateur veut trancher : soit conserver le seuil actuel et collecter d'abord les données listées dans `PERFORMANCE.md` §9, soit relever le seuil de `EMOTIONS` — cette seconde option est une décision de performance, pas une correction démontrée.

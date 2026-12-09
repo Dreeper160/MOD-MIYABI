@@ -72,7 +72,7 @@ Propriétés recherchées :
 
 1. **Dépassement borné par le pire cas d'un seul item.** L'admission n'entame un item que si son coût estimé tient dans le temps restant, donc le dépassement maximal vaut `pireCas(item) − coutEstime(item)` — jamais la somme de plusieurs items.
 2. **Dette repayée au tick suivant.** Le dépassement mesuré est retiré du budget du tick suivant, avec un plancher (25 % du budget nominal) pour éviter la famine : la moyenne reste sous la cible même si un tick dépasse.
-3. **Quarantaine automatique.** Un type dont cinq mesures consécutives dépassent `2 × pireCas` déclaré — après trois mesures de chauffe — est mis en quarantaine : il n'est plus ordonné jusqu'à investigation. L'état est visible dans `/miyabi debug perf` (`quarantinedSkips` et liste des types) ; une régression durable ne s'installe pas silencieusement.
+3. **Quarantaine automatique.** Un type dont cinq mesures consécutives dépassent `2 × pireCas` déclaré — après trois mesures de chauffe — est mis en quarantaine : il n'est plus ordonné jusqu'à investigation. L'état reste visible dans `/miyabi debug perf` (`quarantinedSkips` et liste des types) ; en plus, le passage en quarantaine écrit un `WARN` **unique par épisode**, qui nomme le type et la raison. Une régression durable ne s'installe donc pas silencieusement. Limite : aucune commande ne lève une quarantaine en jeu ; seule une relance du monde réarme l'ordonnanceur.
 4. **Sous-budgets séparés** : décisions 70 %, social 20 %, marge 10 %. Un poste ne peut pas manger les autres.
 5. **Observabilité obligatoire** : `overruns`, `maxOvershootMicros`, `budgetDebt`, `itemsParTick`. Objectifs mesurés : **dépassement ≤ 0,3 ms** et **dette nulle en régime stable**.
 
@@ -234,6 +234,7 @@ Le quota est vérifié **à la création**, pas à chaque tick. Un joueur hors l
 |---|---|---|
 | Pathfinding en rafale | `PathNavigate` fait un A* coûteux ; 64 échéances qui tombent sur le même tick = pic | File dédiée plafonnée, 1 calcul/tick (2 en réflexe), quota 0,15 ms/tick, étalement par `pathPhase`, déduplication et cache LRU (§3.4) |
 | Dépassement du budget | un ordonnanceur coopératif ne peut pas interrompre un item déjà commencé | admission sur coût estimé, pire cas borné, dette repayée au tick suivant, quarantaine à 2× (§3.2) |
+| Faux positif de quarantaine sur `EMOTIONS` | seuil de 80 µs (2 × 40) sous le p95 mesuré de 171 µs (p50 24 µs, A2) : cinq mesures consécutives au-dessus peuvent couper un travail sain sous charge | `WARN` unique par épisode et état dans `/miyabi debug perf` pour le constater ; seuil **non relevé sans mesure par type** (A26) ; relever d'abord p95 et plus longue série consécutive au-dessus de 80 µs, par type, sur serveur dédié avec 4+ compagnons |
 | Chargement de chunk accidentel | une lecture de bloc ou un A* hors chunk chargé charge la zone | `blockExists` systématique, aucune API `ForgeChunkManager` (§5), compteur de chargements en test |
 | `updateTask()` par tick | comportement vanilla non contournable | peu de tâches actives, pas de tâche « décorative » |
 | Scans d'inventaires | un inventaire de 64 slots × 16 compagnons × 2 Hz | uniquement à la demande (ordre explicite), index de slots en cache invalidé par `InventoryChangedEvent`/ouverture |
