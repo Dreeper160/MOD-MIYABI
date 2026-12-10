@@ -18,6 +18,7 @@ import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.world.World;
 
 import com.miyabi.companions.Config;
+import com.miyabi.companions.MiyabiCompanions;
 import com.miyabi.companions.data.CompanionEventType;
 import com.miyabi.companions.data.CompanionProfile;
 import com.miyabi.companions.data.DespawnReason;
@@ -357,30 +358,41 @@ public class CommandMiyabi extends CommandBase {
      * </p>
      */
     private void debugPerf(ICommandSender sender, String[] args) {
+        long at = SimulationHandler.INSTANCE.currentTicks();
         if (args.length >= 3 && PERF_RESET.equalsIgnoreCase(args[2])) {
             SimulationHandler.INSTANCE.resetPerfCounters();
-            send(sender, "Miyabi Companions : compteurs remis à zéro, fenêtre de mesure ouverte, quarantaines levées.");
+            String message = "Miyabi Companions : compteurs remis à zéro, fenêtre de mesure ouverte, quarantaines levées.";
+            send(sender, message);
+            // Une ligne par exécution : le reset est aussi traçable dans le journal.
+            MiyabiCompanions.LOG.info("[PERF] tick " + at + " | reset");
             return;
         }
 
         PerfSnapshot snapshot = SimulationHandler.INSTANCE.perfSnapshot();
-        send(
-            sender,
+        List<String> lines = new ArrayList<>();
+        lines.add(
             "Miyabi Companions : ordonnanceur (budget " + Config.tickBudgetMicros
                 + " µs/tick, LOD "
                 + (Config.enableLod ? "actif" : "inactif")
                 + ")");
-        send(
-            sender,
+        lines.add(
             "  moyenne            : " + snapshot.averageTickMicros() + " µs/tick sur " + snapshot.ticks() + " tick(s)");
         for (String line : snapshot.lines()) {
-            send(sender, line);
+            lines.add(line);
         }
         DangerSensor.Stats danger = SimulationHandler.INSTANCE.dangerStats();
         for (String line : danger.lines()) {
-            send(sender, line);
+            lines.add(line);
         }
-        send(sender, SimulationHandler.INSTANCE.fleeTimingLine());
+        lines.add(SimulationHandler.INSTANCE.fleeTimingLine());
+
+        // En-tête stable et unique par exécution, puis une ligne par valeur. Aucun coût au tick :
+        // ce chemin n'est pris que lorsque la commande est tapée.
+        MiyabiCompanions.LOG.info("[PERF] tick " + at);
+        for (String line : lines) {
+            send(sender, line);
+            MiyabiCompanions.LOG.info("[PERF] " + line);
+        }
     }
 
     /**
