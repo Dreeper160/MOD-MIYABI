@@ -2817,3 +2817,46 @@ Aucune de ces propositions n'est appliquée ; aucune n'autorise un commit.
 - **[FAIT]** Aucune revue externe sollicitée ni reçue.
 
 **Périmètre de revue** : la ligne de témoignage en B, sa portée exacte en F, et l'absence de mesure ou de code.
+
+## Addendum A32 — 2026-12-10 — Retour de l'ordre `STAY` après une fuite, observé par l'utilisateur
+
+### A. Informations générales
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-10 : consigner une seconde observation de jeu, sans code, sans test et sans commit.
+- **[FAIT]** A31 est déjà commité (`570775e`). Une entrée est immuable : cette observation prend la forme d'un addendum daté, distinct de A31.
+
+### B. Résumé des travaux
+
+- **[FAIT — témoignage utilisateur, non instrumenté]** En mode `STAY`, Ulrich a vu un compagnon fuir à cause d'un zombie, puis revenir à sa position d'attente.
+- **[INCONNU]** Aucun tick, aucune distance, aucun nombre de zombies et aucune ligne de journal n'accompagnent cette observation : elle est visuelle et déclarative.
+
+### C. Modifications du code
+
+- **[FAIT]** Aucune. Aucun test ajouté, aucun serveur ni client relancé.
+
+### D. Architecture et sécurité
+
+- **[FAIT]** L'observation ne met en cause ni l'autorité serveur ni les transitions de cycle de vie : elle porte sur le comportement de l'ordre `STAY` après une fuite.
+- **[HYPOTHÈSE]** Le retour visuel correspond à la reprise de l'ordre par l'IA ; aucun compteur ne le prouve.
+
+### E. Tests et vérifications
+
+- **[FAIT]** Aucune vérification exécutée pour cet addendum.
+- **[INCONNU]** Le retour n'est pas journalisé : impossible de dater l'événement ou de mesurer le délai.
+
+### F. Problèmes et limites
+
+- **[FAIT]** A31 notait : « le retour de `ORDER_STAY` après une fuite reste non observé ». Cette observation concerne `STAY` et le rend **observé**.
+- **[FAIT]** `FOLLOW` (A31) et `STAY` (A32) sont deux modes, deux observations distinctes ; elles ne sont pas fusionnées.
+- **[INCONNU]** Un seul cas visuel par mode ne prouve pas que le retour est systématique.
+
+### G. Git
+
+- **[FAIT]** Seul `RAPPORT.md` est modifié ; aucun commit.
+
+### H. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** Témoignage fourni par l'utilisateur le 2026-12-10.
+- **[FAIT]** Aucune revue externe sollicitée ni reçue.
+
+**Périmètre de revue** : la ligne de témoignage en B, sa portée exacte en F, et l'absence de mesure ou de code.
