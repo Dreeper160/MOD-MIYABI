@@ -2774,3 +2774,46 @@ Aucune de ces propositions n'est appliquée ; aucune n'autorise un commit.
 
 - **[DÉCISION]** L'utilisateur a autorisé la consignation de la session et le commit le 2026-12-09.
 - **[FAIT]** Aucune revue externe sollicitée ni reçue.
+
+## Addendum A31 — 2026-12-10 — Retour de l'ordre `FOLLOW` après une fuite, observé par l'utilisateur
+
+### A. Informations générales
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-10 : consigner une observation de jeu, sans code, sans test et sans commit.
+- **[FAIT]** A30 est déjà commité (`7a817c3`). Une entrée est immuable : cette observation prend donc la forme d'un addendum daté, et non d'une réécriture de A30.
+
+### B. Résumé des travaux
+
+- **[FAIT — témoignage utilisateur, non instrumenté]** En mode `FOLLOW`, Ulrich a vu un compagnon fuir à cause d'un zombie, puis revenir à sa position de suivi.
+- **[INCONNU]** Aucun tick, aucune distance, aucun nombre de zombies et aucune ligne de journal n'accompagnent cette observation : elle est visuelle et déclarative.
+
+### C. Modifications du code
+
+- **[FAIT]** Aucune. Aucun test ajouté, aucun serveur ni client relancé.
+
+### D. Architecture et sécurité
+
+- **[FAIT]** L'observation ne met en cause ni l'autorité serveur ni les transitions de cycle de vie : elle porte sur le comportement de l'ordre `FOLLOW` après une fuite.
+- **[HYPOTHÈSE]** Le retour visuel correspond à la reprise de l'ordre par l'IA ; aucun compteur ne le prouve.
+
+### E. Tests et vérifications
+
+- **[FAIT]** Aucune vérification exécutée pour cet addendum.
+- **[INCONNU]** Le retour n'est pas journalisé : impossible de dater l'événement ou de mesurer le délai.
+
+### F. Problèmes et limites
+
+- **[FAIT]** A30·F notait : « Le retour de `ORDER_STAY` après la fuite n'a pas été observé ni journalisé ». Cette observation concerne `FOLLOW`, pas `ORDER_STAY`.
+- **[FAIT]** Le retour en `FOLLOW` est désormais **observé** ; le retour de `ORDER_STAY` après une fuite reste **non observé**.
+- **[INCONNU]** Un seul cas visuel ne prouve pas que le retour est systématique.
+
+### G. Git
+
+- **[FAIT]** Seul `RAPPORT.md` est modifié ; aucun commit.
+
+### H. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** Témoignage fourni par l'utilisateur le 2026-12-10.
+- **[FAIT]** Aucune revue externe sollicitée ni reçue.
+
+**Périmètre de revue** : la ligne de témoignage en B, sa portée exacte en F, et l'absence de mesure ou de code.
