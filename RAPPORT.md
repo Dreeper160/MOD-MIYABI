@@ -2669,3 +2669,108 @@ Aucune de ces propositions n'est appliquée ; aucune n'autorise un commit.
 - **[DÉCISION]** L'utilisateur a demandé l'instrumentation et le protocole le 2026-12-09, sans commit.
 - **[FAIT]** Aucune revue externe sollicitée ni reçue.
 - **[PROPOSITION]** Après la session, consigner les chiffres (p95, séries, délais) dans un addendum daté ; ne rien modifier avant lecture des résultats.
+
+## Addendum A29 — 2026-12-09 — `/miyabi debug perf` journalisé ; horloge du délai de fuite unifiée
+
+### A. Informations générales
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-09 : journaliser chaque exécution de `/miyabi debug perf` avec un préfixe stable, corriger le mélange d'horloges du délai de fuite avec un test, puis redémarrer serveur et client. Sans commit.
+- **[FAIT]** Branche `master`, HEAD `e731b38`, arbre propre au départ. Le serveur et le client de la session précédente tournaient encore pendant la modification ; ils ont été arrêtés et relancés après les tests.
+- **[FAIT]** Fichiers touchés : `CommandMiyabi.java`, `SimulationHandler.java`, `FleeTiming.java` (nouveau), `FleeTimingTest.java` (nouveau), `RAPPORT.md`.
+
+### B. Journalisation de la commande
+
+- **[FAIT] En-tête stable.** Chaque exécution écrit d'abord `[PERF] tick <n>`, où `<n>` est `SimulationHandler.currentTicks()`. Un `grep '\[PERF\]'` isole le bloc ; l'en-tête le sépare de l'exécution suivante.
+- **[FAIT] Une ligne par valeur.** Toutes les lignes affichées au joueur sont aussi écrites une par une avec le préfixe `[PERF] ` : ordonnanceur, moyenne, profils, plafond, budget, quarantaine, les trois lignes par type, les trois lignes de danger et la ligne de fuite.
+- **[FAIT] Même logger, niveau INFO.** `MiyabiCompanions.LOG.info`, le logger des autres messages du mod. Le reset écrit `[PERF] tick <n> | reset`.
+- **[FAIT] Coût.** Le chemin n'est pris que dans `debugPerf`, appelée par la commande. Aucun travail ajouté au tick ni au chemin chaud.
+
+### C. Correction de l'horloge
+
+- **[FAIT] Cause du `+8773`.** L'installation et la levée prenaient `worldTick` (âge du monde, 22 171), tandis que le tick de scan venait du senseur alimenté par `ticks` (compteur de session, 13 398). L'écart affiché était le décalage entre les deux horloges, pas un délai.
+- **[FAIT] Une seule source.** Nouvelle classe pure `FleeTiming`, construite avec `this::currentTicks`. `install(scanTick)` et `release(scanTick)` lisent tous deux cette horloge ; le senseur reçoit déjà ce même `ticks`. `SimulationHandler` ne passe plus `worldTick`.
+- **[FAIT] Affichage.** `fleeTimingLine()` délègue à `FleeTiming.line()` ; les écarts `+N` et `+M` sont maintenant calculés dans une seule unité. `clear()` est appelé au chargement, au déchargement et par `/miyabi debug perf reset`.
+- **[FAIT] Test.** `FleeTimingTest.installAndReleaseReadTheSameInjectedClock` utilise une horloge mutable : installation lue à 1 002 avec scan 1 000 (écart 2), levée lue à 1 042 avec scan sûr 1 040 (écart 2). Si une borne venait d'une autre horloge, ces valeurs seraient fausses. Deux autres tests couvrent la levée sans installation et l'horloge nulle.
+
+### D. Tests et vérifications
+
+- **[FAIT]** `./gradlew spotlessApply build --offline` → `BUILD SUCCESSFUL` (1 min 43 s), checkstyle `Main` et `Test` inclus.
+- **[FAIT]** **365 tests, 0 échec, 0 erreur, 0 ignoré** (362 avant, +3).
+
+### E. Limites et points non vérifiés
+
+- **[INCONNU] Jeu** : la ligne `[PERF]` n'a pas encore été lue dans un journal réel ; elle le sera à la première commande de la prochaine session.
+- **[FAIT] Précision** : `currentTicks()` est un compteur de session, pas l'âge du monde ; il repart de zéro à chaque chargement. Les écarts restent valides tant que le serveur ne recharge pas le monde entre deux bornes.
+- **[FAIT] Anciennes valeurs** : les `+8773` et `+8774` lus à 01:04 et 01:05 sont faux et ne doivent pas être consignés comme délais.
+
+### F. Git
+
+- **[FAIT]** Branche `master`, HEAD `e731b38` ; aucun commit, staging, push, fetch, pull, merge, rebase ou changement de branche.
+- **[FAIT]** Aucun journal, monde de test ou artefact de build ajouté au suivi.
+
+### G. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** L'utilisateur a demandé les deux corrections et le redémarrage le 2026-12-09.
+- **[FAIT]** Aucune revue externe sollicitée ni reçue.
+
+## Addendum A30 — 2026-12-09 — Session de mesure en jeu : C8, scans et délai de fuite
+
+### A. Informations générales
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-09 : consigner la session en jeu comme témoignage, puis commiter et pousser l'instrumentation et la correction d'horloge.
+- **[FAIT]** Session sur serveur dédié réel (`./gradlew runServer`), client `./gradlew runClient`, connexion `127.0.0.1`, monde `world`, mod `e731b38-master+e731b38907-dirty`. Journaux : `/tmp/miyabi-server-session2.log` et `/tmp/miyabi-client-session2.log`.
+- **[FAIT — témoignage utilisateur]** Ulrich a joué la session : quatre compagnons, des zombies placés près d'eux, puis `/miyabi debug perf`. La distance exacte des zombies n'est pas journalisée ; elle reste déclarative.
+- **[FAIT]** Les chiffres ci-dessous sont lus dans le journal du serveur, pas recopiés d'un écran.
+
+### B. Fenêtre de mesure
+
+- **[FAIT]** Reset au tick **6731** (01:23:33), lectures aux ticks **10521** (01:26:43) et **10813** (01:26:57).
+- **[FAIT]** Fenêtre : 3 790 ticks, soit **3 min 10 s**. **711 mesures** par type à la première lecture, **767** à la seconde.
+- **[FAIT]** Profils suivis : 8 (FULL **4** | NEAR 0 | DORMANT 4). Les quatre compagnons chargés sont `FULL` ; les quatre `DORMANT` sont d'anciens profils non chargés. `NEAR` reste 0, faute de compagnon chargé loin du joueur.
+
+| Type | p95 | Série max | Mesures | Seuil |
+|---|---|---|---|---|
+| besoins | 64 µs | 2 | 711 → 767 | 120 µs |
+| émotions | 48 µs puis 32 µs | 1 | 711 → 767 | 80 µs |
+| décision | 80 µs | 1 | 710 → 766 | 400 µs |
+
+- **[FAIT]** `quarantaine WARN : 0 (depuis le dernier reset)`, `quarantaine : aucune`, aucune ligne `WARN` de quarantaine. Aucune quarantaine naturelle ni forcée.
+- **[FAIT]** Budget 2000 µs/tick ; dette 0 ; refusés 2 ; forcés 0 ; dépassements 4. Moyenne 238 puis 226 µs/tick.
+
+### C. Scans et délai de fuite
+
+- **[FAIT]** `danger pics : 3 scan(s)/tick | 2 entité(s)/scan | 4 entité(s)/tick` aux deux lectures. Le plafond de 4 est respecté ; il n'est jamais atteint exactement.
+- **[FAIT]** Scans cumulés : 2 858 puis 3 092 ; entités examinées : 577 puis 652 ; cache : 1 540 puis 1 880 réutilisations.
+- **[FAIT]** Fuite 1 : installation au tick **8740** (scan **8737**, **+3 tick(s)**) ; levée au tick **8760** (scan sûr **8757**, **+3 tick(s)**).
+- **[FAIT]** Fuite 2 : installation au tick **10620** (scan **10620**, **+0 tick(s)**) ; levée au tick **10700** (scan sûr **10697**, **+3 tick(s)**).
+- **[FAIT]** Les deux bornes viennent maintenant de la même horloge : les `+N` sont valides. Installation → levée : **20 ticks** puis **80 ticks**. Le moment où la menace a disparu n'est pas journalisé.
+
+### D. Conclusion C8
+
+- **[FAIT]** Avec 4 compagnons `FULL`, des zombies et 767 mesures, la série maximale d'`émotions` reste à **1**, contre **5** nécessaires. Le p95 est de **32 à 48 µs**, sous le seuil de **80 µs**. Aucun `WARN`.
+- **[FAIT]** Le risque de faux positif **n'est pas réalisé** dans ce scénario. Le seuil de 80 µs est conservé : la marge observée est large (1 contre 5).
+- **[FAIT]** Ce résultat ne se compare pas directement au p95 de 171 µs de l'addendum A2 : cette mesure ancienne incluait le démarrage à froid et des pics de GC, alors que la fenêtre actuelle commence après reset et après chauffe.
+
+### E. Point à surveiller
+
+- **[FAIT]** Un tick a coûté **10 858 µs** et un travail isolé **8 339 µs** juste après le chargement du monde ; 4 dépassements, maximum 8 858 µs.
+- **[HYPOTHÈSE]** Génération de chunks, chargement de classes ou pause de GC au démarrage. Aucun profileur n'a été lancé : la cause reste inconnue.
+- **[PROPOSITION]** Relever ce point lors d'une session longue, avec la même fenêtre de mesure, avant de conclure à une régression.
+
+### F. Limites
+
+- **[INCONNU]** Un seul joueur, quatre compagnons, une fenêtre de 3 min 10 s : pas de charge lourde, pas de longue session, pas de serveur chargé.
+- **[INCONNU]** Aucune quarantaine naturelle observée : le seuil n'a pas été éprouvé par une vraie pathologie.
+- **[INCONNU]** Le retour de `ORDER_STAY` après la fuite n'a pas été observé ni journalisé.
+- **[INCONNU]** La distance exacte des zombies (3 blocs) vient du témoignage, pas du journal.
+- **[FAIT]** `NEAR` reste à 0 ; le niveau n'a pas été exercé dans cette session.
+
+### G. Git
+
+- **[FAIT]** Aucun commit pendant la session. Les trois commits de l'instrumentation, de l'horloge et de cette documentation sont faits ensuite, sur `master`, sans force.
+- **[FAIT]** Fichiers concernés : `CommandMiyabi.java`, `SimulationHandler.java`, `FleeTiming.java` (nouveau), `FleeTimingTest.java` (nouveau), `RAPPORT.md`.
+
+### H. Revue externe ou décision de l'utilisateur
+
+- **[DÉCISION]** L'utilisateur a autorisé la consignation de la session et le commit le 2026-12-09.
+- **[FAIT]** Aucune revue externe sollicitée ni reçue.
