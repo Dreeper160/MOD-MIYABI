@@ -88,6 +88,11 @@ public class MessageOwnerIdentity implements IMessage {
         return !this.damaged && !isNil(this.ownerUuid);
     }
 
+    /** Taille sérialisée de la charge utile, en octets, pour le compteur réseau. */
+    public int payloadBytes() {
+        return BYTES;
+    }
+
     private static boolean isNil(UUID uuid) {
         return uuid == null || (uuid.getMostSignificantBits() == 0L && uuid.getLeastSignificantBits() == 0L);
     }

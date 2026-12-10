@@ -112,8 +112,10 @@ public class EntityAIFollowGuardian extends EntityAIBase {
                 .clearPathEntity();
             return;
         }
+        long start = PathfindingStats.INSTANCE.beginNanos();
         this.companion.getNavigator()
             .tryMoveToEntityLiving(this.guardian, this.speed);
+        PathfindingStats.INSTANCE.end(start);
     }
 
     private EntityPlayer findGuardian() {

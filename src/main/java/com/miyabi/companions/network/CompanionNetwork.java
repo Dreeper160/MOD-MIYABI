@@ -229,6 +229,7 @@ public final class CompanionNetwork {
     public static void sendCommand(MessageCompanionCommand message) {
         requireChannel();
         channel.sendToServer(message);
+        NetworkStats.INSTANCE.recordSend(message.payloadBytes());
     }
 
     /** Envoie un acquittement à un joueur. Appelé depuis le thread serveur uniquement. */
@@ -237,6 +238,7 @@ public final class CompanionNetwork {
         // Une déconnexion entre la planification et l'envoi laisse playerNetServerHandler à null.
         if (player != null && player.playerNetServerHandler != null) {
             channel.sendTo(message, player);
+            NetworkStats.INSTANCE.recordSend(message.payloadBytes());
         }
     }
 
@@ -252,7 +254,9 @@ public final class CompanionNetwork {
         requireChannel();
         if (player != null && player.playerNetServerHandler != null) {
             UUID ownerUuid = player.getUniqueID();
-            channel.sendTo(new MessageOwnerIdentity(ownerUuid), player);
+            MessageOwnerIdentity message = new MessageOwnerIdentity(ownerUuid);
+            channel.sendTo(message, player);
+            NetworkStats.INSTANCE.recordSend(message.payloadBytes());
             // INFO : une ligne par connexion, pour que la preuve ne dépende pas du niveau de log.
             MiyabiCompanions.LOG.info("[NET] Identite envoyee a " + player.getCommandSenderName() + " : " + ownerUuid);
         }

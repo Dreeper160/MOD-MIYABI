@@ -24,6 +24,8 @@ import com.miyabi.companions.data.CompanionProfile;
 import com.miyabi.companions.data.NeedType;
 import com.miyabi.companions.entity.EntityCompanion;
 import com.miyabi.companions.entity.ai.EntityAIFleeDanger;
+import com.miyabi.companions.entity.ai.PathfindingStats;
+import com.miyabi.companions.network.NetworkStats;
 import com.miyabi.companions.persistence.CompanionWorldData;
 import com.miyabi.companions.sim.CompanionEvent;
 import com.miyabi.companions.sim.CompanionEventBus;
@@ -657,6 +659,8 @@ public final class SimulationHandler {
             this.scheduler.resetCounters();
         }
         this.dangerSensor.resetCounters();
+        PathfindingStats.INSTANCE.reset();
+        NetworkStats.INSTANCE.reset();
         clearFleeTiming();
     }
 

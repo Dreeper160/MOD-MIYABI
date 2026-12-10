@@ -188,6 +188,11 @@ public class MessageCompanionCommand implements IMessage {
         return this.damaged;
     }
 
+    /** Taille sérialisée de la charge utile, en octets, pour le compteur réseau. */
+    public int payloadBytes() {
+        return HEADER_BYTES + (hasPosition() ? POSITION_BYTES : 0);
+    }
+
     /**
      * Traitement serveur de l'ordre.
      *

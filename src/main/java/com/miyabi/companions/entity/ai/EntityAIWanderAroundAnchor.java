@@ -81,8 +81,10 @@ public class EntityAIWanderAroundAnchor extends EntityAIBase {
             MathHelper.floor_double(targetZ))) {
             return;
         }
+        long start = PathfindingStats.INSTANCE.beginNanos();
         this.companion.getNavigator()
             .tryMoveToXYZ(targetX, this.anchorY, targetZ, this.speed);
+        PathfindingStats.INSTANCE.end(start);
     }
 
     @Override

@@ -81,6 +81,11 @@ public class MessageAck implements IMessage {
         return this.damaged;
     }
 
+    /** Taille sérialisée de la charge utile, en octets, pour le compteur réseau. */
+    public int payloadBytes() {
+        return BYTES;
+    }
+
     /**
      * Réception côté client.
      *

@@ -176,8 +176,10 @@ public class EntityAIFleeDanger extends EntityAIBase {
                 .clearPathEntity();
             return;
         }
+        long start = PathfindingStats.INSTANCE.beginNanos();
         this.companion.getNavigator()
             .tryMoveToXYZ(targetX, this.companion.posY, targetZ, this.speed);
+        PathfindingStats.INSTANCE.end(start);
     }
 
     /**

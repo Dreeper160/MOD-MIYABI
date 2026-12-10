@@ -24,6 +24,7 @@ import com.miyabi.companions.data.CompanionProfile;
 import com.miyabi.companions.data.DespawnReason;
 import com.miyabi.companions.data.NeedType;
 import com.miyabi.companions.entity.EntityCompanion;
+import com.miyabi.companions.entity.ai.PathfindingStats;
 import com.miyabi.companions.lifecycle.CompanionClaim;
 import com.miyabi.companions.lifecycle.CompanionLifecycle;
 import com.miyabi.companions.lifecycle.CompanionLifecycleHandler;
@@ -32,6 +33,7 @@ import com.miyabi.companions.network.AckCode;
 import com.miyabi.companions.network.CompanionCommandType;
 import com.miyabi.companions.network.CompanionOrderService;
 import com.miyabi.companions.network.MessageCompanionCommand;
+import com.miyabi.companions.network.NetworkStats;
 import com.miyabi.companions.persistence.CompanionWorldData;
 import com.miyabi.companions.sim.CompanionEvent;
 import com.miyabi.companions.sim.danger.DangerSensor;
@@ -385,6 +387,15 @@ public class CommandMiyabi extends CommandBase {
             lines.add(line);
         }
         lines.add(SimulationHandler.INSTANCE.fleeTimingLine());
+        for (String line : PathfindingStats.INSTANCE.lines()) {
+            lines.add(line);
+        }
+        // Aucun système social n'est codé (ARCHITECTURE.md §5.2) : aucune paire n'est évaluée, donc
+        // aucun chiffre ne peut être mesuré. La ligne le dit explicitement au lieu d'afficher 0.
+        lines.add("  social             : n/d (aucun système social codé : aucune paire évaluée)");
+        for (String line : NetworkStats.INSTANCE.lines()) {
+            lines.add(line);
+        }
 
         // En-tête stable et unique par exécution, puis une ligne par valeur. Aucun coût au tick :
         // ce chemin n'est pris que lorsque la commande est tapée.

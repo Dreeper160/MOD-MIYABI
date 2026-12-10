@@ -107,8 +107,11 @@ public class EntityAIGoToPoint extends EntityAIBase {
                 .clearPathEntity();
             return;
         }
+        // Mesure sans coût hors fenêtre : beginNanos et end testent un booléen et n'allouent rien.
+        long start = PathfindingStats.INSTANCE.beginNanos();
         this.companion.getNavigator()
             .tryMoveToXYZ(this.targetX + 0.5D, this.targetY, this.targetZ + 0.5D, this.speed);
+        PathfindingStats.INSTANCE.end(start);
     }
 
     private double distanceSqToTarget() {
