@@ -20,6 +20,7 @@
 
 | ID | Date | Objet | Revue |
 |---|---|---|---|
+| `INT-20261210-01` | 2026-12-10 | `debug perf` : compteurs pathfinding, social (`n/d`, aucun système codé), réseau ; 9 tests ; tick à 10 858 µs classé « observé une fois, non reproductible » | en attente |
 | `INT-20261207-02` | 2026-12-07 | P4b-04 : fuite absente en solo — `DECISION` était mise en quarantaine sur une mesure unique ; politique de quarantaine (3 mesures de chauffe + 5 consécutives), pire cas `DECISION` 80→200 µs, preuve en jeu `hostile=2` → `FLEE pose`, ordre `STAY` mémorisé ; traces retirées ; mesure (addendum A2) : aucun travail coupé, bornes à conserver (proposition) ; auto-revue A3 ; correctifs A4 ; options C3 (A5) ; O2 implémenté (A6, 337 tests) ; péremption conservatrice, test à 64 profils et politique extraite (A7), auto-revue A8 (344 tests) | en attente |
 | `INT-20261207-01` | 2026-12-07 | D3–D5 : sonde archivée (`05f3d64c…`, `0e83a64f…`, `d80ddc43…`) et retirée, jar J1 `8b9d740c…` installé serveur + client, `world-p3-10`/`GO_HOME` restaurés, commit `3961e94` des documents de clôture sans push ; `NOT_FOUND` toujours **non observé** ; campagne `P4A-NOTFOUND-01` préparée (procédure manuelle + harnais, non exécutés) ; **addendum A1** (2026-12-07 20:49:34) : variante H2 exécutée, `[NET] Ordre refuse (NOT_FOUND)` **observé** côté serveur, `Ack` client non relevé | en attente |
 | `INT-20261205-08` | 2026-12-05 | P4A-LAN-01 : sonde `ChunkEvent.Load`, build, jars et monde neuf ; puis M0/M1 (**118** chargements), GUI 2, six ordres M2–M7 avec `[INTENT]` + `Ack recu : OK` client + comportements ; refus `OUT_OF_RANGE`/`COOLDOWN` observés, M9 validé, `NOT_FOUND` **non vérifié** (course perdue) ; addenda A12–A18 : captures GUI des six pieds de page, M8 exécuté (**clôture OK** sous limites de couverture), arrêt du serveur, checklist de reprise, dossier de décision puis **clôture 4a signée** (limites L1–L9 acceptées) | en attente |
@@ -40,6 +41,88 @@
 ---
 
 ---
+
+---
+
+# INT-20261210-01 — `debug perf` : compteurs pathfinding, social et réseau ; analyse du tick à 10 858 µs
+
+## Périmètre de revue
+
+- **[DÉCISION]** Demande utilisateur du 2026-12-10 : traiter deux points ouverts sans session en jeu, dans cet ordre — instrumenter le pathfinding, le social et le réseau dans `/miyabi debug perf`, avec tests unitaires ; puis chercher la cause du tick à 10 858 µs dans le code et les logs, sans changer le mod sur une hypothèse.
+- **[FAIT]** Périmètre livré : deux classes de compteurs, instrumentation des quatre tâches de déplacement et des trois paquets, trois lignes de diagnostic, neuf tests unitaires, analyse du pic.
+- **[FAIT]** Hors périmètre : commit, staging, push, fetch ; lancement de serveur, de client ou de monde ; modification des seuils de quarantaine ; `PERFORMANCE.md`.
+- **[FAIT]** Questions pour la revue : les compteurs changent-ils un comportement ou un seuil ? La ligne sociale est-elle honnête, sans chiffre inventé ? La conclusion sur le pic reste-t-elle dans les limites de la preuve ?
+
+## A. Informations générales
+
+- **[FAIT]** Date : 2026-12-10. Agent : Freebuff (Buffy). Branche `master`, HEAD `a23e44a`, arbre propre au début de l'intervention.
+- **[FAIT]** Autorisation : message utilisateur du 2026-12-10 cité dans le périmètre ; elle exclut le commit et toute session en jeu.
+- **[FAIT]** Environnement : Minecraft 1.7.10, Forge 10.13.4.1614, GTNHGradle, Jabel, bytecode 52. Aucune version ni dépendance modifiée.
+
+## B. Résumé des travaux
+
+- **[FAIT] 1. Pathfinding.** `PathfindingStats` compte chaque appel réel à `PathNavigate` (aller à un point, suivre, fuir, flâner) : nombre de calculs, p95, pire calcul. La ligne affiche le quota prévu par `PERFORMANCE.md` §3.4 (150 µs) comme **non appliqué** et « refusés 0 » : le service de pathfinding n'existe pas, donc aucun refus ne peut être compté.
+- **[FAIT] 2. Social.** Aucun système social n'est codé : la ligne est `n/d` avec sa raison. Aucun chiffre n'a été inventé.
+- **[FAIT] 3. Réseau.** `NetworkStats` compte chaque envoi réel des trois paquets : paquets, octets de charge utile, octets d'encapsulation (15 par paquet, formule de `PERFORMANCE.md` §7.1), débit depuis le reset, charge moyenne, part d'encapsulation.
+- **[FAIT] 4. Tick à 10 858 µs.** Analyse des logs de la session 2 et du code ; aucun correctif appliqué.
+
+## C. Modifications du code
+
+- **[FAIT] `entity/ai/PathfindingStats.java`** (nouveau) : compteurs purs, histogramme de 64 µs (0 à 8 192 µs), fenêtre fermée par défaut. `beginNanos()` et `end(long)` ne lisent pas l'horloge et n'allouent rien quand la fenêtre est fermée.
+- **[FAIT] Les quatre tâches** (`EntityAIGoToPoint`, `EntityAIFollowGuardian`, `EntityAIFleeDanger`, `EntityAIWanderAroundAnchor`) encadrent leur appel `tryMoveTo…` par `beginNanos()` / `end()`. Aucun autre changement.
+- **[FAIT] `network/NetworkStats.java`** (nouveau) : compteurs d'envoi, horloge injectée, fenêtre repartie au reset.
+- **[FAIT] Les trois messages** exposent `payloadBytes()` : 18 (Ack), 16 (OwnerIdentity), 18 ou 30 (Commande selon la position).
+- **[FAIT] `CompanionNetwork`** enregistre chaque envoi réussi, avec la taille du message réel.
+- **[FAIT] `SimulationHandler.resetPerfCounters()`** remet aussi à zéro pathfinding et réseau.
+- **[FAIT] `CommandMiyabi.debugPerf`** ajoute les trois lignes, après la ligne de délai de fuite ; le préfixe `[PERF]` est posé par le chemin existant.
+- **[FAIT] Tests** : `PathfindingStatsTest` (5) et `NetworkStatsTest` (4).
+- **[FAIT] `RAPPORT.md`** : cette entrée ; `INT-20261203-05` archivé vers `reports/INT-20261203-05.md` (69 lignes, contenu inchangé) pour respecter la règle des six entrées.
+
+## D. Architecture et sécurité
+
+- **[FAIT]** Aucune classe cliente chargée côté serveur : les compteurs sont communs et purs.
+- **[FAIT]** Aucune décision déplacée : les compteurs n'écrivent que des nombres ; le réseau, l'autorité serveur et les cycles de vie sont inchangés.
+- **[FAIT]** Aucun seuil de quarantaine modifié ; les compteurs de pathfinding et de réseau ne participent pas à l'admission.
+- **[HYPOTHÈSE]** Le coût ajouté est négligeable : deux tests de booléen par calcul de chemin, quelques incréments par paquet. Il n'a pas été mesuré.
+
+## E. Tests et vérifications
+
+| Commande | Résultat | Prouve | Ne prouve pas |
+|---|---|---|---|
+| `./gradlew test --rerun-tasks --offline` | `BUILD SUCCESSFUL` (1 min 6 s), exit 0 | compilation et exécution de tous les tests | le rendu en jeu |
+| comptage des `build/test-results/test/*.xml` | **374 tests, 0 échec, 0 erreur, 0 ignoré** | 365 tests existants + 9 nouveaux passés | qu'une ligne s'affiche correctement en jeu |
+
+- **[FAIT] `PathfindingStatsTest`** : fenêtre fermée, comptage et pire calcul, p95 au seau supérieur, reset, refus d'une durée négative.
+- **[FAIT] `NetworkStatsTest`** : paquets et charge utile, débit sur la fenêtre, reset, refus d'une charge négative.
+- **[FAIT] Analyse du pic (session 2, `miyabi-server-session2.log`)** : reset au tick 6731 (01:23:33), lecture au tick 10521 (01:26:43), 190 ticks ordonnancés, 2 141 travaux, moyenne 238 µs/tick.
+- **[FAIT] Le pic** : tick max 10 858 µs, travail max 8 339 µs, 4 dépassements sur 190 ticks (max 8 858 µs au-dessus du budget), p95 besoins 64 µs (711 mesures), émotions 48 µs (711), décision 80 µs (710). Scan de danger max 4 019 µs contre 6–7 µs au dernier scan.
+- **[FAIT] Le monde n'est pas en cause** : chargement terminé à 01:17:57, soit 5 min 36 s avant le reset ; chargement des chunks, initialisation GeckoLib et profils sont hors de la fenêtre.
+- **[FAIT] Le code ne peut pas produire 8 ms** : un travail est une passe O(1) sur les besoins ou les émotions, ou une décision qui lit un snapshot et la liste des joueurs. Aucun scan du monde, aucune I/O, aucune allocation de collection.
+- **[FAIT] Les deux maxima sont compatibles avec un premier passage à froid** : à 01:23:29, les 4 profils étaient `DORMANT` et aucun scan n'avait eu lieu ; les entités sont devenues `FULL` après le reset, et le premier scan de danger a coûté 4 019 µs. `CostEstimator` documente déjà ce phénomène (`WARMUP_SAMPLES` : « chargement de classes, interprétation, allocations de démarrage »).
+- **[HYPOTHÈSE]** Le pic est une pause JVM unique (JIT, chargement de classes, GC) tombée sur le premier passage complet, pas une boucle du mod.
+- **[INCONNU]** Le tick exact du maximum : les compteurs ne conservent que la valeur, pas sa date. Il manque un log de GC, un JFR, ou une ligne par tick au-dessus du budget pour trancher.
+
+## F. Problèmes et limites
+
+- **[FAIT] Classification du pic : « observé une fois à la première passe complète, non reproductible ».** Le libellé « au chargement » serait faux : la fenêtre commence après le chargement du monde.
+- **[FAIT]** Aucun correctif appliqué : la cause n'est pas prouvée.
+- **[FAIT]** Pathfinding : le quota de 150 µs n'est pas appliqué ; « refusés 0 » est structurel, pas une mesure de charge.
+- **[FAIT]** p95 du pathfinding arrondi au seau de 64 µs, saturé à 8 192 µs.
+- **[FAIT]** Réseau : l'encapsulation est calculée (15 octets), pas capturée ; compression et TCP/IP exclus. Aucune mesure réelle n'a été faite.
+- **[FAIT]** Social : rien n'est mesurable tant qu'aucun système social n'existe.
+- **[INCONNU]** La valeur affichée en jeu n'a pas été observée : aucun serveur ni client n'a été lancé.
+
+## G. Git
+
+- **[FAIT]** Branche `master`, HEAD `a23e44a`. Aucun commit, staging, push ni fetch.
+- **[FAIT]** Modifiés : `CommandMiyabi.java`, `SimulationHandler.java`, les quatre tâches `EntityAI*`, `CompanionNetwork.java`, `MessageAck.java`, `MessageCompanionCommand.java`, `MessageOwnerIdentity.java`, `RAPPORT.md`.
+- **[FAIT]** Nouveaux : `PathfindingStats.java`, `NetworkStats.java`, `PathfindingStatsTest.java`, `NetworkStatsTest.java`, `reports/INT-20261203-05.md`.
+- **[INCONNU]** État réel d'`origin/master` : aucun `fetch`.
+
+## H. Revue externe ou décision de l'utilisateur
+
+- **[FAIT]** Aucune revue externe sollicitée ni reçue.
+- **[DÉCISION]** L'utilisateur a demandé ces deux traitements et exclu le commit.
 
 # INT-20261207-02 — P4b-04 : la fuite ne se déclenchait pas, `DECISION` était en quarantaine ; correctif et preuve en jeu
 
@@ -2080,75 +2163,6 @@ Aucune de ces propositions n'est appliquée ; aucune n'autorise un commit.
 
 
 ---
-
-# INT-20261203-05 — P4a-05 : sélection du compagnon le plus proche, tests unitaires et pied de page sans troncature morte
-
-## Périmètre de revue
-
-- **[DÉCISION]** Demande utilisateur du 2026-12-03 : « Relis le repli du pied de page : si la troncature avec « … » ne peut pas se déclencher une fois le motif seul retenu, supprime ce niveau. Ensuite passe à P4a-05 avec les tests unitaires du choix du compagnon le plus proche, build et entrée RAPPORT, sans commiter. »
-- **[FAIT]** Périmètre livré : revue du pied de page (un niveau retiré), extraction de la règle « plus proche dans la limite » en classe pure, 8 tests unitaires, build, cette entrée, archivage de `INT-20261201-05`.
-- **[FAIT]** Hors périmètre : commit, staging, push, fetch, Prism, serveur de test, dépendances, versions, tests en jeu.
-- **[FAIT]** Questions pour la revue : la règle de sélection est-elle juste à ses bornes (limite inclusive, égalité, valeurs non finies) ? Le pied de page garde-t-il une garantie suffisante contre le débordement après le retrait ?
-
-## A. Informations générales
-
-- **[FAIT]** Date : 2026-12-03. Agent : Freebuff (Buffy). Branche `master`, HEAD `7c702b4` au début de l'intervention, arbre propre.
-- **[FAIT]** Autorisation : message utilisateur cité dans le périmètre ci-dessus ; elle borne l'intervention aux deux points demandés et exclut explicitement le commit.
-- **[FAIT]** Environnement : Minecraft 1.7.10 / Forge 10.13.4.1614, GTNHGradle, Jabel, cible bytecode 52. Aucune version, dépendance ou configuration modifiée.
-
-## B. Résumé des travaux
-
-- **[FAIT] 1. Revue du repli du pied de page.** Le repli « nom + motif → motif seul » reste ; le troisième niveau (troncature `trimStringToWidth` + « … ») a été **supprimé** : une fois le repli appliqué, il ne peut plus se déclencher (voir C et F).
-- **[FAIT] 2. Sélection du plus proche.** La boucle de `CommandMiyabi.nearestOwned` mêlait filtres de monde et choix du minimum : impossible à tester hors jeu. Le choix est extrait dans `NearestCompanion.indexOfNearest(double[], double)`, pur, et couvert par **8 tests** (`NearestCompanionTest`).
-- **[FAIT]** Aucun comportement de jeu modifié : `nearestOwned` applique les mêmes filtres (chargée, vivante, propriétaire, même dimension) et la même limite `MAX_COMMAND_DISTANCE = 48` blocs.
-
-## C. Modifications du code
-
-- **[FAIT] `client/gui/GuiCompanionOrders.java`** : `drawStatusLine()` supprimée ; `drawScreen` dessine directement `statusLine()`, avec un commentaire sur l'invariant ; commentaire ajouté au repli `ack_code` (48 caractères au plus en français). `footerWidth()` conservée : elle sert à la mesure du repli.
-- **[FAIT] `command/NearestCompanion.java`** (nouveau, package `command`) : `static int indexOfNearest(double[] distancesSq, double maxDistanceSq)` — rang du plus proche dans la limite, `-1` si aucun ; borne **inclusive** comme `CompanionOrderService` (`distanceSq <= max²`) ; égalité → premier rang ; `NaN` et distances négatives ignorées (sans filtre, `NaN` serait élu, toute comparaison avec `NaN` étant fausse).
-- **[FAIT] `command/CommandMiyabi.java`** : `nearestOwned` collecte les candidats valides, construit leurs distances au carré, puis délègue le choix à `NearestCompanion` ; import `java.util.ArrayList` ajouté.
-- **[FAIT] `command/NearestCompanionTest.java`** (nouveau) : 8 tests — liste vide, candidat unique, plus proche parmi plusieurs (ordre mélangé), hors limite ignoré, borne exacte acceptée, égalité → premier, `NaN`/négatif ignorés, plus proche retenu malgré des candidats invalides avant lui.
-- **[FAIT] `RAPPORT.md`** : cette entrée, index mis à jour, addendum A4 sous `INT-20261203-04`, archivage de `INT-20261201-05` vers `reports/INT-20261201-05.md` (214 lignes, contenu inchangé).
-
-## D. Architecture et sécurité
-
-- **[FAIT]** La règle extraite ne dépend d'aucune classe Minecraft/Forge : elle reste utilisable côté serveur et ne charge aucun type client.
-- **[FAIT]** Aucune décision déplacée vers le client : la sélection du plus proche concerne `/miyabi order` (outil de test OP côté serveur) ; le réseau et `CompanionOrderService` sont inchangés.
-- **[FAIT]** La validation serveur reste l'unique juge : `nearestOwned` ne fait que choisir une cible parmi des entités déjà validées par le service au moment de l'envoi.
-- **[FAIT]** Aucun appel réseau, aucune dépendance, aucune modification de `.coderabbit.yaml`, de Prism ou du serveur de test.
-
-## E. Tests et vérifications
-
-| Commande | Résultat | Prouve | Ne prouve pas |
-|---|---|---|---|
-| `./gradlew spotlessApply --offline -q` | exit 0 | format conforme | comportement |
-| `./gradlew build --offline --console=plain` | `BUILD SUCCESSFUL` (46 s), exit 0 | compilation, checkstyle, tests, assemblage | rendu à l'écran |
-| comptage des `build/test-results/test/*.xml` | **274 tests, 31 suites, 0 échec, 0 erreur, 0 ignoré** | non-régression des 266 tests existants + 8 nouveaux passés | aucune classe cliente testée |
-| `javap -verbose` sur `GuiCompanionOrders.class` du jar | `major version: 52` | bytecode Java 8 conservé | fonctionnement |
-
-- **[FAIT]** `NearestCompanionTest` : `tests="8"` dans son XML, 0 échec.
-- **[FAIT]** Jar : `build/libs/miyabicompanions-7c702b4-master+7c702b4315-dirty.jar`, **189 863 octets**, SHA-256 `2059c875a7ff21a1b5204d10f4017bddf7d08416971f5b5dcba09ac6ce9c4064`.
-- **[HYPOTHÈSE]** Les 8 tests couvrent la règle, pas son intégration : `nearestOwned` lui-même (filtres de monde, collecte) n'est couvert par aucun test — il faudrait une entité et un monde.
-
-## F. Problèmes et limites
-
-- **[FAIT] Pourquoi la troncature était morte** : après le repli, les variantes possibles du pied de page sont bornées par les fichiers de langue — `miyabi.gui.ack_code` avec un motif parmi 10 (48 caractères au plus en `fr_FR`), `pending`/`timeout` avec un ordre parmi 6 (48 et 41 au plus), `no_ack` (28). Largeur utile minimale : `panelWidth = min(352, width - 20)`, soit 288 px à la largeur GUI de référence de 320 px. Le niveau ne pouvait donc se déclencher que sous une fenêtre hors des dimensions usuelles ; le garder laissait croire à une protection réelle.
-- **[HYPOTHÈSE]** Cette borne repose sur un comptage de caractères : la largeur rendue (48 caractères ≈ 230 px estimés) n'a pas été mesurée avec `FontRenderer`. Si un texte de langue s'allonge, la mesure du repli doit être refaite — c'est écrit en commentaire dans le code.
-- **[INCONNU]** Aucun test en jeu : ni le pied de page, ni `/miyabi order` sans UUID n'ont été observés. Le repli et la sélection ne sont prouvés que par le raisonnement et les tests unitaires.
-- **[FAIT]** Archiver `INT-20261201-05` était nécessaire pour respecter la règle des six entrées : sept entrées auraient figuré dans `RAPPORT.md`. Le déplacement n'a rien réécrit (214 lignes reprises telles quelles).
-- **[FAIT]** Dette inchangée : messages de chat de `/miyabi` en français codé en dur.
-
-## G. Git
-
-- **[FAIT]** Branche `master`, HEAD `7c702b4` (`7c702b43155dc41be30dc89e4cae0e90f925aa7d`).
-- **[FAIT]** Arbre modifié, rien de stagé : `GuiCompanionOrders.java`, `CommandMiyabi.java`, `RAPPORT.md` modifiés ; `NearestCompanion.java`, `NearestCompanionTest.java` et `reports/INT-20261201-05.md` nouveaux.
-- **[FAIT]** Aucun commit, staging, push, fetch, pull, merge, rebase, tag, changement de branche, conformément à la demande.
-- **[FAIT]** Au dernier `push` connu (intervention précédente), `origin/master` valait `7c702b4` ; aucun `fetch` depuis. État distant réel après cette date **[INCONNU]**.
-
-## H. Revue externe ou décision de l'utilisateur
-
-- **[FAIT]** Aucune revue externe sollicitée ni reçue pour cette intervention (CodeRabbit : PR uniquement ; aucun reviewer nommé actif).
-- **[DÉCISION]** L'utilisateur a demandé cette intervention et exclu le commit. Commiter les fichiers ci-dessus reste une décision à prendre explicitement.
 
 ## Addendum A20 — 2026-12-08 — Vérification solo du senseur : `DANGER` détecté, `DECISION` refusée à l'admission, aucun `FLEE`
 
